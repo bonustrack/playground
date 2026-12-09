@@ -433,6 +433,8 @@ export function DotGridCanvas({
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const overNow = event.target instanceof Element && event.target.closest('[data-canvas-widget]') !== null;
+    setOverWidget((current) => (current === overNow ? current : overNow));
     const rect = event.currentTarget.getBoundingClientRect();
     const px = event.clientX - rect.left;
     const py = event.clientY - rect.top;
@@ -712,7 +714,7 @@ export function DotGridCanvas({
           zIndex: 10,
         }}
       >
-        <div {...widgetHover}>
+        <div data-canvas-widget {...widgetHover}>
           <CanvasItems
             strokes={strokes}
             items={items}
@@ -727,7 +729,7 @@ export function DotGridCanvas({
           />
         </div>
 
-        <div {...widgetHover}>
+        <div data-canvas-widget {...widgetHover}>
           {remoteCameras.map((cam) => {
             const inViewport = rectsIntersect(myViewportWorld, cam);
             return (
