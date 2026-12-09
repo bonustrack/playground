@@ -237,7 +237,7 @@ function PeopleView({
         label={copied ? 'Link copied' : 'Copy the invite link'}
         onPress={onCopyLink}
       />
-      <Text text={`In the room · ${participants.length}`} size="3xs" fontWeight="semibold" color="secondary" />
+      <Text text={`In the room · ${participants.length}`} size="2xs" fontWeight="semibold" color="secondary" />
       <div
         role="list"
         aria-label="People in the room"
@@ -247,8 +247,8 @@ function PeopleView({
           <div key={person.id} role="listitem" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px' }}>
             <Avatar address={person.avatar} name={person.name} color={person.color} size={32} />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-              <Text text={person.isMe ? `${person.name} (You)` : person.name} size="2xs" fontWeight="medium" color="link" truncate />
-              {person.activity ? <Text text={`In ${ACTIVITY_NAMES[person.activity]}`} size="3xs" color="secondary" /> : null}
+              <Text text={person.isMe ? `${person.name} (You)` : person.name} size="sm" fontWeight="medium" color="link" truncate />
+              {person.activity ? <Text text={`In ${ACTIVITY_NAMES[person.activity]}`} size="2xs" color="secondary" /> : null}
             </div>
             {person.hand ? (
               <span role="img" aria-label={`${person.name} raised a hand`} style={{ fontSize: 18 }}>
