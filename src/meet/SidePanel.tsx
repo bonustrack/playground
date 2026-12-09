@@ -19,8 +19,8 @@ import { ICON_SIZE } from '../ui';
 import { ACTIVITY_NAMES, type Participant, type SidePanelView } from './types';
 
 const TABS: { view: SidePanelView; label: string }[] = [
-  { view: 'activities', label: 'Activities' },
   { view: 'chat', label: 'Chat' },
+  { view: 'activities', label: 'Activities' },
   { view: 'people', label: 'People' },
   { view: 'transcript', label: 'Transcript' },
 ];
