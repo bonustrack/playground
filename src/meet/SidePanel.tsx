@@ -153,14 +153,14 @@ function ChatView({
             <Avatar address={message.avatar ?? ''} name={message.name} color={message.color} size={32} />
             <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                <span style={{ fontFamily: fontName.head, fontSize: 14, color: palette.link }}>
+                <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link }}>
                   {message.authorId === mySessionId ? 'You' : message.name}
                 </span>
-                <span style={{ fontFamily: fontName.sans, fontSize: 12, color: palette.sub }}>
+                <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>
                   {new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                 </span>
               </div>
-              <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.link, overflowWrap: 'anywhere' }}>
+              <span style={{ fontFamily: fontName.sans, fontSize: 17, lineHeight: '25px', color: palette.link, overflowWrap: 'anywhere' }}>
                 {message.text}
               </span>
             </div>
