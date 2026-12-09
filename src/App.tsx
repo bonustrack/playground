@@ -525,7 +525,8 @@ export function App(): React.ReactElement {
 
   useEffect(() => {
     document.body.style.backgroundColor = canvasColor;
-  }, [canvasColor]);
+    document.documentElement.style.colorScheme = scheme;
+  }, [canvasColor, scheme]);
 
   useEffect(() => {
     return () => {

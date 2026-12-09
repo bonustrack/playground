@@ -149,10 +149,10 @@ export function TranscriptView({
         {lines.map((line) => (
           <div key={line.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 14, color: line.color }}>{line.name}</span>
-              <span style={{ fontFamily: fontName.sans, fontSize: 12, color: palette.sub }}>{clock(line.at)}</span>
+              <span style={{ fontFamily: fontName.head, fontSize: 16, color: line.color }}>{line.name}</span>
+              <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{clock(line.at)}</span>
             </div>
-            <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.link, overflowWrap: 'anywhere' }}>
+            <span style={{ fontFamily: fontName.sans, fontSize: 17, lineHeight: '25px', color: palette.link, overflowWrap: 'anywhere' }}>
               {line.text}
             </span>
           </div>
