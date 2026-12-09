@@ -8,7 +8,7 @@ import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radi
 import { IconMicrophone } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophone';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
-import { IconPeopleAdd } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeopleAdd';
+import { IconArrowShareRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowShareRight';
 import { IconShareScreen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShareScreen';
 import { IconVideo } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVideo';
 import { IconVideoOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVideoOff';
@@ -343,7 +343,7 @@ export function ControlBar({
   const side = (
     <div role="toolbar" aria-label="Panels" style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
       <ControlButton
-        icon={copied ? IconCheckmark1 : IconPeopleAdd}
+        icon={copied ? IconCheckmark1 : IconArrowShareRight}
         label={copied ? 'Invite link copied' : 'Copy the invite link'}
         tip={copied ? 'Link copied' : 'Invite people'}
         shortcut="K"

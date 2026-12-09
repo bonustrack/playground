@@ -293,7 +293,7 @@ export function DrawPanel({
 export interface ReactionPickerProps {
   handRaised: boolean;
   onReact: (emoji: string) => void;
-  onToggleHand: () => void;
+  onToggleHand?: () => void;
   onStartCursorNote?: () => void;
 }
 
@@ -311,17 +311,19 @@ export function ReactionPicker({ handRaised, onReact, onToggleHand, onStartCurso
         {REACTION_EMOJIS.map((emoji, index) => (
           <EmojiButton key={emoji} emoji={emoji} label={`React with ${emoji}`} shortcut={String(index + 1)} onPress={onReact} />
         ))}
-        <Divider axis="vertical" style={DIVIDER_STYLE} />
-        <HoverTip label={handRaised ? 'Lower your hand' : 'Raise your hand'} shortcut="U">
-          <Button
-            size="sm"
-            variant={handRaised ? 'primary' : 'ghost'}
-            color={handRaised ? undefined : 'secondary'}
-            pill
-            label={handRaised ? 'Hand up' : 'Raise hand'}
-            onPress={onToggleHand}
-          />
-        </HoverTip>
+        {onToggleHand || (POINTER_CAN_HOVER && onStartCursorNote) ? <Divider axis="vertical" style={DIVIDER_STYLE} /> : null}
+        {onToggleHand ? (
+          <HoverTip label={handRaised ? 'Lower your hand' : 'Raise your hand'} shortcut="U">
+            <Button
+              size="sm"
+              variant={handRaised ? 'primary' : 'ghost'}
+              color={handRaised ? undefined : 'secondary'}
+              pill
+              label={handRaised ? 'Hand up' : 'Raise hand'}
+              onPress={onToggleHand}
+            />
+          </HoverTip>
+        ) : null}
         {POINTER_CAN_HOVER && onStartCursorNote ? (
           <>
             <HoverTip label="Talk from your cursor" shortcut="/">

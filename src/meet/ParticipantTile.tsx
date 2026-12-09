@@ -120,8 +120,8 @@ export function ParticipantTile({
             position: 'absolute',
             top: 8,
             right: 8,
-            width: 32,
-            height: 32,
+            width: 40,
+            height: 40,
             borderRadius: 999,
             display: 'flex',
             alignItems: 'center',
@@ -145,8 +145,8 @@ export function ParticipantTile({
             position: 'absolute',
             right: 8,
             bottom: 8,
-            width: 32,
-            height: 32,
+            width: 40,
+            height: 40,
             borderRadius: 999,
             border: 'none',
             padding: 0,
@@ -160,7 +160,7 @@ export function ParticipantTile({
           <Glyph icon={IconPin} size={ICON_SIZE} color={pinned ? '#000000' : '#ffffff'} />
         </button>
       ) : null}
-      <div style={{ position: 'absolute', left: 8, right: 48, bottom: 8, display: 'flex', gap: 6, alignItems: 'center' }}>
+      <div style={{ position: 'absolute', left: 8, right: 56, bottom: 8, display: 'flex', gap: 6, alignItems: 'center' }}>
         <Label text={title} colors={colors} />
         {activity && !compact ? <Label text={`In ${ACTIVITY_NAMES[activity]}`} colors={colors} /> : null}
       </div>

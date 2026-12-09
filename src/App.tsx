@@ -2548,7 +2548,7 @@ export function App(): React.ReactElement {
                     <ReactionPicker
                       handRaised={handRaised}
                       onReact={handleReact}
-                      onToggleHand={handleToggleHand}
+                      onToggleHand={compact ? handleToggleHand : undefined}
                       onStartCursorNote={
                         activity === 'playground'
                           ? () => {
