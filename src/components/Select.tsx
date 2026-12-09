@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ICON_SIZE } from '../ui';
 
 const MENU_MAX_HEIGHT = 280;
+export const FLAT_MENU = { shadowOpacity: 0, elevation: 0, flexGrow: 1 } as const;
 
 export interface SelectOption {
   value: string;
@@ -84,14 +85,14 @@ export function Select({ label, options, value, disabled = false, compact = fals
         <div
           role="menu"
           aria-label={label}
-          style={{ position: 'absolute', top: '100%', left: 0, minWidth: '100%', marginTop: 6, zIndex: 70 }}
+          style={{ position: 'absolute', top: '100%', left: 0, minWidth: '100%', marginTop: 8, zIndex: 70, display: 'flex' }}
         >
-          <DropdownMenu maxHeight={MENU_MAX_HEIGHT} background={palette.inputBg} style={{ alignSelf: 'stretch', borderRadius: 8 }}>
+          <DropdownMenu maxHeight={MENU_MAX_HEIGHT} style={FLAT_MENU}>
             {options.map((option) => (
               <DropdownMenuItem
                 key={option.value}
                 label={option.label}
-                color={option.value === selected?.value ? palette.link : withAlpha(palette.link, 0.55)}
+                selected={option.value === selected?.value}
                 onPress={() => {
                   setOpen(false);
                   if (option.value !== selected?.value) onChange(option.value);

@@ -1,16 +1,15 @@
 import { withAlpha } from '@stage-labs/kit/badge';
-import { DropdownMenu } from '@stage-labs/kit/react-native/dropdown-menu';
+import { DROPDOWN_MENU, DropdownMenu } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 import type { Point } from '../camera';
-import { ICON_SIZE } from '../ui';
+import { FLAT_MENU } from './Select';
 import { Kbd } from './Tips';
 
 const SCREEN_MARGIN = 8;
-const MENU_WIDTH = 240;
 const HOVER_ALPHA = 0.08;
 const PRESSED_ALPHA = 0.14;
 const SEPARATOR_ALPHA = 0.2;
@@ -50,7 +49,7 @@ function MenuRow({ entry, onClose }: { entry: Exclude<MenuEntry, 'separator'>; o
         backgroundColor: pressed ? withAlpha(palette.link, PRESSED_ALPHA) : hovered ? withAlpha(palette.link, HOVER_ALPHA) : 'transparent',
       })}
     >
-      <Glyph icon={entry.icon} size={ICON_SIZE} color={color} />
+      <Glyph icon={entry.icon} size={DROPDOWN_MENU.icon} color={color} />
       <Text text={entry.label} size="sm" color={color} truncate style={{ lineHeight: 24, flexGrow: 1, flexShrink: 1 }} />
       {entry.shortcut ? <Kbd label={entry.shortcut} /> : null}
     </Pressable>
@@ -104,16 +103,12 @@ export function ContextMenu({ point, entries, onClose }: ContextMenuProps): Reac
           position: 'absolute',
           left: position?.x ?? point.x,
           top: position?.y ?? point.y,
-          width: MENU_WIDTH,
+          display: 'flex',
           maxWidth: `calc(100% - ${SCREEN_MARGIN * 2}px)`,
           visibility: position ? 'visible' : 'hidden',
         }}
       >
-        <DropdownMenu
-          background={palette.inputBg}
-          maxHeight={window.innerHeight - SCREEN_MARGIN * 2}
-          style={{ alignSelf: 'stretch', borderRadius: 8 }}
-        >
+        <DropdownMenu maxHeight={window.innerHeight - SCREEN_MARGIN * 2} style={FLAT_MENU}>
           {entries.map((entry, index) =>
             entry === 'separator' ? (
               <div

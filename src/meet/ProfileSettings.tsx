@@ -12,7 +12,7 @@ import { IconSun } from '@central-icons-react-native/round-outlined-radius-1-str
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Card } from '@stage-labs/kit/react-native/card';
 import { Column } from '@stage-labs/kit/react-native/column';
-import { DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/dropdown-menu';
+import { DROPDOWN_MENU, DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -21,6 +21,7 @@ import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-
 import { useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 import { Avatar } from '../components/Avatar';
+import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
 import { CURSOR_COLORS, generateAvatar, generateRandomName, type UserProfile } from '../presence';
 import { ICON_SIZE } from '../ui';
@@ -55,11 +56,16 @@ export function MoreMenu({
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const row = (icon: Parameters<typeof Glyph>[0]['icon'], label: string, onPress: () => void): React.ReactElement => (
-    <DropdownMenuItem key={label} label={label} icon={<Glyph icon={icon} size={ICON_SIZE} color={palette.link} />} onPress={onPress} />
+    <DropdownMenuItem
+      key={label}
+      label={label}
+      icon={<Glyph icon={icon} size={DROPDOWN_MENU.icon} color={palette.link} />}
+      onPress={onPress}
+    />
   );
   return (
-    <div role="menu" aria-label="More options" style={{ width: 280, maxWidth: 'calc(100vw - 32px)' }}>
-      <DropdownMenu background={palette.inputBg} style={{ alignSelf: 'stretch', borderRadius: 8 }}>
+    <div role="menu" aria-label="More options" style={{ display: 'flex', maxWidth: 'calc(100vw - 32px)' }}>
+      <DropdownMenu style={FLAT_MENU}>
         {onShowPeople ? row(IconPeople, `People in the room (${peopleCount ?? 1})`, onShowPeople) : null}
         {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
         {row(IconPencil, 'Your name and avatar', onEditProfile)}
