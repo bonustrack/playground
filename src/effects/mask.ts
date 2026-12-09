@@ -1,29 +1,29 @@
-const PERSON = 0.5;
-const CORE = 0.85;
-const CORE_SHARE = 0.2;
-const SOFT_FROM = 0.45;
-const SOFT_TO = 0.85;
+const CORE = 0.8;
+const FALLBACK_CORE = 0.5;
+const SOFT_FROM = 0.35;
+const SOFT_TO = 0.7;
 const KEEP_SHARE = 0.25;
 const MIN_SHARE = 0.004;
-const GROW = 3;
+const LIKELY = 0.6;
+const FAR_REACH = 0.08;
+const NEAR_REACH = 0.02;
+const UNSEEN = 255;
 
 export interface MaskScratch {
   labels: Int32Array;
-  stack: Int32Array;
-  kept: Uint8Array;
-  grown: Uint8Array;
+  queue: Int32Array;
+  reach: Uint8Array;
   alpha: Float32Array;
-  blurred: Float32Array;
+  spare: Float32Array;
 }
 
 export function maskScratch(count: number): MaskScratch {
   return {
     labels: new Int32Array(count),
-    stack: new Int32Array(count),
-    kept: new Uint8Array(count),
-    grown: new Uint8Array(count),
+    queue: new Int32Array(count),
+    reach: new Uint8Array(count),
     alpha: new Float32Array(count),
-    blurred: new Float32Array(count),
+    spare: new Float32Array(count),
   };
 }
 
@@ -32,28 +32,24 @@ const smoothstep = (value: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-function keepPeople(confidence: Float32Array, width: number, scratch: MaskScratch): void {
-  const { labels, stack, kept } = scratch;
+function labelCores(confidence: Float32Array, width: number, threshold: number, scratch: MaskScratch): number[] {
+  const { labels, queue } = scratch;
   labels.fill(0);
   const areas = [0];
-  const cores = [0];
   for (let start = 0; start < confidence.length; start++) {
-    if (labels[start] !== 0 || (confidence[start] ?? 0) <= PERSON) continue;
+    if (labels[start] !== 0 || (confidence[start] ?? 0) <= threshold) continue;
     const label = areas.length;
     let area = 0;
-    let core = 0;
     let top = 0;
-    stack[top++] = start;
-    labels[start] = label;
     const visit = (next: number): void => {
-      if (next < 0 || next >= confidence.length || labels[next] !== 0 || (confidence[next] ?? 0) <= PERSON) return;
+      if (next < 0 || next >= confidence.length || labels[next] !== 0 || (confidence[next] ?? 0) <= threshold) return;
       labels[next] = label;
-      stack[top++] = next;
+      queue[top++] = next;
     };
+    visit(start);
     while (top > 0) {
-      const index = stack[--top] ?? 0;
+      const index = queue[--top] ?? 0;
       area += 1;
-      if ((confidence[index] ?? 0) > CORE) core += 1;
       const x = index % width;
       if (x > 0) visit(index - 1);
       if (x < width - 1) visit(index + 1);
@@ -61,64 +57,64 @@ function keepPeople(confidence: Float32Array, width: number, scratch: MaskScratc
       visit(index + width);
     }
     areas.push(area);
-    cores.push(core);
   }
-  const largest = Math.max(...areas);
-  const floor = Math.max(largest * KEEP_SHARE, confidence.length * MIN_SHARE);
-  const surest = cores.indexOf(Math.max(...cores));
-  const keep = areas.map(
-    (area, label) =>
-      label !== 0 && ((area >= floor && (cores[label] ?? 0) >= area * CORE_SHARE) || label === (surest > 0 ? surest : areas.indexOf(largest))),
-  );
-  for (let index = 0; index < confidence.length; index++) kept[index] = keep[labels[index] ?? 0] === true ? 1 : 0;
+  return areas;
 }
 
-function grow(source: Uint8Array, target: Uint8Array, width: number, height: number, radius: number): void {
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let on = 0;
-      for (let dx = -radius; dx <= radius && on === 0; dx++) {
-        const nx = x + dx;
-        if (nx >= 0 && nx < width) on = source[y * width + nx] ?? 0;
-      }
-      target[y * width + x] = on;
-    }
+function grow(confidence: Float32Array, width: number, threshold: number, share: number, scratch: MaskScratch): void {
+  const { queue, reach } = scratch;
+  const limit = Math.max(2, Math.round(width * share));
+  let head = 0;
+  let tail = 0;
+  for (let index = 0; index < confidence.length; index++) {
+    if (reach[index] === UNSEEN) continue;
+    reach[index] = 0;
+    queue[tail++] = index;
   }
-  source.set(target);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let on = 0;
-      for (let dy = -radius; dy <= radius && on === 0; dy++) {
-        const ny = y + dy;
-        if (ny >= 0 && ny < height) on = source[ny * width + x] ?? 0;
-      }
-      target[y * width + x] = on;
-    }
+  while (head < tail) {
+    const index = queue[head++] ?? 0;
+    const step = (reach[index] ?? 0) + 1;
+    if (step > limit) continue;
+    const x = index % width;
+    const visit = (next: number): void => {
+      if (next < 0 || next >= confidence.length || reach[next] !== UNSEEN || (confidence[next] ?? 0) <= threshold) return;
+      reach[next] = step;
+      queue[tail++] = next;
+    };
+    if (x > 0) visit(index - 1);
+    if (x < width - 1) visit(index + 1);
+    visit(index - width);
+    visit(index + width);
   }
 }
 
-function boxBlur(source: Float32Array, target: Float32Array, width: number, height: number): void {
+function blurPass(source: Float32Array, target: Float32Array, width: number, height: number): void {
   for (let y = 0; y < height; y++) {
+    const row = y * width;
     for (let x = 0; x < width; x++) {
-      const left = source[y * width + Math.max(0, x - 1)] ?? 0;
-      const right = source[y * width + Math.min(width - 1, x + 1)] ?? 0;
-      target[y * width + x] = (left + (source[y * width + x] ?? 0) + right) / 3;
+      target[row + x] = ((source[row + Math.max(0, x - 1)] ?? 0) + (source[row + x] ?? 0) + (source[row + Math.min(width - 1, x + 1)] ?? 0)) / 3;
     }
   }
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const up = target[Math.max(0, y - 1) * width + x] ?? 0;
-      const down = target[Math.min(height - 1, y + 1) * width + x] ?? 0;
-      source[y * width + x] = (up + (target[y * width + x] ?? 0) + down) / 3;
-    }
+    const up = Math.max(0, y - 1) * width;
+    const down = Math.min(height - 1, y + 1) * width;
+    for (let x = 0; x < width; x++) source[y * width + x] = ((target[up + x] ?? 0) + (target[y * width + x] ?? 0) + (target[down + x] ?? 0)) / 3;
   }
 }
 
 export function refineMask(confidence: Float32Array, width: number, height: number, scratch: MaskScratch, out: Uint8ClampedArray): void {
-  keepPeople(confidence, width, scratch);
-  grow(scratch.kept, scratch.grown, width, height, GROW);
-  const { grown, alpha, blurred } = scratch;
-  for (let index = 0; index < confidence.length; index++) alpha[index] = grown[index] ? smoothstep(confidence[index] ?? 0) : 0;
-  boxBlur(alpha, blurred, width, height);
+  const minimum = confidence.length * MIN_SHARE;
+  let areas = labelCores(confidence, width, CORE, scratch);
+  if (Math.max(...areas) < minimum) areas = labelCores(confidence, width, FALLBACK_CORE, scratch);
+  const largest = Math.max(...areas);
+  const floor = Math.max(largest * KEEP_SHARE, minimum);
+  const keep = areas.map((area, label) => label !== 0 && (area >= floor || area === largest));
+  const { labels, reach, alpha, spare } = scratch;
+  for (let index = 0; index < confidence.length; index++) reach[index] = keep[labels[index] ?? 0] ? 0 : UNSEEN;
+  grow(confidence, width, LIKELY, FAR_REACH, scratch);
+  grow(confidence, width, SOFT_FROM, NEAR_REACH, scratch);
+  for (let index = 0; index < confidence.length; index++) alpha[index] = reach[index] === UNSEEN ? 0 : smoothstep(confidence[index] ?? 0);
+  blurPass(alpha, spare, width, height);
+  blurPass(alpha, spare, width, height);
   for (let index = 0; index < confidence.length; index++) out[index * 4 + 3] = (alpha[index] ?? 0) * 255;
 }

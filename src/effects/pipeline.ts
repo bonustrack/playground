@@ -16,6 +16,7 @@ export interface PipelineEvents {
 
 const FPS = 30;
 const MAX_WIDTH = 1280;
+const MASK_WIDTH = 256;
 const FACE_MEMORY_MS = 300;
 const TICKER = `setInterval(() => postMessage(0), ${Math.round(1000 / FPS)});`;
 const SUPPORTS_FILTER = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
@@ -68,6 +69,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
 
   const [output, out] = canvas();
   const [input, inputCtx] = canvas();
+  const [maskInput, maskInputCtx] = canvas();
   const [small, smallCtx] = canvas();
   const [tiny, tinyCtx] = canvas();
   const [person, personCtx] = canvas();
@@ -209,7 +211,12 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     if (settings.background === 'none') {
       out.drawImage(frame, 0, 0, w, h);
     } else {
-      const mask = segmenter?.run(frame, at) ?? null;
+      let mask: PersonMask | null = null;
+      if (segmenter) {
+        size(maskInput, MASK_WIDTH, Math.max(1, Math.round((MASK_WIDTH * h) / w)));
+        maskInputCtx.drawImage(frame, 0, 0, maskInput.width, maskInput.height);
+        mask = segmenter.run(maskInput, at);
+      }
       if (mask) {
         backdrop(frame, w, h);
         cutOut(frame, mask, w, h);
