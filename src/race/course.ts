@@ -575,13 +575,24 @@ export function buildCourse(seed: number): Course {
   });
   b.pieces.push({
     shape: 'box',
-    size: [7, 1.6, 0.4],
-    pose: { x: 0, y: b.height + 7.4, z: -finishDistance, yaw: 0 },
+    size: [6.2, 1.5, 0.3],
+    pose: { x: 0, y: b.height + 5.3, z: -finishDistance, yaw: 0 },
     color: '#ffd166',
     accent: '#ff4f8b',
     role: 'deco',
     look: 'banner',
   });
+  for (const side of [-1, 1]) {
+    b.pieces.push({
+      shape: 'cylinder',
+      size: [0.05, 1.5, 0.05],
+      pose: { x: side * 2.6, y: b.height + 6.75, z: -finishDistance, yaw: 0 },
+      color: '#ffffff',
+      accent: '#ffffff',
+      role: 'deco',
+      look: 'pole',
+    });
+  }
   b.distance += 20;
 
   return {
