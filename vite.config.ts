@@ -7,6 +7,7 @@ const webExtensions = ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.t
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [react()],
+  server: { hmr: process.env.PG_NO_HMR ? false : undefined },
   define: { __DEV__: JSON.stringify(mode !== 'production'), global: 'globalThis' },
   resolve: {
     alias: [
