@@ -85,6 +85,24 @@ export function ActivityLoading({ label }: { label: string }): React.ReactElemen
   );
 }
 
+export function TilesLoading(): React.ReactElement {
+  const palette = useKitPalette();
+  return (
+    <div role="status" aria-label="Loading visual effects" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {[9, 8].map((count, section) => (
+        <div key={section} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="pg-skeleton" style={{ width: 96, height: 14, borderRadius: 7, backgroundColor: palette.border }} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 70px)', gap: 6 }}>
+            {Array.from({ length: count }, (_, index) => (
+              <div key={index} className="pg-skeleton" style={{ width: 64, height: 64, margin: 3, borderRadius: 10, backgroundColor: palette.border }} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function AudioBlockedPill({ onPress }: { onPress: () => void }): React.ReactElement {
   const palette = useKitPalette();
   return (

@@ -148,14 +148,23 @@ svg {
 }
 
 .pg-chat-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 35px;
+  padding: 4px 8px 8px;
   border: none;
   outline: none;
+  resize: none;
+  overflow-y: auto;
   background: transparent;
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 19px;
+  line-height: 23px;
+}
+
+.pg-chat-input::placeholder {
+  color: var(--pg-placeholder);
+  opacity: 1;
 }
 
 .pg-confetti {

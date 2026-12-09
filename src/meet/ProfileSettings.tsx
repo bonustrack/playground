@@ -8,6 +8,7 @@ import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-
 import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
 import { IconShareScreen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShareScreen';
 import { IconShuffle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShuffle';
+import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
 import { IconSun } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSun';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Card } from '@stage-labs/kit/react-native/card';
@@ -37,6 +38,7 @@ export interface MoreMenuProps {
   onTogglePresent?: () => void;
   onEditProfile: () => void;
   onChangeLayout: () => void;
+  onOpenEffects: () => void;
   onCopyLink: () => void;
   onToggleScheme: () => void;
 }
@@ -52,6 +54,7 @@ export function MoreMenu({
   onTogglePresent,
   onEditProfile,
   onChangeLayout,
+  onOpenEffects,
   onCopyLink,
   onToggleScheme,
 }: MoreMenuProps): React.ReactElement {
@@ -77,6 +80,7 @@ export function MoreMenu({
           : null}
         {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
         {row(IconPencil, 'Your name and avatar', onEditProfile)}
+        {row(IconSparkle, 'Visual effects', onOpenEffects)}
         {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
         {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}
         {row(IconChainLink3, copied ? 'Invite link copied' : 'Copy the invite link', onCopyLink)}

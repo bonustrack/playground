@@ -2,6 +2,7 @@ import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radiu
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconMicrophone } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophone';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
+import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
 import { IconVideo } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVideo';
 import { IconVideoOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVideoOff';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -153,6 +154,9 @@ function DeviceSelect({
 export interface LobbyProps {
   profile: UserProfile;
   stream: MediaStream | null;
+  previewStream: MediaStream | null;
+  effectsOn: boolean;
+  effectsPicker: React.ReactNode;
   micOn: boolean;
   camOn: boolean;
   busy: boolean;
@@ -172,6 +176,9 @@ export interface LobbyProps {
 export function Lobby({
   profile,
   stream,
+  previewStream,
+  effectsOn,
+  effectsPicker,
   micOn,
   camOn,
   busy,
@@ -191,9 +198,10 @@ export function Lobby({
   const scheme = useKitScheme();
   const colors = tileColors(scheme);
   const [name, setName] = useState(profile.name);
+  const [effectsOpen, setEffectsOpen] = useState(false);
   const level = useAudioLevel(stream, micOn);
   const { microphones, cameras } = useMediaDevices(stream);
-  const showVideo = camOn && stream !== null && stream.getVideoTracks().length > 0;
+  const showVideo = camOn && previewStream !== null && previewStream.getVideoTracks().length > 0;
   const join = (): void => {
     onJoin(name.trim().slice(0, 24) || profile.name);
   };
@@ -259,11 +267,38 @@ export function Lobby({
           <Avatar address={profile.avatar} name={profile.name} color={profile.color} size={64} />
           {showVideo ? null : (
             <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>
-              {busy ? 'Starting your camera...' : 'Your camera is off'}
+              {busy ? 'Starting your camera...' : camOn && effectsOn ? 'Applying effects...' : 'Your camera is off'}
             </span>
           )}
         </div>
-        {showVideo ? <StreamVideo stream={stream} mirrored label="Your camera" /> : null}
+        {showVideo ? <StreamVideo stream={previewStream} mirrored label="Your camera" /> : null}
+        <div style={{ position: 'absolute', right: 14, bottom: 22, zIndex: 1 }}>
+          <HoverTip label="Visual effects">
+            <button
+              type="button"
+              className="pg-control"
+              aria-label={effectsOpen ? 'Close visual effects' : 'Apply visual effects'}
+              aria-pressed={effectsOpen}
+              onClick={() => {
+                setEffectsOpen((open) => !open);
+              }}
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 999,
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: effectsOn || effectsOpen ? '#ffffff' : 'rgba(0, 0, 0, 0.4)',
+              }}
+            >
+              <Glyph icon={IconSparkle} size={ICON_SIZE} color={effectsOn || effectsOpen ? '#000000' : '#ffffff'} />
+            </button>
+          </HoverTip>
+        </div>
         <span
           style={{
             position: 'absolute',
@@ -300,6 +335,34 @@ export function Lobby({
         </div>
       </div>
       {compact ? null : devicePickers}
+    </div>
+  );
+
+  const effectsPanel = (
+    <div
+      style={{
+        flex: compact ? 'none' : '1 1 280px',
+        width: compact ? '100%' : undefined,
+        minWidth: 0,
+        alignSelf: 'stretch',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>Visual effects</span>
+        <Button
+          size="sm"
+          variant="primary"
+          pill
+          label="Done"
+          onPress={() => {
+            setEffectsOpen(false);
+          }}
+        />
+      </div>
+      <div style={{ flex: 1, minHeight: 0, maxHeight: compact ? undefined : 'calc(100vh - 260px)', overflowY: 'auto' }}>{effectsPicker}</div>
     </div>
   );
 
@@ -374,8 +437,8 @@ export function Lobby({
         }}
       >
         {preview}
-        {details}
-        {compact ? devicePickers : null}
+        {effectsOpen ? effectsPanel : details}
+        {compact && !effectsOpen ? devicePickers : null}
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_CHAT_TEXT_LENGTH, type ChatMessage } from '../board';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
@@ -20,10 +20,13 @@ import { ICON_SIZE } from '../ui';
 import { ACTIVITY_NAMES, type Participant, type SidePanelView } from './types';
 import type { LobbyPerson } from './Shell';
 
+const COMPOSER_MAX_HEIGHT = 210;
+
 const TABS: { view: SidePanelView; label: string }[] = [
   { view: 'chat', label: 'Chat' },
   { view: 'people', label: 'People' },
   { view: 'transcript', label: 'Transcript' },
+  { view: 'effects', label: 'Effects' },
   { view: 'activities', label: 'Activities' },
 ];
 
@@ -119,7 +122,7 @@ function ChatView({
   const scheme = useKitScheme();
   const [draft, setDraft] = useState('');
   const historyRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const history = historyRef.current;
@@ -129,6 +132,13 @@ function ChatView({
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, input.scrollHeight)}px`;
+  }, [draft]);
 
   const submit = (): void => {
     if (draft.trim()) onSend(draft);
@@ -169,23 +179,13 @@ function ChatView({
           </div>
         ))}
       </div>
-      <div
-        style={{
-          flex: 'none',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '4px 4px 4px 14px',
-          borderRadius: 999,
-          border: `1px solid ${palette.border}`,
-          backgroundColor: palette.inputBg,
-        }}
-      >
-        <input
+      <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', padding: '10px 11px', borderRadius: 8, backgroundColor: palette.border }}>
+        <textarea
           ref={inputRef}
           className="pg-chat-input"
           aria-label="Chat message"
           placeholder="Send a message"
+          rows={1}
           value={draft}
           maxLength={MAX_CHAT_TEXT_LENGTH}
           enterKeyHint="send"
@@ -194,26 +194,28 @@ function ChatView({
             setDraft(event.target.value);
           }}
           onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
             event.stopPropagation();
             submit();
           }}
-          style={{ color: palette.link, fontFamily: fontName.sans }}
+          style={{ color: palette.link, fontFamily: fontName.sans, ['--pg-placeholder' as string]: palette.sub }}
         />
-        <HoverTip label="Send" shortcut="Enter">
-          <Button
-            size="sm"
-            variant="primary"
-            uniform
-            pill
-            disabled={!draft.trim()}
-            accessibility={{ label: 'Send message' }}
-            onPress={submit}
-          >
-            <Glyph icon={IconArrowUp} size={ICON_SIZE} color={scheme === 'dark' ? '#000000' : '#ffffff'} />
-          </Button>
-        </HoverTip>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', height: 40 }}>
+          <HoverTip label="Send" shortcut="Enter">
+            <Button
+              size="md"
+              variant="primary"
+              uniform
+              pill
+              disabled={!draft.trim()}
+              accessibility={{ label: 'Send message' }}
+              onPress={submit}
+            >
+              <Glyph icon={IconArrowUp} size={20} color={scheme === 'dark' ? '#000000' : '#ffffff'} />
+            </Button>
+          </HoverTip>
+        </div>
       </div>
     </div>
   );
@@ -306,6 +308,7 @@ export interface SidePanelProps {
   onSendChat: (text: string) => void;
   onCopyLink: () => void;
   transcript: React.ReactNode;
+  effects: React.ReactNode;
   showTranscriptTab: boolean;
 }
 
@@ -328,6 +331,7 @@ export function SidePanel({
   onSendChat,
   onCopyLink,
   transcript,
+  effects,
   showTranscriptTab,
 }: SidePanelProps): React.ReactElement {
   const palette = useKitPalette();
@@ -359,7 +363,9 @@ export function SidePanel({
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <div role="tablist" aria-label="Side panel" style={{ display: 'flex', gap: 2, minWidth: 0, overflowX: 'auto' }}>
-          {TABS.filter((tab) => tab.view !== 'transcript' || showTranscriptTab || view === 'transcript').map((tab) => (
+          {TABS.filter(
+            (tab) => tab.view === view || (tab.view === 'transcript' ? showTranscriptTab : tab.view !== 'effects'),
+          ).map((tab) => (
             <Button
               key={tab.view}
               size="sm"
@@ -449,6 +455,8 @@ export function SidePanel({
         <ChatView messages={messages} mySessionId={mySessionId} connecting={connecting} onSend={onSendChat} />
       ) : view === 'transcript' ? (
         transcript
+      ) : view === 'effects' ? (
+        effects
       ) : (
         <PeopleView participants={participants} lobby={lobby} copied={copied} onCopyLink={onCopyLink} />
       )}

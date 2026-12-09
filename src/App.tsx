@@ -53,7 +53,9 @@ import { FloatingReactions } from './meet/FloatingReactions';
 import { RemoteAudio, useSpeaking, useVisibleViewport } from './meet/media';
 import { MoreMenu, ProfileSettings } from './meet/ProfileSettings';
 import { SidePanel, type RaceSummary } from './meet/SidePanel';
-import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeToast } from './meet/Shell';
+import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeToast, TilesLoading } from './meet/Shell';
+import { NO_EFFECTS, readEffects, saveEffects, type EffectSettings } from './effects/settings';
+import { useCameraEffects } from './effects/useCameraEffects';
 import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
@@ -154,6 +156,7 @@ const BeanRace = lazy(() => import('./race/BeanRace'));
 const CityGame = lazy(() => import('./city/CityGame'));
 const DotGridCanvas = lazy(() => import('./components/DotGridCanvas').then((module) => ({ default: module.DotGridCanvas })));
 const Hud = lazy(() => import('./components/Hud').then((module) => ({ default: module.Hud })));
+const EffectsPicker = lazy(() => import('./meet/EffectsPicker'));
 const WatchTogether = lazy(() => import('./meet/Watch').then((module) => ({ default: module.WatchTogether })));
 const NO_ROOM_LOOK = { theme: 'default', party: false, banner: '' } as const;
 const DEFAULT_TIMER_SECONDS = 180;
@@ -354,6 +357,7 @@ export function App(): React.ReactElement {
   const [cursorNote, setCursorNote] = useState('');
   const [cursorNoteEditing, setCursorNoteEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [effects, setEffects] = useState<EffectSettings>(readEffects);
   const [peerAvatarImages, setPeerAvatarImages] = useState<Record<string, string>>({});
   const [deckView, setDeckView] = useState<DeckView | null>(null);
   const [rollViews, setRollViews] = useState<Record<string, RollView>>({});
@@ -433,6 +437,20 @@ export function App(): React.ReactElement {
   const cameraRequestRef = useRef(false);
   const cameraDismissedRef = useRef(false);
   const localStreamRef = useRef(localStream);
+  const handleChangeEffects = useCallback((next: EffectSettings): void => {
+    setEffects(next);
+    saveEffects(next);
+  }, []);
+  const handleEffectsUnavailable = useCallback((): void => {
+    setEffects((current) => {
+      const next = { ...NO_EFFECTS, image: current.image };
+      saveEffects(next);
+      return next;
+    });
+    setNotice('Visual effects do not work in this browser.');
+  }, []);
+  const shownStream = useCameraEffects(localStream, effects, handleEffectsUnavailable);
+  const shownStreamRef = useRef(shownStream);
   const cursorRef = useRef({ world: cursorWorld, visible: false });
   const itemsRef = useRef(items);
   const peersRef = useRef<RemotePeer[]>([]);
@@ -462,6 +480,11 @@ export function App(): React.ReactElement {
   useEffect(() => {
     localStreamRef.current = localStream;
   }, [localStream]);
+
+  useEffect(() => {
+    shownStreamRef.current = shownStream;
+    sessionRef.current?.setLocalStream(shownStream);
+  }, [mySessionId, shownStream]);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -713,8 +736,8 @@ export function App(): React.ReactElement {
     if (localCameraRef.current?.active) {
       session.updateCameraTile(localCameraRef.current);
     }
-    if (localStreamRef.current) {
-      session.setLocalStream(localStreamRef.current);
+    if (shownStreamRef.current) {
+      session.setLocalStream(shownStreamRef.current);
     }
     if (screenRef.current.tile) session.updateScreenTile(screenRef.current.tile);
     if (screenRef.current.stream) session.setScreenStream(screenRef.current.stream);
@@ -890,7 +913,6 @@ export function App(): React.ReactElement {
         };
         setLocalStream(stream);
         setLocalCamera(tile);
-        sessionRef.current?.setLocalStream(stream);
         sessionRef.current?.updateCameraTile(tile);
       })
       .catch((error: unknown) => {
@@ -1208,7 +1230,7 @@ export function App(): React.ReactElement {
     const showsCamera = localCamera?.active === true && localCamera.camEnabled;
     if (mySessionId) {
       faces[mySessionId] = {
-        stream: showsCamera ? localStream : null,
+        stream: showsCamera ? shownStream : null,
         image: avatarSource(profile.avatar, avatarImages, 128) ?? null,
         mirror: true,
       };
@@ -1222,7 +1244,7 @@ export function App(): React.ReactElement {
       };
     }
     return faces;
-  }, [avatarImages, localCamera, localStream, mySessionId, peerAvatars, profile.avatar, remoteStreams, remoteWebcams]);
+  }, [avatarImages, localCamera, shownStream, mySessionId, peerAvatars, profile.avatar, remoteStreams, remoteWebcams]);
 
   const handleAddTimer = useCallback((): void => {
     const placement = placeAround(viewCenterWorld(), TIMER_WIDTH, TIMER_HEIGHT);
@@ -1614,7 +1636,7 @@ export function App(): React.ReactElement {
       color: profile.color,
       avatar: profile.avatar,
       isMe: true,
-      stream: localStream,
+      stream: shownStream,
       camOn: localCamera?.active === true && localCamera.camEnabled && myVideo,
       micOn: localCamera?.active === true && localCamera.micEnabled,
       hand: handRaised,
@@ -1644,6 +1666,7 @@ export function App(): React.ReactElement {
     localStream,
     mySessionId,
     peers,
+    shownStream,
     profile.avatar,
     profile.color,
     profile.name,
@@ -2211,6 +2234,13 @@ export function App(): React.ReactElement {
           <Lobby
             profile={profile}
             stream={localStream}
+            previewStream={shownStream}
+            effectsOn={effects.background !== 'none' || effects.filter !== 'none'}
+            effectsPicker={
+              <Suspense fallback={<TilesLoading />}>
+                <EffectsPicker settings={effects} onChange={handleChangeEffects} />
+              </Suspense>
+            }
             micOn={localCamera?.active === true && localCamera.micEnabled}
             camOn={localCamera?.active === true && localCamera.camEnabled}
             busy={cameraBusy}
@@ -2504,6 +2534,13 @@ export function App(): React.ReactElement {
                   onSendChat={handleSendChat}
                   onCopyLink={handleCopyLink}
                   showTranscriptTab={transcriptOn || transcriptLines.length > 0}
+                  effects={
+                    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                      <Suspense fallback={<TilesLoading />}>
+                        <EffectsPicker settings={effects} onChange={handleChangeEffects} />
+                      </Suspense>
+                    </div>
+                  }
                   transcript={
                     <TranscriptView
                       roomId={roomId}
@@ -2607,6 +2644,10 @@ export function App(): React.ReactElement {
                       }}
                       onChangeLayout={() => {
                         setMoreView('layout');
+                      }}
+                      onOpenEffects={() => {
+                        setMoreView(null);
+                        showPanel('effects');
                       }}
                       onCopyLink={() => {
                         handleCopyLink();

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
+    "@mediapipe/tasks-vision": "^1.3.0",
     "@stage-labs/kit": "^0.1.0-beta.30",
     "@vladmandic/face-api": "1.7.15",
     "cannon-es": "^0.20.0",

@@ -20,7 +20,7 @@ export interface ScreenShare {
   stream: MediaStream | null;
 }
 
-export type SidePanelView = 'activities' | 'chat' | 'people' | 'transcript';
+export type SidePanelView = 'activities' | 'chat' | 'effects' | 'people' | 'transcript';
 
 export const ACTIVITY_NAMES: Record<Activity, string> = {
   playground: 'Playground',
