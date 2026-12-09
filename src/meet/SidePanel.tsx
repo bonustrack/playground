@@ -20,9 +20,9 @@ import { ACTIVITY_NAMES, type Participant, type SidePanelView } from './types';
 
 const TABS: { view: SidePanelView; label: string }[] = [
   { view: 'chat', label: 'Chat' },
-  { view: 'activities', label: 'Activities' },
   { view: 'people', label: 'People' },
   { view: 'transcript', label: 'Transcript' },
+  { view: 'activities', label: 'Activities' },
 ];
 
 export interface RaceSummary {
