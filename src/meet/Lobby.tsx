@@ -11,6 +11,7 @@ import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-
 import { fontName } from '@stage-labs/kit/tokens';
 import { useState } from 'react';
 import { Avatar } from '../components/Avatar';
+import { Select } from '../components/Select';
 import { HoverTip } from '../components/Tips';
 import type { UserProfile } from '../presence';
 import { ICON_SIZE } from '../ui';
@@ -50,7 +51,7 @@ function PreviewButton({
           width: 56,
           height: 56,
           borderRadius: 999,
-          border: on ? '1px solid rgba(255, 255, 255, 0.6)' : '1px solid transparent',
+          border: 'none',
           backgroundColor: on ? 'rgba(0, 0, 0, 0.4)' : DANGER,
           display: 'flex',
           alignItems: 'center',
@@ -100,37 +101,17 @@ function DeviceSelect({
 }): React.ReactElement | null {
   const palette = useKitPalette();
   if (devices.length === 0) return null;
-  const selected = devices.some((device) => device.id === value) ? value : devices[0]?.id;
   return (
-    <label style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{label}</span>
-      <select
-        aria-label={label}
-        value={selected}
+    <div style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{label}</span>
+      <Select
+        label={label}
+        options={devices.map((device) => ({ value: device.id, label: device.label }))}
+        value={value}
         disabled={disabled}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        style={{
-          width: '100%',
-          height: 40,
-          padding: '0 12px',
-          borderRadius: 12,
-          border: `1px solid ${palette.border}`,
-          backgroundColor: palette.bg,
-          color: palette.link,
-          fontFamily: fontName.sans,
-          fontSize: 15,
-          textOverflow: 'ellipsis',
-        }}
-      >
-        {devices.map((device) => (
-          <option key={device.id} value={device.id}>
-            {device.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        onChange={onChange}
+      />
+    </div>
   );
 }
 
@@ -206,7 +187,7 @@ export function Lobby({
   const preview = (
     <div
       style={{
-        flex: compact ? 'none' : '1 1 0',
+        flex: compact ? 'none' : '0 1 520px',
         minWidth: 0,
         width: compact ? '100%' : undefined,
         display: 'flex',
@@ -221,7 +202,7 @@ export function Lobby({
           position: 'relative',
           width: '100%',
           aspectRatio: compact ? '4 / 5' : '16 / 9',
-          maxHeight: compact ? '46vh' : 'calc(100vh - 220px)',
+          maxHeight: compact ? '42vh' : 'calc(100vh - 260px)',
           borderRadius: 24,
           overflow: 'hidden',
           backgroundColor: colors.tile,
@@ -238,7 +219,7 @@ export function Lobby({
             gap: 12,
           }}
         >
-          <Avatar address={profile.avatar} name={profile.name} color={profile.color} size={compact ? 64 : 128} />
+          <Avatar address={profile.avatar} name={profile.name} color={profile.color} size={64} />
           {showVideo ? null : (
             <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>
               {busy ? 'Starting your camera...' : 'Your camera is off'}
@@ -286,7 +267,16 @@ export function Lobby({
   );
 
   const details = (
-    <div style={{ flex: 'none', width: compact ? '100%' : 340, display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div
+      style={{
+        flex: compact ? 'none' : '1 1 280px',
+        width: compact ? '100%' : undefined,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 18,
+      }}
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span
           style={{ fontFamily: fontName.head, fontSize: compact ? 26 : 32, lineHeight: compact ? '32px' : '40px', color: palette.link }}
@@ -323,7 +313,7 @@ export function Lobby({
       </div>
       <TextField label="Your name" value={name} onChangeText={setName} placeholder="Your name" maxLength={24} onSubmit={join} />
       <Button size="lg" variant="primary" pill label="Join now" onPress={join} style={{ alignSelf: 'stretch' }} />
-      <span style={{ fontFamily: fontName.sans, fontSize: 13, lineHeight: '19px', color: palette.sub }}>
+      <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.sub }}>
         Once you join, everyone in the room sees your name and camera and hears your microphone.
       </span>
     </div>
@@ -346,11 +336,16 @@ export function Lobby({
       <div
         style={{
           width: '100%',
-          maxWidth: 1100,
+          maxWidth: 960,
+          padding: compact ? 20 : 36,
+          boxSizing: 'border-box',
+          borderRadius: 28,
+          border: `1px solid ${palette.border}`,
+          backgroundColor: palette.bg,
           display: 'flex',
           flexDirection: compact ? 'column' : 'row',
           alignItems: 'center',
-          gap: compact ? 24 : 56,
+          gap: compact ? 24 : 40,
         }}
       >
         {preview}

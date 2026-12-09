@@ -7,6 +7,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useRef, useState } from 'react';
 import type { TranscriptLine, TranscriptState } from '../board';
+import { Select } from '../components/Select';
 import { ICON_SIZE } from '../ui';
 import { TRANSCRIPT_LANGUAGES, type OnDeviceStatus } from './transcriber';
 
@@ -122,29 +123,13 @@ export function TranscriptView({
             label={consent ? 'Do not transcribe me' : 'Transcribe me'}
             onPress={onToggleConsent}
           />
-          <select
-            aria-label="Language I speak"
+          <Select
+            label="Language I speak"
+            compact
+            options={TRANSCRIPT_LANGUAGES.map((language) => ({ value: language.code, label: language.name }))}
             value={lang}
-            onChange={(event) => {
-              onChangeLang(event.target.value);
-            }}
-            style={{
-              height: 32,
-              padding: '0 10px',
-              borderRadius: 999,
-              border: `1px solid ${palette.border}`,
-              backgroundColor: palette.bg,
-              color: palette.link,
-              fontFamily: fontName.sans,
-              fontSize: 14,
-            }}
-          >
-            {TRANSCRIPT_LANGUAGES.map((language) => (
-              <option key={language.code} value={language.code}>
-                {language.name}
-              </option>
-            ))}
-          </select>
+            onChange={onChangeLang}
+          />
         </div>
       </div>
 
