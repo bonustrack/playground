@@ -1,5 +1,6 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { drawFilter, drawScene, faceFromLandmarks, type Face } from './art';
+import { maskScratch, refineMask, type MaskScratch } from './mask';
 import type { EffectSettings } from './settings';
 import type { PersonMask, Tracker } from './vision';
 
@@ -73,6 +74,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
   const [maskCanvas, maskCtx] = canvas();
   let maskImage: ImageData | null = null;
   let smoothMask: Float32Array | null = null;
+  let scratch: MaskScratch | null = null;
   let scene: { key: string; element: HTMLCanvasElement } | null = null;
   let image: { src: string; element: HTMLImageElement } | null = null;
   let face: Face | null = null;
@@ -174,14 +176,11 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       size(maskCanvas, mask.width, mask.height);
       maskImage = maskCtx.createImageData(mask.width, mask.height);
       smoothMask = new Float32Array(count);
+      scratch = maskScratch(count);
     }
     const smooth = smoothMask ?? new Float32Array(count);
-    const pixels = maskImage.data;
-    for (let index = 0; index < count; index++) {
-      const value = lerp(smooth[index] ?? 0, mask.data[index] ?? 0, 0.65);
-      smooth[index] = value;
-      pixels[index * 4 + 3] = Math.max(0, Math.min(255, ((value - 0.3) / 0.4) * 255));
-    }
+    for (let index = 0; index < count; index++) smooth[index] = lerp(smooth[index] ?? 0, mask.data[index] ?? 0, 0.6);
+    refineMask(smooth, mask.width, mask.height, scratch ?? maskScratch(count), maskImage.data);
     maskCtx.putImageData(maskImage, 0, 0);
     size(person, w, h);
     personCtx.globalCompositeOperation = 'copy';
