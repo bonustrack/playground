@@ -196,7 +196,7 @@ export function CursorTrails({ cursors }: { cursors: TrailCursor[] }): React.Rea
           drawn = true;
         }
       }
-      if (drawn) {
+      if (drawn && width > 0 && height > 0) {
         context.globalAlpha = TRAIL_OPACITY;
         context.drawImage(layer, 0, 0);
         context.globalAlpha = 1;

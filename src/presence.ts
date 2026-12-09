@@ -25,6 +25,7 @@ import {
 import type { WorldRect } from './camera';
 import { CARD_COUNT } from './cardCrypto';
 import { cardsOfDeck, createDeckEngine, type DeckView } from './deckEngine';
+import { isCityPacket, type CityPacket } from './city/packets';
 import { isBeanPacket, type BeanPacket } from './race/bean';
 import { createRollEngine, type RollView } from './rollEngine';
 import { isKnownEmoji } from './emoji';
@@ -103,9 +104,10 @@ export interface CursorPacket {
   activity?: Activity;
   stt?: boolean;
   nostt?: boolean;
+  lobby?: boolean;
 }
 
-export type Activity = 'playground' | 'race' | 'watch';
+export type Activity = 'playground' | 'race' | 'watch' | 'city';
 
 export interface Caption {
   speakerId: string;
@@ -178,6 +180,7 @@ export interface RemotePeer {
   activity: Activity | null;
   canTranscribe: boolean;
   transcribeMe: boolean;
+  lobby: boolean;
   x: number;
   y: number;
   visible: boolean;
@@ -199,8 +202,9 @@ export interface PresenceStatus {
 }
 
 interface LocalChannelMessage {
-  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
+  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'city' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
   bean?: BeanPacket;
+  city?: CityPacket;
   caption?: Caption;
   avatarImage?: AvatarImage;
   packet?: CursorPacket;
@@ -353,6 +357,7 @@ export interface LocalCameraInput {
 
 export interface PresenceSession {
   sessionId: string;
+  join: () => void;
   updateCursor: (x: number, y: number, visible: boolean, pressed: boolean) => void;
   updateViewport: (viewport: WorldRect) => void;
   updateProfile: (profile: UserProfile) => void;
@@ -379,6 +384,7 @@ export interface PresenceSession {
   startRace: () => void;
   finishRace: (timeMs: number, color: string) => void;
   sendBean: (packet: BeanPacket) => void;
+  sendCity: (packet: CityPacket) => void;
   sendChatMessage: (text: string) => void;
   addItem: (content: ItemContent, placement: ItemPlacement) => string;
   addImage: (image: PreparedImage, placement: ItemPlacement) => string;
@@ -401,6 +407,7 @@ export interface PresenceSession {
 
 interface PresenceOptions {
   roomId: string;
+  lobby: boolean;
   profile: UserProfile;
   initialViewport: WorldRect;
   onPeersChange: (peers: RemotePeer[]) => void;
@@ -420,6 +427,7 @@ interface PresenceOptions {
   onRoomLookChange: (look: RoomLook) => void;
   onRaceChange: (race: RaceRecord | null, finishes: RaceFinish[]) => void;
   onBean: (packet: BeanPacket) => void;
+  onCity: (packet: CityPacket) => void;
   onTranscriptChange: (lines: TranscriptLine[], state: TranscriptState | null) => void;
   onCaption: (caption: Caption) => void;
 }
@@ -467,9 +475,10 @@ function isValidCursorPacket(value: unknown): value is CursorPacket {
     (p.avatar === undefined || typeof p.avatar === 'string') &&
     (p.note === undefined || typeof p.note === 'string') &&
     (p.hand === undefined || typeof p.hand === 'boolean') &&
-    (p.activity === undefined || p.activity === 'playground' || p.activity === 'race' || p.activity === 'watch') &&
+    (p.activity === undefined || p.activity === 'playground' || p.activity === 'race' || p.activity === 'watch' || p.activity === 'city') &&
     (p.stt === undefined || typeof p.stt === 'boolean') &&
-    (p.nostt === undefined || typeof p.nostt === 'boolean')
+    (p.nostt === undefined || typeof p.nostt === 'boolean') &&
+    (p.lobby === undefined || typeof p.lobby === 'boolean')
   );
 }
 
@@ -531,7 +540,8 @@ function countOpenRelays(): number {
 
 export function createPresenceSession(options: PresenceOptions): PresenceSession {
   const sessionId = createId();
-  const startedAt = performance.now();
+  let startedAt = performance.now();
+  let inLobby = options.lobby;
   const knownPeerIds = new Set<string>();
   let profile = options.profile;
   let seq = 0;
@@ -567,6 +577,12 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   const remoteStreams = new Map<string, MediaStream>();
   const webrtcPeerToClient = new Map<string, string>();
   const webrtcPeerIds = new Set<string>();
+  const memberPeerIds = new Set<string>();
+  const memberTarget = (): string[] | null => (inLobby || memberPeerIds.size === 0 ? null : [...memberPeerIds]);
+  const sendToMembers = <T,>(action: MessageAction<T> | null, data: T): void => {
+    const target = memberTarget();
+    if (action && target) void action.send(data, { target }).catch(() => undefined);
+  };
   const peerTimers = new Set<ReturnType<typeof setTimeout>>();
 
   const emitPeers = (): void => {
@@ -614,6 +630,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       activity: activity ?? undefined,
       stt: canTranscribe || undefined,
       nostt: !transcribeMe || undefined,
+      lobby: inLobby || undefined,
     };
   };
 
@@ -640,10 +657,10 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     if (packet.id === sessionId) return;
     const existing = peers.get(packet.id);
     if (existing && packet.seq < existing.lastSeq) return;
-    if (!destroyed && !knownPeerIds.has(packet.id)) {
+    if (!destroyed && packet.lobby !== true && !knownPeerIds.has(packet.id)) {
       knownPeerIds.add(packet.id);
       const mySessionAgeMs = performance.now() - startedAt;
-      if (packet.sessionAgeMs !== undefined && packet.sessionAgeMs < mySessionAgeMs) options.onPeerJoinedAfterMe();
+      if (!inLobby && packet.sessionAgeMs !== undefined && packet.sessionAgeMs < mySessionAgeMs) options.onPeerJoinedAfterMe();
     }
     peers.set(packet.id, {
       id: packet.id,
@@ -655,6 +672,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       activity: packet.activity ?? null,
       canTranscribe: packet.stt === true,
       transcribeMe: packet.nostt !== true,
+      lobby: packet.lobby === true,
       x: packet.x,
       y: packet.y,
       visible: packet.visible,
@@ -665,6 +683,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       transport: existing?.transport === 'webrtc' || transport === 'webrtc' ? 'webrtc' : 'local',
     });
     emitPeers();
+  };
+
+  const dropPeer = (clientId: string): boolean => {
+    const peer = peers.get(clientId);
+    if (!peer) return false;
+    peers.delete(clientId);
+    if (!destroyed && !inLobby && !peer.lobby) options.onPeerLeft();
+    return true;
   };
 
   const forgetTilesOf = (clientId: string): void => {
@@ -689,12 +715,22 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(`${APP_ID}:${options.roomId}`) : null;
 
   let room: Room | null = null;
+  function welcome(peerId: string): void {
+    if (destroyed || inLobby || !room) return;
+    if (localCamera?.active) sendCameraNow(peerId);
+    if (!board.isEmpty()) broadcastBoard(board.snapshot(), peerId);
+    syncAssets();
+    if (localStream) void room.addStream(localStream, { target: peerId, metadata: { sessionId } }).catch(() => undefined);
+    sendScreenNow(peerId);
+    if (screenStream) void room.addStream(screenStream, { target: peerId, metadata: { sessionId, screen: true } }).catch(() => undefined);
+  }
   let cursorAction: MessageAction<CursorPacket> | null = null;
   let cameraAction: MessageAction<CameraTileState> | null = null;
   let boardAction: MessageAction<BoardDelta> | null = null;
   let reactionAction: MessageAction<Reaction> | null = null;
   let avatarAction: MessageAction<AvatarImage> | null = null;
   let beanAction: MessageAction<BeanPacket> | null = null;
+  let cityAction: MessageAction<CityPacket> | null = null;
   let captionAction: MessageAction<Caption> | null = null;
   const avatarImages = new Map<string, string>();
 
@@ -815,7 +851,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     assetIdsBeingFetched.add(assetId);
     localChannel?.postMessage({ type: 'assetRequest', assetId, id: sessionId } satisfies LocalChannelMessage);
     let everyPeerAnswered = true;
-    for (const peerId of webrtcPeerIds) {
+    for (const peerId of memberPeerIds) {
       if (destroyed || assets.has(assetId)) break;
       try {
         const bytes = toArrayBuffer(await assetAction?.request(assetId, { target: peerId, timeoutMs: ASSET_REQUEST_TIMEOUT_MS }));
@@ -835,7 +871,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   };
 
   function syncAssets(): void {
-    if (destroyed) return;
+    if (destroyed || inLobby) return;
     const mimeByAssetId = board.imageMimeByAssetId();
     let changed = false;
     for (const [assetId, asset] of assets) {
@@ -855,13 +891,12 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
   const broadcastBoard = (delta: BoardDelta, targetPeerId?: string): void => {
     if (destroyed) return;
+    if (inLobby) return;
     if (targetPeerId) {
       void boardAction?.send(delta, { target: targetPeerId }).catch(() => undefined);
       return;
     }
-    if (boardAction && webrtcPeerIds.size > 0) {
-      void boardAction.send(delta).catch(() => undefined);
-    }
+    sendToMembers(boardAction, delta);
     localChannel?.postMessage({ type: 'board', board: delta } satisfies LocalChannelMessage);
   };
 
@@ -907,11 +942,12 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   };
 
   const broadcastReaction = (reaction: Reaction): void => {
-    if (reactionAction && webrtcPeerIds.size > 0) void reactionAction.send(reaction).catch(() => undefined);
+    if (inLobby) return;
+    sendToMembers(reactionAction, reaction);
     localChannel?.postMessage({ type: 'reaction', reaction } satisfies LocalChannelMessage);
   };
 
-  const sendCursorNow = (targetPeerId?: string): void => {
+  const sendCursorNow = (targetPeerId?: string, everyone = false): void => {
     if (destroyed) return;
     const packet = makePacket();
     lastBroadcastAt = performance.now();
@@ -921,14 +957,16 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       }
       return;
     }
-    if (cursorAction && webrtcPeerIds.size > 0) {
-      void cursorAction.send(packet).catch(() => undefined);
+    if (everyone || inLobby) {
+      if (cursorAction && webrtcPeerIds.size > 0) void cursorAction.send(packet).catch(() => undefined);
+    } else {
+      sendToMembers(cursorAction, packet);
     }
     localChannel?.postMessage({ type: 'cursor', packet } satisfies LocalChannelMessage);
   };
 
   const sendCameraNow = (targetPeerId?: string, override?: LocalCameraInput): void => {
-    if (destroyed) return;
+    if (destroyed || inLobby) return;
     const source = override ?? localCamera;
     if (!source) return;
     const packet = makeCameraPacket(source);
@@ -939,9 +977,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       }
       return;
     }
-    if (cameraAction && webrtcPeerIds.size > 0) {
-      void cameraAction.send(packet).catch(() => undefined);
-    }
+    sendToMembers(cameraAction, packet);
     localChannel?.postMessage({ type: 'camera', camera: packet } satisfies LocalChannelMessage);
   };
 
@@ -966,14 +1002,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
   const sendScreenNow = (targetPeerId?: string, override?: LocalCameraInput): void => {
     const source = override ?? localScreen;
-    if (destroyed || !source) return;
+    if (destroyed || inLobby || !source) return;
     const packet = makeCameraPacket(source, true);
     lastScreenBroadcastAt = performance.now();
     if (targetPeerId) {
       void cameraAction?.send(packet, { target: targetPeerId }).catch(() => undefined);
       return;
     }
-    if (cameraAction && webrtcPeerIds.size > 0) void cameraAction.send(packet).catch(() => undefined);
+    sendToMembers(cameraAction, packet);
     localChannel?.postMessage({ type: 'camera', camera: packet } satisfies LocalChannelMessage);
   };
 
@@ -1008,8 +1044,13 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     localChannel.onmessage = (event: MessageEvent<LocalChannelMessage>) => {
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
+      if (inLobby && msg.type !== 'hello' && msg.type !== 'cursor' && msg.type !== 'avatar' && msg.type !== 'bye') return;
       if (msg.type === 'hello' && msg.id !== sessionId) {
         localChannel.postMessage({ type: 'cursor', packet: makePacket() } satisfies LocalChannelMessage);
+        if (inLobby) {
+          sendAvatarImageNow();
+          return;
+        }
         if (localCamera?.active) {
           localChannel.postMessage({ type: 'camera', camera: makeCameraPacket(localCamera) } satisfies LocalChannelMessage);
         }
@@ -1026,6 +1067,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         receiveAvatarImage(msg.avatarImage);
       } else if (msg.type === 'bean' && isBeanPacket(msg.bean)) {
         options.onBean(msg.bean);
+      } else if (msg.type === 'city' && isCityPacket(msg.city) && msg.city.id !== sessionId) {
+        options.onCity(msg.city);
       } else if (msg.type === 'caption' && isCaption(msg.caption)) {
         options.onCaption(msg.caption);
       } else if (msg.type === 'assetRequest' && typeof msg.assetId === 'string' && typeof msg.id === 'string') {
@@ -1040,10 +1083,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       } else if (msg.type === 'camera' && isValidCameraPacket(msg.camera)) {
         upsertCamera(msg.camera);
       } else if (msg.type === 'bye' && typeof msg.id === 'string') {
-        if (peers.delete(msg.id)) {
-          emitPeers();
-          if (!destroyed) options.onPeerLeft();
-        }
+        if (dropPeer(msg.id)) emitPeers();
         forgetTilesOf(msg.id);
       }
     };
@@ -1092,6 +1132,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       }),
     );
 
+    const ctAction = room.makeAction<CityPacket>('city');
+    cityAction = ctAction;
+    unsubscribes.push(
+      ctAction.onMessage((data) => {
+        if (isCityPacket(data) && data.id !== sessionId) options.onCity(data);
+      }),
+    );
+
     const bnAction = room.makeAction<BeanPacket>('bean');
     beanAction = bnAction;
     unsubscribes.push(
@@ -1116,6 +1164,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         if (!isValidCursorPacket(data)) return;
         webrtcPeerToClient.set(context.peerId, data.id);
         upsertPeer(data, 'webrtc');
+        if (data.lobby === true || memberPeerIds.has(context.peerId)) return;
+        memberPeerIds.add(context.peerId);
+        welcome(context.peerId);
       }),
     );
 
@@ -1147,22 +1198,12 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         phase = 'ready';
         emitStatus();
         sendCursorNow(peerId);
-        if (localCamera?.active) sendCameraNow(peerId);
-        if (!board.isEmpty()) broadcastBoard(board.snapshot(), peerId);
         sendAvatarImageNow(peerId);
-        syncAssets();
-        if (localStream && room) {
-          void room.addStream(localStream, { target: peerId, metadata: { sessionId } }).catch(() => undefined);
-        }
-        sendScreenNow(peerId);
-        if (screenStream && room) {
-          void room.addStream(screenStream, { target: peerId, metadata: { sessionId, screen: true } }).catch(() => undefined);
-        }
         const retryTimer = setTimeout(() => {
           peerTimers.delete(retryTimer);
           if (!destroyed && webrtcPeerIds.has(peerId)) {
             sendCursorNow(peerId);
-            if (localCamera?.active) sendCameraNow(peerId);
+            if (memberPeerIds.has(peerId) && localCamera?.active) sendCameraNow(peerId);
           }
         }, 350);
         peerTimers.add(retryTimer);
@@ -1174,11 +1215,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         webrtcPeerIds.delete(peerId);
         const clientId = webrtcPeerToClient.get(peerId);
         webrtcPeerToClient.delete(peerId);
+        memberPeerIds.delete(peerId);
         if (clientId) {
-          if (peers.delete(clientId)) {
-            emitPeers();
-            if (!destroyed) options.onPeerLeft();
-          }
+          if (dropPeer(clientId)) emitPeers();
           forgetTilesOf(clientId);
         }
         emitStatus();
@@ -1219,7 +1258,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   window.addEventListener('pagehide', handlePageHide);
 
   const heartbeatTimer = setInterval(() => {
-    sendCursorNow();
+    sendCursorNow(undefined, true);
     if (localCamera?.active) sendCameraNow();
     sendScreenNow();
     emitStatus();
@@ -1231,11 +1270,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     let peersChanged = false;
     let camerasChanged = false;
     for (const [id, peer] of peers) {
-      if (now - peer.lastSeen > PEER_STALE_MS) {
-        peers.delete(id);
-        peersChanged = true;
-        if (!destroyed) options.onPeerLeft();
-      }
+      if (now - peer.lastSeen > PEER_STALE_MS && dropPeer(id)) peersChanged = true;
     }
     for (const [id, cam] of remoteCameras) {
       if (now - cam.lastSeen > PEER_STALE_MS) {
@@ -1251,6 +1286,16 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
   return {
     sessionId,
+    join() {
+      if (!inLobby || destroyed) return;
+      inLobby = false;
+      startedAt = performance.now();
+      sendCursorNow(undefined, true);
+      for (const peerId of memberPeerIds) welcome(peerId);
+      localChannel?.postMessage({ type: 'hello', id: sessionId } satisfies LocalChannelMessage);
+      if (localCamera?.active) localChannel?.postMessage({ type: 'camera', camera: makeCameraPacket(localCamera) } satisfies LocalChannelMessage);
+      sendScreenNow();
+    },
     updateCursor(x, y, visible, pressed) {
       const visibilityChanged = cursorState.visible !== visible;
       const pressChanged = cursorState.pressed !== pressed;
@@ -1274,7 +1319,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       const avatarChanged = nextProfile.avatar !== profile.avatar;
       profile = nextProfile;
       if (avatarChanged) sendAvatarImageNow();
-      scheduleSend(true);
+      sendCursorNow(undefined, true);
       if (localCamera?.active) scheduleCameraSend(true);
     },
     updateCameraTile(tile) {
@@ -1304,8 +1349,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         room.removeStream(localStream);
       }
       localStream = stream;
-      if (localStream && room && webrtcPeerIds.size > 0) {
-        void room.addStream(localStream, { metadata: { sessionId } }).catch(() => undefined);
+      const target = memberTarget();
+      if (localStream && room && target) {
+        void room.addStream(localStream, { target, metadata: { sessionId } }).catch(() => undefined);
       }
     },
     updateCursorNote(note) {
@@ -1353,7 +1399,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     sendCaption(caption) {
       if (destroyed || !isCaption(caption)) return;
-      if (captionAction && webrtcPeerIds.size > 0) void captionAction.send(caption).catch(() => undefined);
+      if (inLobby) return;
+      sendToMembers(captionAction, caption);
       localChannel?.postMessage({ type: 'caption', caption } satisfies LocalChannelMessage);
     },
     updateScreenTile(tile) {
@@ -1370,12 +1417,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (screenStream === stream) return;
       if (screenStream && room) room.removeStream(screenStream);
       screenStream = stream;
-      if (screenStream && room && webrtcPeerIds.size > 0) {
-        void room.addStream(screenStream, { metadata: { sessionId, screen: true } }).catch(() => undefined);
+      const target = memberTarget();
+      if (screenStream && room && target) {
+        void room.addStream(screenStream, { target, metadata: { sessionId, screen: true } }).catch(() => undefined);
       }
     },
     rollItem(itemId) {
-      startRoll(itemId, [sessionId, ...[...peers.keys()].slice(0, MAX_LOCKERS - 1)].sort());
+      const members = [...peers.values()].filter((peer) => !peer.lobby).map((peer) => peer.id);
+      startRoll(itemId, [sessionId, ...members.slice(0, MAX_LOCKERS - 1)].sort());
     },
     setTimer(itemId, time) {
       editItem(itemId, (item) => {
@@ -1445,10 +1494,16 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         raceFinishes: [{ raceId: current.raceId, playerId: sessionId, name: profile.name, color, timeMs: Math.round(timeMs) }],
       });
     },
-    sendBean(packet) {
-      if (destroyed) return;
+    sendCity(packet) {
+      if (destroyed || inLobby) return;
       const mine = { ...packet, id: sessionId };
-      if (beanAction && webrtcPeerIds.size > 0) void beanAction.send(mine).catch(() => undefined);
+      sendToMembers(cityAction, mine);
+      localChannel?.postMessage({ type: 'city', city: mine } satisfies LocalChannelMessage);
+    },
+    sendBean(packet) {
+      if (destroyed || inLobby) return;
+      const mine = { ...packet, id: sessionId };
+      sendToMembers(beanAction, mine);
       localChannel?.postMessage({ type: 'bean', bean: mine } satisfies LocalChannelMessage);
     },
     setRoomLook(look) {

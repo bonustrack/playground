@@ -680,7 +680,6 @@ export function DotGridCanvas({
               height: vpScreen.height,
               transform: `translate3d(${vpScreen.x}px, ${vpScreen.y}px, 0)`,
               border: `1.5px dashed ${withAlpha(peer.color, 0.65)}`,
-              backgroundColor: withAlpha(peer.color, scheme === 'dark' ? 0.04 : 0.03),
               borderRadius: 10,
               pointerEvents: 'none',
               zIndex: 5,

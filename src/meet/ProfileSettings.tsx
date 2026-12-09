@@ -29,6 +29,7 @@ import { ICON_SIZE } from '../ui';
 export interface MoreMenuProps {
   copied: boolean;
   peopleCount?: number;
+  lobbyCount?: number;
   presenting?: boolean;
   transcriptOn: boolean;
   onToggleTranscript: () => void;
@@ -43,6 +44,7 @@ export interface MoreMenuProps {
 export function MoreMenu({
   copied,
   peopleCount,
+  lobbyCount = 0,
   presenting = false,
   transcriptOn,
   onToggleTranscript,
@@ -66,7 +68,13 @@ export function MoreMenu({
   return (
     <div role="menu" aria-label="More options" style={{ display: 'flex', maxWidth: 'calc(100vw - 32px)' }}>
       <DropdownMenu style={FLAT_MENU}>
-        {onShowPeople ? row(IconPeople, `People in the room (${peopleCount ?? 1})`, onShowPeople) : null}
+        {onShowPeople
+          ? row(
+              IconPeople,
+              `People in the room (${peopleCount ?? 1})${lobbyCount > 0 ? `, ${lobbyCount} in the lobby` : ''}`,
+              onShowPeople,
+            )
+          : null}
         {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
         {row(IconPencil, 'Your name and avatar', onEditProfile)}
         {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}

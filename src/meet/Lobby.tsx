@@ -9,7 +9,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Select } from '../components/Select';
 import { HoverTip } from '../components/Tips';
@@ -17,9 +17,44 @@ import type { UserProfile } from '../presence';
 import { ICON_SIZE } from '../ui';
 import { StreamVideo, useAudioLevel, useMediaDevices, type DeviceChoice } from './media';
 import { tileColors } from './ParticipantTile';
+import { AvatarStack, listNames, type LobbyPerson } from './Shell';
 
 const DANGER = '#e5484d';
 const LEVEL_BARS = [0.15, 0.4, 0.7] as const;
+const LOOKUP_GRACE_MS = 4000;
+
+function WhoIsHere({ people, ready }: { people: readonly LobbyPerson[]; ready: boolean }): React.ReactElement {
+  const palette = useKitPalette();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => {
+      setWaited(true);
+    }, LOOKUP_GRACE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [ready]);
+  const row = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 36 } as const;
+  if (people.length === 0 && !waited) {
+    return (
+      <div role="status" aria-label="Checking who is in the call" style={row}>
+        <div className="pg-skeleton" style={{ width: 32, height: 32, borderRadius: 999, backgroundColor: palette.border }} />
+        <div className="pg-skeleton" style={{ width: 180, height: 14, borderRadius: 7, backgroundColor: palette.border }} />
+      </div>
+    );
+  }
+  const text =
+    people.length === 0 ? 'No one else is here yet' : `${listNames(people)} ${people.length === 1 ? 'is' : 'are'} in the call`;
+  return (
+    <div role="status" aria-label="Who is in the call" style={row}>
+      {people.length > 0 ? <AvatarStack people={people} size={32} /> : null}
+      <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '20px', color: people.length > 0 ? palette.link : palette.sub }}>
+        {text}
+      </span>
+    </div>
+  );
+}
 
 function PreviewButton({
   on,
@@ -125,6 +160,8 @@ export interface LobbyProps {
   copied: boolean;
   chosenMicrophone: string | undefined;
   chosenCamera: string | undefined;
+  people: readonly LobbyPerson[];
+  ready: boolean;
   onToggleMic: () => void;
   onToggleCam: () => void;
   onChooseDevice: (kind: 'audio' | 'video', id: string) => void;
@@ -142,6 +179,8 @@ export function Lobby({
   copied,
   chosenMicrophone,
   chosenCamera,
+  people,
+  ready,
   onToggleMic,
   onToggleCam,
   onChooseDevice,
@@ -281,6 +320,7 @@ export function Lobby({
         >
           Ready to join?
         </span>
+        <WhoIsHere people={people} ready={ready} />
         <div style={{ display: 'flex' }}>
           <Button
             size="sm"

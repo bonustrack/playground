@@ -8,6 +8,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import type { TranscriptLine } from '../board';
+import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
 import { downloadTranscript } from './Transcript';
@@ -36,6 +37,37 @@ export function ActivityHeader({ name, onClose }: { name: string; onClose: () =>
           <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
         </Button>
       </HoverTip>
+    </div>
+  );
+}
+
+export interface LobbyPerson {
+  id: string;
+  name: string;
+  color: string;
+  avatar: string;
+}
+
+const STACK_LIMIT = 4;
+
+export function listNames(people: readonly LobbyPerson[]): string {
+  const names = people.map((person) => person.name);
+  if (names.length > 3) return `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`;
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+}
+
+export function AvatarStack({ people, size }: { people: readonly LobbyPerson[]; size: 24 | 32 }): React.ReactElement {
+  const palette = useKitPalette();
+  return (
+    <div aria-hidden style={{ display: 'flex', flex: 'none' }}>
+      {people.slice(0, STACK_LIMIT).map((person, index) => (
+        <div
+          key={person.id}
+          style={{ display: 'flex', marginLeft: index === 0 ? 0 : -size / 4, borderRadius: 999, border: `2px solid ${palette.bg}` }}
+        >
+          <Avatar address={person.avatar} name={person.name} color={person.color} size={size} />
+        </div>
+      ))}
     </div>
   );
 }

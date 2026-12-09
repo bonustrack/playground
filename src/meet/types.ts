@@ -22,4 +22,9 @@ export interface ScreenShare {
 
 export type SidePanelView = 'activities' | 'chat' | 'people' | 'transcript';
 
-export const ACTIVITY_NAMES: Record<Activity, string> = { playground: 'Playground', race: 'Obstacle race', watch: 'Watch together' };
+export const ACTIVITY_NAMES: Record<Activity, string> = {
+  playground: 'Playground',
+  race: 'Obstacle race',
+  watch: 'Watch together',
+  city: 'Sunset City',
+};

@@ -2,6 +2,7 @@ import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
+import { IconGamepad } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGamepad';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
 import { IconYoutube } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconYoutube';
@@ -17,6 +18,7 @@ import { HoverTip } from '../components/Tips';
 import type { Activity } from '../presence';
 import { ICON_SIZE } from '../ui';
 import { ACTIVITY_NAMES, type Participant, type SidePanelView } from './types';
+import type { LobbyPerson } from './Shell';
 
 const TABS: { view: SidePanelView; label: string }[] = [
   { view: 'chat', label: 'Chat' },
@@ -219,10 +221,12 @@ function ChatView({
 
 function PeopleView({
   participants,
+  lobby,
   copied,
   onCopyLink,
 }: {
   participants: Participant[];
+  lobby: readonly LobbyPerson[];
   copied: boolean;
   onCopyLink: () => void;
 }): React.ReactElement {
@@ -237,6 +241,22 @@ function PeopleView({
         label={copied ? 'Link copied' : 'Copy the invite link'}
         onPress={onCopyLink}
       />
+      {lobby.length > 0 ? (
+        <>
+          <Text text={`In the lobby · ${lobby.length}`} size="2xs" fontWeight="semibold" color="secondary" />
+          <div role="list" aria-label="People in the lobby" style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {lobby.map((person) => (
+              <div key={person.id} role="listitem" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px' }}>
+                <Avatar address={person.avatar} name={person.name} color={person.color} size={32} />
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                  <Text text={person.name} size="sm" fontWeight="medium" color="link" truncate />
+                  <Text text="Getting ready to join" size="2xs" color="secondary" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
       <Text text={`In the room · ${participants.length}`} size="2xs" fontWeight="semibold" color="secondary" />
       <div
         role="list"
@@ -271,6 +291,7 @@ export interface SidePanelProps {
   view: SidePanelView;
   overlay: boolean;
   participants: Participant[];
+  lobby: readonly LobbyPerson[];
   activity: Activity | null;
   race: RaceSummary;
   watch: RaceSummary;
@@ -292,6 +313,7 @@ export function SidePanel({
   view,
   overlay,
   participants,
+  lobby,
   activity,
   race,
   watch,
@@ -312,6 +334,7 @@ export function SidePanel({
   const inPlayground = participants.filter((person) => person.activity === 'playground');
   const inRace = participants.filter((person) => person.activity === 'race');
   const inWatch = participants.filter((person) => person.activity === 'watch');
+  const inCity = participants.filter((person) => person.activity === 'city');
   const playgroundDetail = inPlayground.length === 0 ? 'Draw, play cards and roll dice' : `${inPlayground.length} inside`;
 
   return (
@@ -396,6 +419,19 @@ export function SidePanel({
             onClose={onCloseActivity}
           />
           <ActivityCard
+            activity="city"
+            icon={IconGamepad}
+            tint="#ff8a3d"
+            detail={inCity.length === 0 ? 'Open world: drive, run and blast' : `${inCity.length} playing`}
+            action="Play"
+            open={activity === 'city'}
+            people={inCity}
+            onSelect={() => {
+              onSelectActivity('city');
+            }}
+            onClose={onCloseActivity}
+          />
+          <ActivityCard
             activity="race"
             icon={IconFlag1}
             tint="#ff4f8b"
@@ -414,7 +450,7 @@ export function SidePanel({
       ) : view === 'transcript' ? (
         transcript
       ) : (
-        <PeopleView participants={participants} copied={copied} onCopyLink={onCopyLink} />
+        <PeopleView participants={participants} lobby={lobby} copied={copied} onCopyLink={onCopyLink} />
       )}
     </aside>
   );

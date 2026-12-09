@@ -18,6 +18,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useState } from 'react';
 import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
+import { AvatarStack, listNames, type LobbyPerson } from './Shell';
 import type { SidePanelView } from './types';
 
 const DANGER = '#e5484d';
@@ -125,14 +126,48 @@ function callDuration(ms: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
 }
 
+function LobbyPill({ lobby, onOpenPeople }: { lobby: readonly LobbyPerson[]; onOpenPeople: () => void }): React.ReactElement {
+  const palette = useKitPalette();
+  const text = lobby.length > 2 ? `${lobby.length} people are in the lobby` : `${listNames(lobby)} ${lobby.length === 1 ? 'is' : 'are'} in the lobby`;
+  return (
+    <button
+      type="button"
+      onClick={onOpenPeople}
+      aria-label={`${text}, show people`}
+      style={{
+        flex: '0 1 auto',
+        minWidth: 0,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '2px 12px 2px 2px',
+        borderRadius: 999,
+        border: 'none',
+        backgroundColor: palette.bg,
+        color: palette.link,
+        fontFamily: fontName.sans,
+        fontSize: 13,
+        cursor: 'pointer',
+      }}
+    >
+      <AvatarStack people={lobby} size={24} />
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>
+    </button>
+  );
+}
+
 function Clock({
   joinedAt,
   transcriptOn,
+  lobby,
   onOpenTranscript,
+  onOpenPeople,
 }: {
   joinedAt: number;
   transcriptOn: boolean;
+  lobby: readonly LobbyPerson[];
   onOpenTranscript: () => void;
+  onOpenPeople: () => void;
 }): React.ReactElement {
   const palette = useKitPalette();
   const [now, setNow] = useState(() => Date.now());
@@ -187,6 +222,7 @@ function Clock({
           Transcript
         </button>
       ) : null}
+      {lobby.length > 0 ? <LobbyPill lobby={lobby} onOpenPeople={onOpenPeople} /> : null}
     </div>
   );
 }
@@ -205,6 +241,7 @@ export interface ControlBarProps {
   panel: SidePanelView | null;
   unreadChat: boolean;
   peopleCount: number;
+  lobby: readonly LobbyPerson[];
   onToggleMic: () => void;
   onToggleCam: () => void;
   onTogglePresent: () => void;
@@ -233,6 +270,7 @@ export function ControlBar({
   panel,
   unreadChat,
   peopleCount,
+  lobby,
   onToggleMic,
   onToggleCam,
   onTogglePresent,
@@ -418,7 +456,7 @@ export function ControlBar({
           label={moreOpen ? 'Close more options' : 'More options'}
           tip="More options"
           tone={moreOpen || panel === 'people' ? 'active' : 'plain'}
-          dot={transcriptOn}
+          dot={transcriptOn || lobby.length > 0}
           onPress={onToggleMore}
         />
         <ControlButton
@@ -447,7 +485,15 @@ export function ControlBar({
         padding: '0 20px',
       }}
     >
-      <Clock joinedAt={joinedAt} transcriptOn={transcriptOn} onOpenTranscript={onOpenTranscript} />
+      <Clock
+        joinedAt={joinedAt}
+        transcriptOn={transcriptOn}
+        lobby={lobby}
+        onOpenTranscript={onOpenTranscript}
+        onOpenPeople={() => {
+          if (panel !== 'people') onTogglePanel('people');
+        }}
+      />
       {center}
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{side}</div>
     </div>

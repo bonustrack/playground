@@ -57,17 +57,16 @@ import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeTo
 import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
-import { WatchTogether } from './meet/Watch';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
 import { Captions, TranscriptView, type DeviceTranscription, type LiveCaption } from './meet/Transcript';
 import { defaultTranscriptLanguage, installOnDevice, onDeviceStatus, startTranscriber } from './meet/transcriber';
 import { RaceInvite } from './race/RaceInvite';
 import type { BeanPacket } from './race/bean';
+import type { CityPacket } from './city/packets';
 import type { FaceInput } from './race/faces';
 import { ContextMenu, type MenuEntry } from './components/ContextMenu';
 import { TipHost } from './components/Tips';
-import { DotGridCanvas, type ActiveReaction, type MenuTarget } from './components/DotGridCanvas';
-import { Hud } from './components/Hud';
+import type { ActiveReaction, MenuTarget } from './components/DotGridCanvas';
 import { cardInDeal, cardsOfDeck, type DeckView } from './deckEngine';
 import { REACTION_EMOJIS } from './emoji';
 import {
@@ -152,6 +151,10 @@ const NO_FACES = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
 const BeanRace = lazy(() => import('./race/BeanRace'));
+const CityGame = lazy(() => import('./city/CityGame'));
+const DotGridCanvas = lazy(() => import('./components/DotGridCanvas').then((module) => ({ default: module.DotGridCanvas })));
+const Hud = lazy(() => import('./components/Hud').then((module) => ({ default: module.Hud })));
+const WatchTogether = lazy(() => import('./meet/Watch').then((module) => ({ default: module.WatchTogether })));
 const NO_ROOM_LOOK = { theme: 'default', party: false, banner: '' } as const;
 const DEFAULT_TIMER_SECONDS = 180;
 const DEFAULT_SPINNER_ENTRIES = ['1', '2', '3', '4', '5', '6'];
@@ -321,6 +324,7 @@ export function App(): React.ReactElement {
   const [roomId, setRoomId] = useState<string>(readRoomFromUrl);
   const [profile, setProfile] = useState<UserProfile>(loadOrCreateProfile);
   const [peers, setPeers] = useState<RemotePeer[]>([]);
+  const [lobbyPeers, setLobbyPeers] = useState<RemotePeer[]>([]);
   const [remoteCameras, setRemoteCameras] = useState<RemoteCameraTile[]>([]);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
   const [status, setStatus] = useState<PresenceStatus>({ phase: 'connecting', webrtcPeers: 0, openRelays: 0 });
@@ -359,6 +363,8 @@ export function App(): React.ReactElement {
   const [activity, setActivity] = useState<Activity | null>(readSavedActivity);
   const [panel, setPanel] = useState<SidePanelView | null>(() => (window.innerWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH ? 'activities' : null));
   const [phase, setPhase] = useState<CallPhase>(readInitialPhase);
+  const phaseRef = useRef(phase);
+  const connected = phase !== 'left';
   const [transcriptLines, setTranscriptLines] = useState<TranscriptLine[]>([]);
   const [transcriptState, setTranscriptState] = useState<TranscriptState | null>(null);
   const [captions, setCaptions] = useState<LiveCaption[]>([]);
@@ -386,6 +392,7 @@ export function App(): React.ReactElement {
   const centeredRef = useRef(false);
   const activityRef = useRef<Activity | null>(activity);
   const beanListenersRef = useRef(new Set<(packet: BeanPacket) => void>());
+  const cityListenersRef = useRef(new Set<(packet: CityPacket) => void>());
   const [handRaised, setHandRaised] = useState(false);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [tableEvents, setTableEvents] = useState<{ id: string; text: string }[]>([]);
@@ -564,12 +571,14 @@ export function App(): React.ReactElement {
 
   const handlePeersChange = useCallback(
     (next: RemotePeer[]): void => {
+      const members = next.filter((peer) => !peer.lobby);
       const handsBefore = new Map(peersRef.current.map((peer) => [peer.id, peer.hand]));
-      for (const peer of next) {
+      for (const peer of members) {
         if (peer.hand && handsBefore.get(peer.id) === false) announce(`${peer.name} raised a hand`);
       }
-      peersRef.current = next;
-      setPeers(next);
+      peersRef.current = members;
+      setPeers(members);
+      setLobbyPeers(next.filter((peer) => peer.lobby));
     },
     [announce],
   );
@@ -624,6 +633,10 @@ export function App(): React.ReactElement {
     for (const listener of beanListenersRef.current) listener(packet);
   }, []);
 
+  const handleCity = useCallback((packet: CityPacket): void => {
+    for (const listener of cityListenersRef.current) listener(packet);
+  }, []);
+
   const handleReaction = useCallback((reaction: Reaction): void => {
     setReactions((current) => [...current.slice(1 - MAX_ACTIVE_REACTIONS), { ...reaction, key: createId() }]);
   }, []);
@@ -634,6 +647,7 @@ export function App(): React.ReactElement {
 
   const resetRoomState = useCallback((): void => {
     setPeers([]);
+    setLobbyPeers([]);
     setRemoteCameras([]);
     setRemoteStreams({});
     messagesRef.current = [];
@@ -663,9 +677,14 @@ export function App(): React.ReactElement {
   }, [changeActivity]);
 
   useEffect(() => {
-    if (phase !== 'joined') return;
+    phaseRef.current = phase;
+  }, [phase]);
+
+  useEffect(() => {
+    if (!connected) return;
     const session = createPresenceSession({
       roomId,
+      lobby: phaseRef.current === 'lobby',
       profile: profileRef.current,
       initialViewport: myViewportRef.current,
       onPeersChange: handlePeersChange,
@@ -685,6 +704,7 @@ export function App(): React.ReactElement {
       onRoomLookChange: setRoomLook,
       onRaceChange: handleRaceChange,
       onBean: handleBean,
+      onCity: handleCity,
       onTranscriptChange: handleTranscriptChange,
       onCaption: handleCaption,
     });
@@ -705,15 +725,20 @@ export function App(): React.ReactElement {
   }, [
     handleBean,
     handleCaption,
+    handleCity,
     handleMessagesChange,
     handlePeersChange,
     handleRaceChange,
     handleReaction,
     handleRollViews,
     handleTranscriptChange,
-    phase,
+    connected,
     roomId,
   ]);
+
+  useEffect(() => {
+    if (phase === 'joined') sessionRef.current?.join();
+  }, [mySessionId, phase]);
 
   useEffect(() => {
     try {
@@ -1121,6 +1146,18 @@ export function App(): React.ReactElement {
 
   const handleSendBean = useCallback((packet: BeanPacket): void => {
     sessionRef.current?.sendBean(packet);
+  }, []);
+
+  const handleSendCity = useCallback((packet: CityPacket): void => {
+    sessionRef.current?.sendCity(packet);
+  }, []);
+
+  const subscribeCity = useCallback((listener: (packet: CityPacket) => void): (() => void) => {
+    const listeners = cityListenersRef.current;
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   }, []);
 
   const subscribeBeans = useCallback((listener: (packet: BeanPacket) => void): (() => void) => {
@@ -2181,6 +2218,8 @@ export function App(): React.ReactElement {
             copied={copied}
             chosenMicrophone={chosenDevices.audio}
             chosenCamera={chosenDevices.video}
+            people={peers}
+            ready={status.phase === 'ready'}
             onToggleMic={handleToggleLocalMic}
             onToggleCam={handleToggleLocalCam}
             onChooseDevice={handleChooseDevice}
@@ -2252,7 +2291,7 @@ export function App(): React.ReactElement {
                       }}
                     >
                       {activity === 'playground' ? (
-                        <>
+                        <Suspense fallback={<ActivityLoading label="Loading the playground" />}>
                           <DotGridCanvas
                             camera={effectiveCamera}
                             profile={profile}
@@ -2348,18 +2387,31 @@ export function App(): React.ReactElement {
                               showPanel('people');
                             }}
                           />
-                        </>
+                        </Suspense>
+                      ) : activity === 'city' && mySessionId ? (
+                        <Suspense fallback={<ActivityLoading label="Loading Sunset City" />}>
+                          <CityGame
+                            roomId={roomId}
+                            me={raceMe}
+                            faces={raceFaces}
+                            subscribe={subscribeCity}
+                            onSend={handleSendCity}
+                            onLeave={handleCloseActivity}
+                          />
+                        </Suspense>
                       ) : activity === 'watch' ? (
-                        <WatchTogether
-                          item={watchItem}
-                          onStart={handleAddVideo}
-                          onQueue={handleQueueVideo}
-                          onUnqueue={handleUnqueueVideo}
-                          onPlayNext={handlePlayNextVideo}
-                          onPlayback={handleVideoPlayback}
-                          onStop={handleRemoveItem}
-                        />
-                      ) : race && mySessionId ? (
+                        <Suspense fallback={<ActivityLoading label="Loading Watch together" />}>
+                          <WatchTogether
+                            item={watchItem}
+                            onStart={handleAddVideo}
+                            onQueue={handleQueueVideo}
+                            onUnqueue={handleUnqueueVideo}
+                            onPlayNext={handlePlayNextVideo}
+                            onPlayback={handleVideoPlayback}
+                            onStop={handleRemoveItem}
+                          />
+                        </Suspense>
+                      ) : activity === 'race' && race && mySessionId ? (
                         <Suspense fallback={<ActivityLoading label="Loading the race" />}>
                           <BeanRace
                             race={race}
@@ -2435,6 +2487,7 @@ export function App(): React.ReactElement {
                   view={panel}
                   overlay={!panelBeside}
                   participants={participants}
+                  lobby={lobbyPeers}
                   activity={activity}
                   race={raceSummary}
                   watch={watchSummary}
@@ -2531,6 +2584,7 @@ export function App(): React.ReactElement {
                         handleToggleTranscript();
                       }}
                       peopleCount={participants.length}
+                      lobbyCount={lobbyPeers.length}
                       presenting={localScreenStream !== null}
                       onTogglePresent={
                         compact && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
@@ -2581,6 +2635,7 @@ export function App(): React.ReactElement {
                 panel={panel}
                 unreadChat={unreadChat}
                 peopleCount={participants.length}
+                lobby={lobbyPeers}
                 onToggleMic={handleToggleLocalMic}
                 onToggleCam={handleToggleLocalCam}
                 onTogglePresent={handleToggleScreenShare}
