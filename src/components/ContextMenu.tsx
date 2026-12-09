@@ -1,4 +1,5 @@
 import { withAlpha } from '@stage-labs/kit/badge';
+import { DropdownMenu } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph, type CentralIcon } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -108,15 +109,10 @@ export function ContextMenu({ point, entries, onClose }: ContextMenuProps): Reac
           visibility: position ? 'visible' : 'hidden',
         }}
       >
-        <div
-          style={{
-            maxHeight: `calc(100vh - ${SCREEN_MARGIN * 2}px)`,
-            overflowY: 'auto',
-            padding: '4px 0',
-            borderRadius: 12,
-            border: `1px solid ${palette.border}`,
-            backgroundColor: palette.bg,
-          }}
+        <DropdownMenu
+          background={palette.inputBg}
+          maxHeight={window.innerHeight - SCREEN_MARGIN * 2}
+          style={{ alignSelf: 'stretch', borderRadius: 8 }}
         >
           {entries.map((entry, index) =>
             entry === 'separator' ? (
@@ -128,7 +124,7 @@ export function ContextMenu({ point, entries, onClose }: ContextMenuProps): Reac
               <MenuRow key={entry.label} entry={entry} onClose={onClose} />
             ),
           )}
-        </div>
+        </DropdownMenu>
       </div>
     </div>
   );

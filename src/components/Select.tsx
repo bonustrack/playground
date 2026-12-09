@@ -1,4 +1,5 @@
 import { IconChevronDownSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronDownSmall';
+import { withAlpha } from '@stage-labs/kit/badge';
 import { DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -49,6 +50,7 @@ export function Select({ label, options, value, disabled = false, compact = fals
     <div ref={rootRef} style={{ position: 'relative', minWidth: compact ? 140 : 0 }}>
       <button
         type="button"
+        className="pg-select"
         aria-label={`${label}: ${selected?.label ?? ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -58,17 +60,17 @@ export function Select({ label, options, value, disabled = false, compact = fals
         }}
         style={{
           width: '100%',
-          height: compact ? 32 : 40,
+          height: compact ? 30 : 36,
           display: 'flex',
           alignItems: 'center',
-          gap: 8,
-          padding: compact ? '0 8px 0 12px' : '0 10px 0 14px',
-          borderRadius: compact ? 999 : 12,
-          border: `1px solid ${open ? palette.link : palette.border}`,
-          backgroundColor: palette.bg,
+          gap: 6,
+          padding: '0 10px 0 14px',
+          borderRadius: 999,
+          border: 'none',
+          backgroundColor: open ? withAlpha(palette.link, 0.16) : withAlpha(palette.link, 0.08),
           color: palette.link,
           fontFamily: fontName.sans,
-          fontSize: compact ? 14 : 15,
+          fontSize: compact ? 13 : 14,
           cursor: disabled ? 'default' : 'pointer',
           opacity: disabled ? 0.6 : 1,
         }}
@@ -82,18 +84,14 @@ export function Select({ label, options, value, disabled = false, compact = fals
         <div
           role="menu"
           aria-label={label}
-          style={{ position: 'absolute', top: '100%', left: 0, minWidth: '100%', marginTop: 4, zIndex: 70 }}
+          style={{ position: 'absolute', top: '100%', left: 0, minWidth: '100%', marginTop: 6, zIndex: 70 }}
         >
-          <DropdownMenu
-            maxHeight={MENU_MAX_HEIGHT}
-            background={palette.bg}
-            style={{ alignSelf: 'stretch', borderWidth: 1, borderColor: palette.border, shadowOpacity: 0 }}
-          >
+          <DropdownMenu maxHeight={MENU_MAX_HEIGHT} background={palette.inputBg} style={{ alignSelf: 'stretch', borderRadius: 8 }}>
             {options.map((option) => (
               <DropdownMenuItem
                 key={option.value}
                 label={option.label}
-                selected={option.value === selected?.value}
+                color={option.value === selected?.value ? palette.link : withAlpha(palette.link, 0.55)}
                 onPress={() => {
                   setOpen(false);
                   if (option.value !== selected?.value) onChange(option.value);

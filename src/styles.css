@@ -367,3 +367,11 @@ svg {
     opacity: 1;
   }
 }
+
+.pg-select {
+  transition: background-color 120ms ease;
+}
+
+.pg-select:hover:not(:disabled) {
+  filter: brightness(0.97);
+}

@@ -2166,10 +2166,9 @@ export function App(): React.ReactElement {
     <KitThemeProvider value={palette} scheme={scheme}>
       <AvatarImagesContext value={avatarImages}>
         {phase === 'left' ? (
-          <LeftScreen roomId={roomId} minutes={leftAfterMinutes} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
+          <LeftScreen minutes={leftAfterMinutes} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
         ) : phase === 'lobby' ? (
           <Lobby
-            roomId={roomId}
             profile={profile}
             stream={localStream}
             micOn={localCamera?.active === true && localCamera.micEnabled}
@@ -2513,11 +2512,9 @@ export function App(): React.ReactElement {
                     />
                   ) : moreView === 'profile' ? (
                     <ProfileSettings
-                      roomId={roomId}
                       profile={profile}
                       onUpdateProfile={handleUpdateProfile}
                       onUploadAvatar={handleUploadAvatar}
-                      onChangeRoom={handleChangeRoom}
                       onClose={() => {
                         setMoreView(null);
                       }}
@@ -2568,7 +2565,7 @@ export function App(): React.ReactElement {
               ) : null}
               {notice ? <NoticeToast text={notice} /> : null}
               <ControlBar
-                roomId={roomId}
+                joinedAt={joinedAt}
                 compact={compact}
                 tight={windowWidth < 360}
                 micOn={localCamera?.active === true && localCamera.micEnabled}

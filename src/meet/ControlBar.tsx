@@ -117,26 +117,34 @@ function ControlButton({
   );
 }
 
+function callDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, '0');
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`;
+}
+
 function Clock({
-  roomId,
+  joinedAt,
   transcriptOn,
   onOpenTranscript,
 }: {
-  roomId: string;
+  joinedAt: number;
   transcriptOn: boolean;
   onOpenTranscript: () => void;
 }): React.ReactElement {
   const palette = useKitPalette();
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setNow(new Date());
-    }, 15_000);
+      setNow(Date.now());
+    }, 1000);
     return () => {
       window.clearInterval(timer);
     };
   }, []);
-  const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
     <div
       style={{
@@ -152,7 +160,9 @@ function Clock({
     >
       <span>{time}</span>
       <span style={{ width: 1, height: 16, backgroundColor: palette.border }} />
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{roomId}</span>
+      <span aria-label="Time in this call" style={{ fontVariantNumeric: 'tabular-nums' }}>
+        {callDuration(now - joinedAt)}
+      </span>
       {transcriptOn ? (
         <button
           type="button"
@@ -182,7 +192,7 @@ function Clock({
 }
 
 export interface ControlBarProps {
-  roomId: string;
+  joinedAt: number;
   compact: boolean;
   tight: boolean;
   micOn: boolean;
@@ -210,7 +220,7 @@ export interface ControlBarProps {
 }
 
 export function ControlBar({
-  roomId,
+  joinedAt,
   compact,
   tight,
   micOn,
@@ -437,7 +447,7 @@ export function ControlBar({
         padding: '0 20px',
       }}
     >
-      <Clock roomId={roomId} transcriptOn={transcriptOn} onOpenTranscript={onOpenTranscript} />
+      <Clock joinedAt={joinedAt} transcriptOn={transcriptOn} onOpenTranscript={onOpenTranscript} />
       {center}
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{side}</div>
     </div>

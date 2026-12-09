@@ -116,7 +116,6 @@ function DeviceSelect({
 }
 
 export interface LobbyProps {
-  roomId: string;
   profile: UserProfile;
   stream: MediaStream | null;
   micOn: boolean;
@@ -134,7 +133,6 @@ export interface LobbyProps {
 }
 
 export function Lobby({
-  roomId,
   profile,
   stream,
   micOn,
@@ -283,32 +281,19 @@ export function Lobby({
         >
           Ready to join?
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          <span
-            style={{
-              fontFamily: fontName.sans,
-              fontSize: 15,
-              color: palette.sub,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {`Room ${roomId}`}
-          </span>
-          <HoverTip label={copied ? 'Link copied' : 'Copy the invite link'}>
-            <Button
-              size="sm"
-              variant="ghost"
-              color="secondary"
-              uniform
-              pill
-              accessibility={{ label: copied ? 'Invite link copied' : 'Copy the invite link' }}
-              onPress={onCopyLink}
-            >
+        <div style={{ display: 'flex' }}>
+          <Button
+            size="sm"
+            variant="ghost"
+            color="secondary"
+            pill
+            iconStart={
               <Glyph icon={copied ? IconCheckmark1 : IconChainLink3} size={ICON_SIZE} color={copied ? palette.success : palette.sub} />
-            </Button>
-          </HoverTip>
+            }
+            label={copied ? 'Invite link copied' : 'Copy the invite link'}
+            onPress={onCopyLink}
+            style={{ paddingHorizontal: 0 }}
+          />
         </div>
       </div>
       <TextField label="Your name" value={name} onChangeText={setName} placeholder="Your name" maxLength={24} onSubmit={join} />

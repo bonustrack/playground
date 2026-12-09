@@ -12,6 +12,7 @@ import { IconSun } from '@central-icons-react-native/round-outlined-radius-1-str
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Card } from '@stage-labs/kit/react-native/card';
 import { Column } from '@stage-labs/kit/react-native/column';
+import { DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Row } from '@stage-labs/kit/react-native/row';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -21,7 +22,7 @@ import { useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
-import { CURSOR_COLORS, generateAvatar, generateRandomName, normalizeRoomId, type UserProfile } from '../presence';
+import { CURSOR_COLORS, generateAvatar, generateRandomName, type UserProfile } from '../presence';
 import { ICON_SIZE } from '../ui';
 
 export interface MoreMenuProps {
@@ -54,55 +55,38 @@ export function MoreMenu({
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const row = (icon: Parameters<typeof Glyph>[0]['icon'], label: string, onPress: () => void): React.ReactElement => (
-    <Row align="center" gap={10} padding={{ x: 10, y: 8 }} radius="sm" feedback="highlight" onPress={onPress} accessibility={{ label }}>
-      <Glyph icon={icon} size={ICON_SIZE} color={palette.link} />
-      <Text text={label} size="xs" color="link" />
-    </Row>
+    <DropdownMenuItem key={label} label={label} icon={<Glyph icon={icon} size={ICON_SIZE} color={palette.link} />} onPress={onPress} />
   );
   return (
-    <div role="menu" aria-label="More options" style={{ width: 260, maxWidth: 'calc(100vw - 32px)' }}>
-      <Card size="sm" background={palette.bg}>
-        <Column gap={2}>
-          {onShowPeople ? row(IconPeople, `People in the room (${peopleCount ?? 1})`, onShowPeople) : null}
-          {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
-          {row(IconPencil, 'Your name, avatar and room', onEditProfile)}
-          {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
-          {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}
-          {row(IconChainLink3, copied ? 'Invite link copied' : 'Copy the invite link', onCopyLink)}
-          {row(scheme === 'dark' ? IconSun : IconMoon, scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', onToggleScheme)}
-        </Column>
-      </Card>
+    <div role="menu" aria-label="More options" style={{ width: 280, maxWidth: 'calc(100vw - 32px)' }}>
+      <DropdownMenu background={palette.inputBg} style={{ alignSelf: 'stretch', borderRadius: 8 }}>
+        {onShowPeople ? row(IconPeople, `People in the room (${peopleCount ?? 1})`, onShowPeople) : null}
+        {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
+        {row(IconPencil, 'Your name and avatar', onEditProfile)}
+        {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
+        {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}
+        {row(IconChainLink3, copied ? 'Invite link copied' : 'Copy the invite link', onCopyLink)}
+        {row(scheme === 'dark' ? IconSun : IconMoon, scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', onToggleScheme)}
+      </DropdownMenu>
     </div>
   );
 }
 
 export interface ProfileSettingsProps {
-  roomId: string;
   profile: UserProfile;
   onUpdateProfile: (next: UserProfile) => void;
   onUploadAvatar: (file: File) => void;
-  onChangeRoom: (nextRoom: string) => void;
   onClose: () => void;
 }
 
-export function ProfileSettings({
-  roomId,
-  profile,
-  onUpdateProfile,
-  onUploadAvatar,
-  onChangeRoom,
-  onClose,
-}: ProfileSettingsProps): React.ReactElement {
+export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onClose }: ProfileSettingsProps): React.ReactElement {
   const palette = useKitPalette();
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [nameDraft, setNameDraft] = useState(profile.name);
-  const [roomDraft, setRoomDraft] = useState(roomId);
 
   const applySettings = (): void => {
     const trimmedName = nameDraft.trim().slice(0, 24) || profile.name;
     if (trimmedName !== profile.name) onUpdateProfile({ ...profile, name: trimmedName });
-    const nextRoom = normalizeRoomId(roomDraft);
-    if (nextRoom !== roomId) onChangeRoom(nextRoom);
     onClose();
   };
 
@@ -202,15 +186,6 @@ export function ProfileSettings({
               ))}
             </Row>
           </Column>
-
-          <TextField
-            label="Room"
-            value={roomDraft}
-            onChangeText={setRoomDraft}
-            placeholder="Leave empty for a new room"
-            maxLength={48}
-            onSubmit={applySettings}
-          />
 
           <Row justify="spaceBetween" align="center" gap={8}>
             <Button

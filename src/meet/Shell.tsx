@@ -91,13 +91,12 @@ export function NoticeToast({ text }: { text: string }): React.ReactElement {
 }
 
 export interface LeftScreenProps {
-  roomId: string;
   minutes: number;
   onRejoin: () => void;
   onNewRoom: () => void;
 }
 
-export function LeftScreen({ roomId, minutes, onRejoin, onNewRoom }: LeftScreenProps): React.ReactElement {
+export function LeftScreen({ minutes, onRejoin, onNewRoom }: LeftScreenProps): React.ReactElement {
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const stayed = minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`;
@@ -146,7 +145,7 @@ export function LeftScreen({ roomId, minutes, onRejoin, onNewRoom }: LeftScreenP
         </div>
         <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>You left the room</span>
         <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.sub }}>
-          {`You were in ${roomId} for ${stayed}. Your camera and microphone are off.`}
+          {`You were in the call for ${stayed}. Your camera and microphone are off.`}
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12 }}>
           <Button size="md" variant="primary" pill label="Rejoin" onPress={onRejoin} />
