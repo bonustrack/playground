@@ -42,7 +42,7 @@ import {
   type BeanRig,
 } from './visuals';
 
-export const RACE_TIME_LIMIT_S = 180;
+export const RACE_TIME_LIMIT_S = 360;
 const STEP = 1 / 60;
 const GRAVITY = -28;
 const SPEED = 7.5;

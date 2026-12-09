@@ -293,20 +293,11 @@ export function DrawPanel({
 export interface ReactionPickerProps {
   handRaised: boolean;
   onReact: (emoji: string) => void;
-  onWave: () => void;
-  onConfetti: () => void;
   onToggleHand: () => void;
   onStartCursorNote?: () => void;
 }
 
-export function ReactionPicker({
-  handRaised,
-  onReact,
-  onWave,
-  onConfetti,
-  onToggleHand,
-  onStartCursorNote,
-}: ReactionPickerProps): React.ReactElement {
+export function ReactionPicker({ handRaised, onReact, onToggleHand, onStartCursorNote }: ReactionPickerProps): React.ReactElement {
   const palette = useKitPalette();
   return (
     <div style={{ pointerEvents: 'auto', maxWidth: '100%', flex: 'none' }}>
@@ -321,12 +312,6 @@ export function ReactionPicker({
           <EmojiButton key={emoji} emoji={emoji} label={`React with ${emoji}`} shortcut={String(index + 1)} onPress={onReact} />
         ))}
         <Divider axis="vertical" style={DIVIDER_STYLE} />
-        <HoverTip label="Wave at everyone" shortcut="H">
-          <Button size="sm" variant="ghost" color="secondary" pill label="Wave" onPress={onWave} />
-        </HoverTip>
-        <HoverTip label="Throw confetti" shortcut="Y">
-          <Button size="sm" variant="ghost" color="secondary" pill label="Confetti" onPress={onConfetti} />
-        </HoverTip>
         <HoverTip label={handRaised ? 'Lower your hand' : 'Raise your hand'} shortcut="U">
           <Button
             size="sm"

@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import type { RaceRecord } from '../board';
 import { ICON_SIZE } from '../ui';
 
-const RACE_INVITE_LIMIT_S = 180;
+const RACE_INVITE_LIMIT_S = 360;
 const CHECK_EVERY_MS = 5000;
 
 export interface RaceInviteProps {

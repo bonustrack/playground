@@ -84,12 +84,16 @@ export function HoverTip({ label, shortcut, placement = 'above', children }: Hov
   );
 }
 
+const TIP_ROOM = 48;
+
 function Tip({ tip }: { tip: ShownTip }): React.ReactElement {
   const [width, setWidth] = useState(0);
   const leftOverflow = SCREEN_MARGIN - (tip.centerX - width / 2);
   const rightOverflow = tip.centerX + width / 2 - (window.innerWidth - SCREEN_MARGIN);
   const shift = width === 0 ? 0 : leftOverflow > 0 ? leftOverflow : rightOverflow > 0 ? -rightOverflow : 0;
-  const above = tip.placement === 'above';
+  const roomAbove = tip.top > TIP_ROOM;
+  const roomBelow = window.innerHeight - tip.bottom > TIP_ROOM;
+  const above = tip.placement === 'above' ? roomAbove || !roomBelow : !roomBelow && roomAbove;
   return (
     <Tooltip
       label={tip.label}

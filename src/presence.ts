@@ -7,6 +7,7 @@ import {
   HEX_COLOR,
   isAvatarRef,
   MAX_CHAT_TEXT_LENGTH,
+  MAX_TRANSCRIPT_TEXT_LENGTH,
   type BoardDelta,
   type CanvasItem,
   type CardItem,
@@ -16,6 +17,8 @@ import {
   type RaceRecord,
   type RoomLook,
   type Stroke,
+  type TranscriptLine,
+  type TranscriptState,
   timerRemainingNow,
   videoPositionNow,
 } from './board';
@@ -98,9 +101,30 @@ export interface CursorPacket {
   note?: string;
   hand?: boolean;
   activity?: Activity;
+  stt?: boolean;
+  nostt?: boolean;
 }
 
 export type Activity = 'playground' | 'race' | 'watch';
+
+export interface Caption {
+  speakerId: string;
+  name: string;
+  text: string;
+}
+
+function isCaption(value: unknown): value is Caption {
+  if (typeof value !== 'object' || value === null) return false;
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.speakerId === 'string' &&
+    c.speakerId.length <= 64 &&
+    typeof c.name === 'string' &&
+    c.name.length <= 28 &&
+    typeof c.text === 'string' &&
+    c.text.length <= MAX_TRANSCRIPT_TEXT_LENGTH
+  );
+}
 
 export type ReactionKind = 'wave' | 'confetti';
 
@@ -152,6 +176,8 @@ export interface RemotePeer {
   note: string;
   hand: boolean;
   activity: Activity | null;
+  canTranscribe: boolean;
+  transcribeMe: boolean;
   x: number;
   y: number;
   visible: boolean;
@@ -173,8 +199,9 @@ export interface PresenceStatus {
 }
 
 interface LocalChannelMessage {
-  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'assetRequest' | 'asset' | 'bye' | 'hello';
+  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
   bean?: BeanPacket;
+  caption?: Caption;
   avatarImage?: AvatarImage;
   packet?: CursorPacket;
   camera?: CameraTileState;
@@ -334,6 +361,11 @@ export interface PresenceSession {
   updateCursorNote: (note: string) => void;
   setHandRaised: (raised: boolean) => void;
   setActivity: (next: Activity | null) => void;
+  setCanTranscribe: (able: boolean) => void;
+  setTranscribeMe: (allowed: boolean) => void;
+  setTranscriptOn: (on: boolean) => void;
+  addTranscriptLine: (line: { speakerId: string; name: string; color: string; text: string; at: number }) => void;
+  sendCaption: (caption: Caption) => void;
   updateScreenTile: (tile: LocalCameraInput | null) => void;
   setScreenStream: (stream: MediaStream | null) => void;
   sendReaction: (emoji: string, x: number, y: number, kind?: ReactionKind) => void;
@@ -388,6 +420,8 @@ interface PresenceOptions {
   onRoomLookChange: (look: RoomLook) => void;
   onRaceChange: (race: RaceRecord | null, finishes: RaceFinish[]) => void;
   onBean: (packet: BeanPacket) => void;
+  onTranscriptChange: (lines: TranscriptLine[], state: TranscriptState | null) => void;
+  onCaption: (caption: Caption) => void;
 }
 
 function roundCoord(value: number): number {
@@ -433,7 +467,9 @@ function isValidCursorPacket(value: unknown): value is CursorPacket {
     (p.avatar === undefined || typeof p.avatar === 'string') &&
     (p.note === undefined || typeof p.note === 'string') &&
     (p.hand === undefined || typeof p.hand === 'boolean') &&
-    (p.activity === undefined || p.activity === 'playground' || p.activity === 'race' || p.activity === 'watch')
+    (p.activity === undefined || p.activity === 'playground' || p.activity === 'race' || p.activity === 'watch') &&
+    (p.stt === undefined || typeof p.stt === 'boolean') &&
+    (p.nostt === undefined || typeof p.nostt === 'boolean')
   );
 }
 
@@ -510,6 +546,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   let cursorNote = '';
   let handRaised = false;
   let activity: Activity | null = null;
+  let canTranscribe = false;
+  let transcribeMe = true;
   let localCamera: LocalCameraInput | null = null;
   let localStream: MediaStream | null = null;
   let localScreen: LocalCameraInput | null = null;
@@ -574,6 +612,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       note: cursorNote || undefined,
       hand: handRaised || undefined,
       activity: activity ?? undefined,
+      stt: canTranscribe || undefined,
+      nostt: !transcribeMe || undefined,
     };
   };
 
@@ -613,6 +653,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       note: (packet.note ?? '').slice(0, MAX_CURSOR_NOTE_LENGTH),
       hand: packet.hand === true,
       activity: packet.activity ?? null,
+      canTranscribe: packet.stt === true,
+      transcribeMe: packet.nostt !== true,
       x: packet.x,
       y: packet.y,
       visible: packet.visible,
@@ -653,6 +695,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   let reactionAction: MessageAction<Reaction> | null = null;
   let avatarAction: MessageAction<AvatarImage> | null = null;
   let beanAction: MessageAction<BeanPacket> | null = null;
+  let captionAction: MessageAction<Caption> | null = null;
   const avatarImages = new Map<string, string>();
 
   const receiveAvatarImage = (value: unknown): void => {
@@ -708,6 +751,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     onRoomChange: (look) => {
       if (!destroyed) options.onRoomLookChange(look);
+    },
+    onTranscriptChange: (lines, state) => {
+      if (!destroyed) options.onTranscriptChange(lines, state);
     },
     onRaceChange: () => {
       if (!destroyed) options.onRaceChange(board.race(), board.raceFinishes());
@@ -980,6 +1026,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         receiveAvatarImage(msg.avatarImage);
       } else if (msg.type === 'bean' && isBeanPacket(msg.bean)) {
         options.onBean(msg.bean);
+      } else if (msg.type === 'caption' && isCaption(msg.caption)) {
+        options.onCaption(msg.caption);
       } else if (msg.type === 'assetRequest' && typeof msg.assetId === 'string' && typeof msg.id === 'string') {
         const asset = assets.get(msg.assetId);
         if (asset) {
@@ -1033,6 +1081,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     unsubscribes.push(
       rAction.onMessage((data) => {
         if (isValidReaction(data)) options.onReaction(data);
+      }),
+    );
+
+    const ccAction = room.makeAction<Caption>('caption');
+    captionAction = ccAction;
+    unsubscribes.push(
+      ccAction.onMessage((data) => {
+        if (isCaption(data)) options.onCaption(data);
       }),
     );
 
@@ -1267,6 +1323,38 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (activity === next) return;
       activity = next;
       scheduleSend(true);
+    },
+    setCanTranscribe(able) {
+      if (canTranscribe === able) return;
+      canTranscribe = able;
+      scheduleSend(true);
+    },
+    setTranscribeMe(allowed) {
+      if (transcribeMe === allowed) return;
+      transcribeMe = allowed;
+      scheduleSend(true);
+    },
+    setTranscriptOn(on) {
+      const current = board.transcriptState();
+      changeBoard({
+        transcriptState: {
+          on,
+          startedBy: on ? profile.name : (current?.startedBy ?? profile.name),
+          startedAt: on ? Date.now() : (current?.startedAt ?? Date.now()),
+          rev: (current?.rev ?? 0) + 1,
+          editorId: sessionId,
+        },
+      });
+    },
+    addTranscriptLine(line) {
+      const text = line.text.trim().slice(0, MAX_TRANSCRIPT_TEXT_LENGTH);
+      if (!text) return;
+      changeBoard({ transcript: [{ ...line, text, name: line.name.slice(0, 28), id: createId(), by: sessionId }] });
+    },
+    sendCaption(caption) {
+      if (destroyed || !isCaption(caption)) return;
+      if (captionAction && webrtcPeerIds.size > 0) void captionAction.send(caption).catch(() => undefined);
+      localChannel?.postMessage({ type: 'caption', caption } satisfies LocalChannelMessage);
     },
     updateScreenTile(tile) {
       if (!tile) {

@@ -1,12 +1,14 @@
 import { IconApps } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconApps';
 import { IconBubble2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBubble2';
 import { IconCallCancel } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCallCancel';
+import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconEmojiSmile } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEmojiSmile';
 import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
 import { IconMicrophone } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophone';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
+import { IconPeopleAdd } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeopleAdd';
 import { IconShareScreen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShareScreen';
 import { IconVideo } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVideo';
 import { IconVideoOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVideoOff';
@@ -115,7 +117,15 @@ function ControlButton({
   );
 }
 
-function Clock({ roomId }: { roomId: string }): React.ReactElement {
+function Clock({
+  roomId,
+  transcriptOn,
+  onOpenTranscript,
+}: {
+  roomId: string;
+  transcriptOn: boolean;
+  onOpenTranscript: () => void;
+}): React.ReactElement {
   const palette = useKitPalette();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -143,6 +153,30 @@ function Clock({ roomId }: { roomId: string }): React.ReactElement {
       <span>{time}</span>
       <span style={{ width: 1, height: 16, backgroundColor: palette.border }} />
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{roomId}</span>
+      {transcriptOn ? (
+        <button
+          type="button"
+          onClick={onOpenTranscript}
+          aria-label="Transcript is on, open it"
+          style={{
+            flex: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 10px',
+            borderRadius: 999,
+            border: `1px solid ${palette.border}`,
+            backgroundColor: palette.bg,
+            color: palette.link,
+            fontFamily: fontName.sans,
+            fontSize: 13,
+            cursor: 'pointer',
+          }}
+        >
+          <span style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: DANGER }} />
+          Transcript
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -169,6 +203,10 @@ export interface ControlBarProps {
   onToggleMore: () => void;
   onLeave: () => void;
   onTogglePanel: (view: SidePanelView) => void;
+  transcriptOn: boolean;
+  copied: boolean;
+  onOpenTranscript: () => void;
+  onInvite: () => void;
 }
 
 export function ControlBar({
@@ -193,6 +231,10 @@ export function ControlBar({
   onToggleMore,
   onLeave,
   onTogglePanel,
+  transcriptOn,
+  copied,
+  onOpenTranscript,
+  onInvite,
 }: ControlBarProps): React.ReactElement {
   const center = (
     <div role="toolbar" aria-label="Call controls" style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
@@ -246,12 +288,20 @@ export function ControlBar({
         tone={moreOpen ? 'active' : 'plain'}
         onPress={onToggleMore}
       />
-      <ControlButton icon={IconCallCancel} label="Leave the call" tip="Leave the call" tone="danger" wide onPress={onLeave} />
+      <ControlButton icon={IconCallCancel} label="Leave the call" tip="Leave the call" tone="danger" onPress={onLeave} />
     </div>
   );
 
   const side = (
     <div role="toolbar" aria-label="Panels" style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
+      <ControlButton
+        icon={copied ? IconCheckmark1 : IconPeopleAdd}
+        label={copied ? 'Invite link copied' : 'Copy the invite link'}
+        tip={copied ? 'Link copied' : 'Invite people'}
+        shortcut="K"
+        tone={copied ? 'active' : 'plain'}
+        onPress={onInvite}
+      />
       <ControlButton
         icon={IconApps}
         label={panel === 'activities' ? 'Close activities' : 'Open activities'}
@@ -358,6 +408,7 @@ export function ControlBar({
           label={moreOpen ? 'Close more options' : 'More options'}
           tip="More options"
           tone={moreOpen || panel === 'people' ? 'active' : 'plain'}
+          dot={transcriptOn}
           onPress={onToggleMore}
         />
         <ControlButton
@@ -386,7 +437,7 @@ export function ControlBar({
         padding: '0 20px',
       }}
     >
-      <Clock roomId={roomId} />
+      <Clock roomId={roomId} transcriptOn={transcriptOn} onOpenTranscript={onOpenTranscript} />
       {center}
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{side}</div>
     </div>

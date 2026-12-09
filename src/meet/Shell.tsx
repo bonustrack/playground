@@ -1,9 +1,10 @@
+import { IconCallCancel } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCallCancel';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconVolumeFull } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeFull';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
@@ -89,8 +90,17 @@ export function NoticeToast({ text }: { text: string }): React.ReactElement {
   );
 }
 
-export function LeftScreen({ onRejoin }: { onRejoin: () => void }): React.ReactElement {
+export interface LeftScreenProps {
+  roomId: string;
+  minutes: number;
+  onRejoin: () => void;
+  onNewRoom: () => void;
+}
+
+export function LeftScreen({ roomId, minutes, onRejoin, onNewRoom }: LeftScreenProps): React.ReactElement {
   const palette = useKitPalette();
+  const scheme = useKitScheme();
+  const stayed = minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`;
   return (
     <div
       style={{
@@ -100,13 +110,48 @@ export function LeftScreen({ onRejoin }: { onRejoin: () => void }): React.ReactE
         alignItems: 'center',
         justifyContent: 'center',
         padding: 16,
-        backgroundColor: palette.bg,
+        backgroundColor: scheme === 'dark' ? '#111113' : '#eef0f3',
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, textAlign: 'center', maxWidth: 360 }}>
-        <Text text="You left the room" size="xl" fontWeight="semibold" color="link" />
-        <Text text="Your camera and microphone are off. Everyone else can keep going." size="xs" color="secondary" />
-        <Button size="md" variant="primary" pill label="Rejoin" onPress={onRejoin} />
+      <div
+        role="status"
+        style={{
+          width: 400,
+          maxWidth: '100%',
+          padding: '36px 28px 28px',
+          boxSizing: 'border-box',
+          borderRadius: 24,
+          border: `1px solid ${palette.border}`,
+          backgroundColor: palette.bg,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          textAlign: 'center',
+          gap: 12,
+        }}
+      >
+        <div
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: 999,
+            backgroundColor: '#e5484d',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 8,
+          }}
+        >
+          <Glyph icon={IconCallCancel} size={ICON_SIZE} color="#ffffff" />
+        </div>
+        <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>You left the room</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.sub }}>
+          {`You were in ${roomId} for ${stayed}. Your camera and microphone are off.`}
+        </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12 }}>
+          <Button size="md" variant="primary" pill label="Rejoin" onPress={onRejoin} />
+          <Button size="md" variant="outline" color="secondary" pill label="Start a new room" onPress={onNewRoom} />
+        </div>
       </div>
     </div>
   );

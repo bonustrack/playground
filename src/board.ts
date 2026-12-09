@@ -10,6 +10,8 @@ export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const AVATAR_SEED = /^0x[0-9a-f]{40}$/;
 export const CUSTOM_AVATAR_ID = /^img-[\w-]{8,64}$/;
 const MAX_CHAT_MESSAGES = 200;
+const MAX_TRANSCRIPT_LINES = 3000;
+export const MAX_TRANSCRIPT_TEXT_LENGTH = 1000;
 const MAX_STROKES = 3000;
 const MAX_ITEMS = 400;
 const MAX_LOCKERS = 16;
@@ -33,6 +35,24 @@ export interface ChatMessage {
   avatar?: string;
   text: string;
   sentAt: number;
+}
+
+export interface TranscriptLine {
+  id: string;
+  speakerId: string;
+  name: string;
+  color: string;
+  text: string;
+  at: number;
+  by: string;
+}
+
+export interface TranscriptState {
+  on: boolean;
+  startedBy: string;
+  startedAt: number;
+  rev: number;
+  editorId: string;
 }
 
 export interface Stroke {
@@ -183,6 +203,8 @@ export interface BoardDelta {
   room?: RoomLook;
   race?: RaceRecord;
   raceFinishes?: RaceFinish[];
+  transcript?: TranscriptLine[];
+  transcriptState?: TranscriptState;
   deal?: Deal;
   deckKeys?: DeckKey[];
   deckMixes?: DeckMix[];
@@ -205,6 +227,7 @@ export interface Board {
   room: () => RoomLook | null;
   race: () => RaceRecord | null;
   raceFinishes: () => RaceFinish[];
+  transcriptState: () => TranscriptState | null;
 }
 
 interface BoardListeners {
@@ -214,6 +237,7 @@ interface BoardListeners {
   onDeckRecordsChange: () => void;
   onRollsChange: () => void;
   onRoomChange: (room: RoomLook) => void;
+  onTranscriptChange: (lines: TranscriptLine[], state: TranscriptState | null) => void;
   onRaceChange: () => void;
 }
 
@@ -350,6 +374,33 @@ function isValidChatMessage(value: unknown): value is ChatMessage {
     m.text.length <= MAX_CHAT_TEXT_LENGTH &&
     typeof m.sentAt === 'number'
   );
+}
+
+function isValidTranscriptLine(value: unknown): value is TranscriptLine {
+  if (typeof value !== 'object' || value === null) return false;
+  const l = value as Record<string, unknown>;
+  return (
+    isShortId(l.id) &&
+    isShortId(l.speakerId) &&
+    isShortId(l.by) &&
+    typeof l.name === 'string' &&
+    l.name.length <= MAX_NAME_LENGTH &&
+    typeof l.color === 'string' &&
+    HEX_COLOR.test(l.color) &&
+    typeof l.text === 'string' &&
+    l.text.length > 0 &&
+    l.text.length <= MAX_TRANSCRIPT_TEXT_LENGTH &&
+    isFiniteNumber(l.at)
+  );
+}
+
+function parseTranscriptState(value: unknown): TranscriptState | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { on, startedBy, startedAt, rev, editorId } = value as Record<string, unknown>;
+  if (typeof on !== 'boolean' || typeof startedBy !== 'string' || startedBy.length > MAX_NAME_LENGTH || !isFiniteNumber(startedAt))
+    return null;
+  if (!isFiniteNumber(rev) || !isShortId(editorId)) return null;
+  return { on, startedBy, startedAt, rev, editorId };
 }
 
 function isValidStroke(value: unknown): value is Stroke {
@@ -493,6 +544,32 @@ export function createBoard(listeners: BoardListeners): Board {
   const removedItemIds = new Set<string>();
   const rolls = new Map<string, Roll>();
   let room: RoomLook | null = null;
+  const transcript = new Map<string, TranscriptLine>();
+  let transcriptState: TranscriptState | null = null;
+
+  const mergeTranscript = (incoming: unknown[]): boolean => {
+    let changed = false;
+    for (const line of incoming) {
+      if (!isValidTranscriptLine(line) || transcript.has(line.id)) continue;
+      transcript.set(line.id, line);
+      changed = true;
+    }
+    return changed;
+  };
+
+  const adoptTranscriptState = (value: unknown): boolean => {
+    const incoming = parseTranscriptState(value);
+    if (!incoming || (transcriptState && !isNewer(incoming.rev, incoming.editorId, transcriptState.rev, transcriptState.editorId)))
+      return false;
+    transcriptState = incoming;
+    return true;
+  };
+
+  const emitTranscript = (): void => {
+    const sorted = [...transcript.values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    for (const dropped of sorted.splice(0, Math.max(0, sorted.length - MAX_TRANSCRIPT_LINES))) transcript.delete(dropped.id);
+    listeners.onTranscriptChange(sorted, transcriptState);
+  };
 
   const mergeRolls = (incoming: unknown[]): boolean => {
     let changed = false;
@@ -674,6 +751,8 @@ export function createBoard(listeners: BoardListeners): Board {
       const raceChanged = adoptRace(d.race);
       const finished = Array.isArray(d.raceFinishes) && mergeRaceFinishes(d.raceFinishes);
       if (raceChanged || finished) listeners.onRaceChange();
+      const heard = Array.isArray(d.transcript) && mergeTranscript(d.transcript);
+      if (adoptTranscriptState(d.transcriptState) || heard) emitTranscript();
     },
     snapshot: () => ({
       messages: [...messages.values()],
@@ -685,6 +764,8 @@ export function createBoard(listeners: BoardListeners): Board {
       ...(room ? { room } : {}),
       ...(race ? { race: { ...race, startsAt: undefined, startsInMs: Math.round((race.startsAt ?? 0) - performance.now()) } } : {}),
       raceFinishes: [...raceFinishes.values()],
+      transcript: [...transcript.values()],
+      ...(transcriptState ? { transcriptState } : {}),
       ...(deal
         ? {
             deal,
@@ -695,7 +776,10 @@ export function createBoard(listeners: BoardListeners): Board {
         : {}),
     }),
     isEmpty: () =>
-      messages.size + strokes.size + erasedStrokeIds.size + items.size + removedItemIds.size === 0 && room === null && race === null,
+      messages.size + strokes.size + erasedStrokeIds.size + items.size + removedItemIds.size + transcript.size === 0 &&
+      room === null &&
+      race === null &&
+      transcriptState === null,
     lastStrokeIdBy(authorId) {
       let lastId: string | null = null;
       for (const stroke of strokes.values()) {
@@ -715,6 +799,7 @@ export function createBoard(listeners: BoardListeners): Board {
     rolls: () => [...rolls.values()],
     room: () => room,
     race: () => race,
+    transcriptState: () => transcriptState,
     raceFinishes: () => [...raceFinishes.values()].sort((a, b) => a.timeMs - b.timeMs),
     imageMimeByAssetId() {
       const mimeByAssetId = new Map<string, string>();

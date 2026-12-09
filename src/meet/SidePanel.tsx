@@ -22,6 +22,7 @@ const TABS: { view: SidePanelView; label: string }[] = [
   { view: 'activities', label: 'Activities' },
   { view: 'chat', label: 'Chat' },
   { view: 'people', label: 'People' },
+  { view: 'transcript', label: 'Transcript' },
 ];
 
 export interface RaceSummary {
@@ -283,6 +284,8 @@ export interface SidePanelProps {
   onCloseActivity: () => void;
   onSendChat: (text: string) => void;
   onCopyLink: () => void;
+  transcript: React.ReactNode;
+  showTranscriptTab: boolean;
 }
 
 export function SidePanel({
@@ -302,6 +305,8 @@ export function SidePanel({
   onCloseActivity,
   onSendChat,
   onCopyLink,
+  transcript,
+  showTranscriptTab,
 }: SidePanelProps): React.ReactElement {
   const palette = useKitPalette();
   const inPlayground = participants.filter((person) => person.activity === 'playground');
@@ -330,14 +335,15 @@ export function SidePanel({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div role="tablist" aria-label="Side panel" style={{ display: 'flex', gap: 4 }}>
-          {TABS.map((tab) => (
+        <div role="tablist" aria-label="Side panel" style={{ display: 'flex', gap: 2, minWidth: 0, overflowX: 'auto' }}>
+          {TABS.filter((tab) => tab.view !== 'transcript' || showTranscriptTab || view === 'transcript').map((tab) => (
             <Button
               key={tab.view}
               size="sm"
               variant={tab.view === view ? 'primary' : 'ghost'}
               color={tab.view === view ? undefined : 'secondary'}
               pill
+              style={{ paddingHorizontal: 10 }}
               label={tab.label}
               accessibility={{ label: tab.label }}
               onPress={() => {
@@ -405,6 +411,8 @@ export function SidePanel({
         </div>
       ) : view === 'chat' ? (
         <ChatView messages={messages} mySessionId={mySessionId} connecting={connecting} onSend={onSendChat} />
+      ) : view === 'transcript' ? (
+        transcript
       ) : (
         <PeopleView participants={participants} copied={copied} onCopyLink={onCopyLink} />
       )}

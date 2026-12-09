@@ -202,3 +202,60 @@ export function useVisibleViewport(): { top: number; height: number } | null {
   }, []);
   return box;
 }
+
+export function useAudioLevel(stream: MediaStream | null, active: boolean): number {
+  const [level, setLevel] = useState(0);
+  const track = active ? (stream?.getAudioTracks().find((candidate) => candidate.readyState === 'live') ?? null) : null;
+  useEffect(() => {
+    const context = levelContext();
+    if (!track || !context) return;
+    const node = context.createMediaStreamSource(new MediaStream([track]));
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    node.connect(analyser);
+    const samples = new Float32Array(512);
+    const timer = window.setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) sum += sample * sample;
+      setLevel(Math.min(1, Math.sqrt(sum / samples.length) * 8));
+    }, 90);
+    return () => {
+      window.clearInterval(timer);
+      node.disconnect();
+      setLevel(0);
+    };
+  }, [track]);
+  return track ? level : 0;
+}
+
+export interface DeviceChoice {
+  id: string;
+  label: string;
+}
+
+export function useMediaDevices(stream: MediaStream | null): { microphones: DeviceChoice[]; cameras: DeviceChoice[] } {
+  const [devices, setDevices] = useState<{ microphones: DeviceChoice[]; cameras: DeviceChoice[] }>({ microphones: [], cameras: [] });
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media || typeof media.enumerateDevices !== 'function') return;
+    let cancelled = false;
+    const list = (): void => {
+      void media.enumerateDevices().then((all) => {
+        if (cancelled) return;
+        const pick = (kind: MediaDeviceKind, fallback: string): DeviceChoice[] =>
+          all
+            .filter((device) => device.kind === kind && device.deviceId)
+            .map((device, index) => ({ id: device.deviceId, label: device.label || `${fallback} ${index + 1}` }));
+        setDevices({ microphones: pick('audioinput', 'Microphone'), cameras: pick('videoinput', 'Camera') });
+      });
+    };
+    list();
+    media.addEventListener('devicechange', list);
+    return () => {
+      cancelled = true;
+      media.removeEventListener('devicechange', list);
+    };
+  }, [stream]);
+  return devices;
+}

@@ -41,6 +41,8 @@ import {
   type RaceRecord,
   type RoomLook,
   type Stroke,
+  type TranscriptLine,
+  type TranscriptState,
   type VideoItem,
 } from './board';
 import { AvatarImagesContext, avatarSource } from './components/Avatar';
@@ -57,6 +59,8 @@ import { Lobby } from './meet/Lobby';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
 import { WatchTogether } from './meet/Watch';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
+import { Captions, TranscriptView, type DeviceTranscription, type LiveCaption } from './meet/Transcript';
+import { defaultTranscriptLanguage, installOnDevice, onDeviceStatus, startTranscriber } from './meet/transcriber';
 import { RaceInvite } from './race/RaceInvite';
 import type { BeanPacket } from './race/bean';
 import type { FaceInput } from './race/faces';
@@ -91,10 +95,12 @@ import {
   createId,
   createPresenceSession,
   loadOrCreateProfile,
+  normalizeRoomId,
   readRoomFromUrl,
   saveProfile,
   writeRoomToUrl,
   type Activity,
+  type Caption,
   type LocalCameraInput,
   type PresenceSession,
   type PresenceStatus,
@@ -115,6 +121,25 @@ const CAMERA_PREFS_KEY = 'playground.camera';
 const ACTIVITY_STORAGE_KEY = 'playground.activity';
 const LAYOUT_STORAGE_KEY = 'playground.layout';
 const JOINED_STORAGE_KEY = 'playground.joined';
+const TRANSCRIBE_ME_KEY = 'playground.transcribeMe';
+const TRANSCRIPT_LANG_KEY = 'playground.transcriptLang';
+const CAPTION_LIFETIME_MS = 4000;
+
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    return;
+  }
+}
 const DEFAULT_CAMERA_WIDTH = 320;
 const DEFAULT_CAMERA_HEIGHT = 200;
 const MAX_ACTIVE_REACTIONS = 40;
@@ -138,7 +163,7 @@ const TABLE_EVENT_LIFETIME_MS = 10000;
 const PARTY_CONFETTI_EVERY_MS = 5000;
 const MAX_FLOATING_CHAT_LINES = 6;
 const CHAT_LINE_LIFETIME_MS = 10000;
-const RACE_LIVE_S = 180;
+const RACE_LIVE_S = 360;
 const COPIED_FEEDBACK_MS = 1800;
 const SIDE_PANEL_BESIDE_FROM_WIDTH = 1000;
 const COMPACT_BELOW_WIDTH = 900;
@@ -225,6 +250,23 @@ function cameraProblem(error: unknown): string {
 }
 
 const CAMERA_VIDEO = { width: { ideal: 640 }, height: { ideal: 400 } } as const;
+const DEVICES_KEY = 'playground.devices';
+
+interface ChosenDevices {
+  audio?: string;
+  video?: string;
+}
+
+function readChosenDevices(): ChosenDevices {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(DEVICES_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return {};
+    const { audio, video } = saved as Record<string, unknown>;
+    return { audio: typeof audio === 'string' ? audio : undefined, video: typeof video === 'string' ? video : undefined };
+  } catch {
+    return {};
+  }
+}
 
 async function acquireCameraStream(wants: {
   cam: boolean;
@@ -238,12 +280,24 @@ async function acquireCameraStream(wants: {
     hasAudio: stream.getAudioTracks().length > 0,
     hasVideo: stream.getVideoTracks().length > 0,
   });
-  if (!wants.cam) return describe(await navigator.mediaDevices.getUserMedia({ video: false, audio: true }));
+  const chosen = readChosenDevices();
+  const audio = (pick: boolean): MediaTrackConstraints | boolean => (chosen.audio && pick ? { deviceId: { exact: chosen.audio } } : pick);
+  const video = (pick: boolean): MediaTrackConstraints | boolean =>
+    pick ? { ...CAMERA_VIDEO, ...(chosen.video ? { deviceId: { exact: chosen.video } } : {}) } : false;
+  const request = async (constraints: MediaStreamConstraints): Promise<MediaStream> => {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'OverconstrainedError') throw error;
+      return navigator.mediaDevices.getUserMedia({ video: constraints.video ? CAMERA_VIDEO : false, audio: Boolean(constraints.audio) });
+    }
+  };
+  if (!wants.cam) return describe(await request({ video: false, audio: audio(true) }));
   try {
-    return describe(await navigator.mediaDevices.getUserMedia({ video: CAMERA_VIDEO, audio: wants.mic }));
+    return describe(await request({ video: video(true), audio: audio(wants.mic) }));
   } catch (error) {
     if (!wants.mic || (error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
-    return describe(await navigator.mediaDevices.getUserMedia({ video: CAMERA_VIDEO, audio: false }));
+    return describe(await request({ video: video(true), audio: false }));
   }
 }
 
@@ -305,6 +359,16 @@ export function App(): React.ReactElement {
   const [activity, setActivity] = useState<Activity | null>(readSavedActivity);
   const [panel, setPanel] = useState<SidePanelView | null>(() => (window.innerWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH ? 'activities' : null));
   const [phase, setPhase] = useState<CallPhase>(readInitialPhase);
+  const [transcriptLines, setTranscriptLines] = useState<TranscriptLine[]>([]);
+  const [transcriptState, setTranscriptState] = useState<TranscriptState | null>(null);
+  const [captions, setCaptions] = useState<LiveCaption[]>([]);
+  const [transcribeMe, setTranscribeMe] = useState(() => readStored(TRANSCRIBE_ME_KEY) !== '0');
+  const [chosenDevices, setChosenDevices] = useState<ChosenDevices>(readChosenDevices);
+  const [transcriptLang, setTranscriptLang] = useState(() => readStored(TRANSCRIPT_LANG_KEY) ?? defaultTranscriptLanguage());
+  const [deviceTranscription, setDeviceTranscription] = useState<DeviceTranscription>('checking');
+  const transcriptStateRef = useRef<TranscriptState | null>(null);
+  const [joinedAt, setJoinedAt] = useState(() => Date.now());
+  const [leftAfterMinutes, setLeftAfterMinutes] = useState(0);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [moreView, setMoreView] = useState<'menu' | 'profile' | 'layout' | null>(null);
@@ -536,6 +600,24 @@ export function App(): React.ReactElement {
     setRaceFinishes(finishes);
   }, []);
 
+  const handleTranscriptChange = useCallback(
+    (lines: TranscriptLine[], state: TranscriptState | null): void => {
+      const before = transcriptStateRef.current;
+      transcriptStateRef.current = state;
+      setTranscriptLines(lines);
+      setTranscriptState(state);
+      if (state?.on && !before?.on && state.editorId !== sessionRef.current?.sessionId)
+        announce(`${state.startedBy} started the transcript`);
+    },
+    [announce],
+  );
+
+  const handleCaption = useCallback((caption: Caption): void => {
+    setCaptions((current) =>
+      [...current.filter((known) => known.speakerId !== caption.speakerId), { ...caption, at: Date.now() }].slice(-3),
+    );
+  }, []);
+
   const handleBean = useCallback((packet: BeanPacket): void => {
     for (const listener of beanListenersRef.current) listener(packet);
   }, []);
@@ -571,6 +653,10 @@ export function App(): React.ReactElement {
     setRaceFinishes([]);
     changeActivity(null);
     setTableEvents([]);
+    transcriptStateRef.current = null;
+    setTranscriptLines([]);
+    setTranscriptState(null);
+    setCaptions([]);
     setFollowedPeerId(null);
   }, [changeActivity]);
 
@@ -597,6 +683,8 @@ export function App(): React.ReactElement {
       onRoomLookChange: setRoomLook,
       onRaceChange: handleRaceChange,
       onBean: handleBean,
+      onTranscriptChange: handleTranscriptChange,
+      onCaption: handleCaption,
     });
     sessionRef.current = session;
     setMySessionId(session.sessionId);
@@ -612,7 +700,18 @@ export function App(): React.ReactElement {
       session.destroy();
       if (sessionRef.current === session) sessionRef.current = null;
     };
-  }, [handleBean, handleMessagesChange, handlePeersChange, handleRaceChange, handleReaction, handleRollViews, phase, roomId]);
+  }, [
+    handleBean,
+    handleCaption,
+    handleMessagesChange,
+    handlePeersChange,
+    handleRaceChange,
+    handleReaction,
+    handleRollViews,
+    handleTranscriptChange,
+    phase,
+    roomId,
+  ]);
 
   useEffect(() => {
     try {
@@ -1577,23 +1676,178 @@ export function App(): React.ReactElement {
     [panel, showPanel],
   );
 
+  const transcriptOn = transcriptState?.on === true;
+  const myMicOn = localCamera?.active === true && localCamera.micEnabled;
+  const myMicTrack = localStream?.getAudioTracks().find((track) => track.readyState === 'live') ?? null;
+
+  const transcriptInUse = transcriptOn || panel === 'transcript';
+
+  useEffect(() => {
+    if (phase !== 'joined' || !transcriptInUse) return;
+    let cancelled = false;
+    void onDeviceStatus(transcriptLang).then((status) => {
+      if (!cancelled) setDeviceTranscription(status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, transcriptInUse, transcriptLang]);
+
+  useEffect(() => {
+    sessionRef.current?.setCanTranscribe(deviceTranscription === 'available');
+  }, [deviceTranscription, mySessionId]);
+
+  useEffect(() => {
+    sessionRef.current?.setTranscribeMe(transcribeMe);
+  }, [transcribeMe, mySessionId]);
+
+  useEffect(() => {
+    if (captions.length === 0) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setCaptions((current) => {
+        const fresh = current.filter((caption) => now - caption.at < CAPTION_LIFETIME_MS);
+        return fresh.length === current.length ? current : fresh;
+      });
+    }, 500);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [captions.length]);
+
+  const speakLine = useCallback(
+    (speaker: { id: string; name: string; color: string }, text: string, final: boolean): void => {
+      const caption = { speakerId: speaker.id, name: speaker.name.slice(0, 28), text: text.slice(0, 1000) };
+      sessionRef.current?.sendCaption(caption);
+      handleCaption(caption);
+      if (final)
+        sessionRef.current?.addTranscriptLine({ speakerId: speaker.id, name: speaker.name, color: speaker.color, text, at: Date.now() });
+    },
+    [handleCaption],
+  );
+
+  useEffect(() => {
+    if (!transcriptOn || !transcribeMe || deviceTranscription !== 'available' || !myMicOn || !myMicTrack || !mySessionId) return;
+    return startTranscriber({
+      lang: transcriptLang,
+      track: myMicTrack,
+      onText: (text, final) => {
+        const me = profileRef.current;
+        speakLine({ id: mySessionId, name: me.name, color: me.color }, text, final);
+      },
+      onFailure: () => {
+        setDeviceTranscription('unavailable');
+      },
+    });
+  }, [deviceTranscription, myMicOn, myMicTrack, mySessionId, speakLine, transcribeMe, transcriptLang, transcriptOn]);
+
+  const capableFirst = [
+    ...(deviceTranscription === 'available' && mySessionId ? [mySessionId] : []),
+    ...peers.filter((peer) => peer.canTranscribe).map((peer) => peer.id),
+  ].sort()[0];
+  const helpTargets =
+    transcriptOn && mySessionId !== null && capableFirst === mySessionId
+      ? participants.filter((person) => {
+          const peer = peers.find((candidate) => candidate.id === person.id);
+          const live = person.stream?.getAudioTracks().some((track) => track.readyState === 'live') === true;
+          return !person.isMe && person.micOn && live && peer !== undefined && !peer.canTranscribe && peer.transcribeMe;
+        })
+      : [];
+  const helpKey = helpTargets.map((person) => `${person.id}:${person.stream?.id ?? ''}`).join('|');
+  const helpTargetsRef = useRef(helpTargets);
+
+  useEffect(() => {
+    helpTargetsRef.current = helpTargets;
+  });
+
+  useEffect(() => {
+    if (!helpKey) return;
+    const stops = helpTargetsRef.current.map((person) => {
+      const track = person.stream?.getAudioTracks().find((candidate) => candidate.readyState === 'live');
+      if (!track) return () => undefined;
+      return startTranscriber({
+        lang: transcriptLang,
+        track,
+        onText: (text, final) => {
+          speakLine({ id: person.id, name: person.name, color: person.color }, text, final);
+        },
+        onFailure: () => undefined,
+      });
+    });
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [helpKey, speakLine, transcriptLang]);
+
+  const helpedByPeer = deviceTranscription !== 'available' && peers.some((peer) => peer.canTranscribe);
+
+  const handleAllowDevice = useCallback((): void => {
+    setDeviceTranscription('installing');
+    void installOnDevice(transcriptLang)
+      .then(() => onDeviceStatus(transcriptLang))
+      .then(setDeviceTranscription);
+  }, [transcriptLang]);
+
+  const handleToggleTranscript = useCallback((): void => {
+    const on = transcriptStateRef.current?.on !== true;
+    sessionRef.current?.setTranscriptOn(on);
+    if (on && transcribeMe && deviceTranscription === 'downloadable') handleAllowDevice();
+    if (on) showPanel('transcript');
+  }, [deviceTranscription, handleAllowDevice, showPanel, transcribeMe]);
+
+  const handleToggleTranscribeMe = useCallback((): void => {
+    setTranscribeMe((current) => {
+      store(TRANSCRIBE_ME_KEY, current ? '0' : '1');
+      return !current;
+    });
+  }, []);
+
+  const handleChangeTranscriptLang = useCallback((lang: string): void => {
+    store(TRANSCRIPT_LANG_KEY, lang);
+    setTranscriptLang(lang);
+    setDeviceTranscription('checking');
+  }, []);
+
   const handleLeave = useCallback((): void => {
     handleStopScreenShare();
     releaseLocalMedia();
     setReactionsOpen(false);
     setMoreView(null);
     resetRoomState();
+    setLeftAfterMinutes(Math.floor((Date.now() - joinedAt) / 60_000));
     setPhase('left');
-  }, [handleStopScreenShare, releaseLocalMedia, resetRoomState]);
+  }, [handleStopScreenShare, joinedAt, releaseLocalMedia, resetRoomState]);
 
   const handleRejoin = useCallback((): void => {
     cameraDismissedRef.current = false;
+    setJoinedAt(Date.now());
     setPhase('joined');
   }, []);
+
+  const handleNewRoom = useCallback((): void => {
+    cameraDismissedRef.current = false;
+    handleChangeRoom(normalizeRoomId(''));
+    setPhase('lobby');
+  }, [handleChangeRoom]);
+
+  const handleChooseDevice = useCallback(
+    (kind: 'audio' | 'video', id: string): void => {
+      setChosenDevices((current) => {
+        const next = { ...current, [kind]: id };
+        store(DEVICES_KEY, JSON.stringify(next));
+        return next;
+      });
+      const camera = localCameraRef.current;
+      if (camera?.active && (camera.camEnabled || camera.micEnabled))
+        startCamera('toggle', { cam: camera.camEnabled, mic: camera.micEnabled });
+    },
+    [startCamera],
+  );
 
   const handleJoin = useCallback(
     (name: string): void => {
       if (name !== profileRef.current.name) handleUpdateProfile({ ...profileRef.current, name });
+      setJoinedAt(Date.now());
       setPhase('joined');
     },
     [handleUpdateProfile],
@@ -1912,7 +2166,7 @@ export function App(): React.ReactElement {
     <KitThemeProvider value={palette} scheme={scheme}>
       <AvatarImagesContext value={avatarImages}>
         {phase === 'left' ? (
-          <LeftScreen onRejoin={handleRejoin} />
+          <LeftScreen roomId={roomId} minutes={leftAfterMinutes} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
         ) : phase === 'lobby' ? (
           <Lobby
             roomId={roomId}
@@ -1922,8 +2176,13 @@ export function App(): React.ReactElement {
             camOn={localCamera?.active === true && localCamera.camEnabled}
             busy={cameraBusy}
             compact={windowWidth < 640}
+            copied={copied}
+            chosenMicrophone={chosenDevices.audio}
+            chosenCamera={chosenDevices.video}
             onToggleMic={handleToggleLocalMic}
             onToggleCam={handleToggleLocalCam}
+            onChooseDevice={handleChooseDevice}
+            onCopyLink={handleCopyLink}
             onJoin={handleJoin}
           />
         ) : (
@@ -2138,13 +2397,12 @@ export function App(): React.ReactElement {
                       layout={layout}
                       featuredId={lastSpeaker}
                       pinnedId={pinned}
-                      copied={copied}
-                      onCopyLink={handleCopyLink}
                       onTogglePin={handleTogglePin}
                     />
                   </div>
                 )}
                 {activity === 'playground' ? null : <FloatingReactions reactions={floating} />}
+                {transcriptOn ? <Captions captions={captions} lift={activity === 'playground' ? 72 : 16} /> : null}
                 {panel === 'chat' ? null : (
                   <div
                     style={{
@@ -2190,6 +2448,22 @@ export function App(): React.ReactElement {
                   onCloseActivity={handleCloseActivity}
                   onSendChat={handleSendChat}
                   onCopyLink={handleCopyLink}
+                  showTranscriptTab={transcriptOn || transcriptLines.length > 0}
+                  transcript={
+                    <TranscriptView
+                      roomId={roomId}
+                      lines={transcriptLines}
+                      state={transcriptState}
+                      device={deviceTranscription}
+                      consent={transcribeMe}
+                      helped={helpedByPeer}
+                      lang={transcriptLang}
+                      onToggle={handleToggleTranscript}
+                      onAllowDevice={handleAllowDevice}
+                      onToggleConsent={handleToggleTranscribeMe}
+                      onChangeLang={handleChangeTranscriptLang}
+                    />
+                  }
                 />
               ) : null}
               {audioBlocked ? (
@@ -2219,8 +2493,6 @@ export function App(): React.ReactElement {
                     <ReactionPicker
                       handRaised={handRaised}
                       onReact={handleReact}
-                      onWave={handleWave}
-                      onConfetti={handleConfetti}
                       onToggleHand={handleToggleHand}
                       onStartCursorNote={
                         activity === 'playground'
@@ -2253,6 +2525,11 @@ export function App(): React.ReactElement {
                   ) : (
                     <MoreMenu
                       copied={copied}
+                      transcriptOn={transcriptOn}
+                      onToggleTranscript={() => {
+                        setMoreView(null);
+                        handleToggleTranscript();
+                      }}
                       peopleCount={participants.length}
                       presenting={localScreenStream !== null}
                       onTogglePresent={
@@ -2318,6 +2595,12 @@ export function App(): React.ReactElement {
                 }}
                 onLeave={handleLeave}
                 onTogglePanel={handleTogglePanel}
+                transcriptOn={transcriptOn}
+                copied={copied}
+                onInvite={handleCopyLink}
+                onOpenTranscript={() => {
+                  showPanel('transcript');
+                }}
               />
             </div>
             <RemoteAudio streams={remoteAudio} onBlockedChange={setAudioBlocked} />

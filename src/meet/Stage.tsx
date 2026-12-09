@@ -1,10 +1,4 @@
-import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
-import { Button } from '@stage-labs/kit/react-native/button';
-import { Glyph } from '@stage-labs/kit/react-native/glyph';
-import { Text } from '@stage-labs/kit/react-native/text';
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { useEffect, useRef, useState } from 'react';
-import { ICON_SIZE } from '../ui';
 import { ParticipantTile, ScreenTile } from './ParticipantTile';
 import type { Participant, ScreenShare } from './types';
 
@@ -63,39 +57,6 @@ interface TilesProps {
   speaking: ReadonlySet<string>;
 }
 
-function InviteCard({ onCopyLink, copied }: { onCopyLink: () => void; copied: boolean }): React.ReactElement {
-  const palette = useKitPalette();
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: 16,
-        top: 16,
-        maxWidth: 'calc(100% - 32px)',
-        width: 320,
-        padding: 16,
-        borderRadius: 16,
-        backgroundColor: palette.bg,
-        border: `1px solid ${palette.border}`,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-      }}
-    >
-      <Text text="You're the only one here" size="xs" fontWeight="semibold" color="link" />
-      <Text text="Share the link with people you want in the room." size="2xs" color="secondary" />
-      <Button
-        size="sm"
-        variant="primary"
-        pill
-        iconStart={<Glyph icon={IconChainLink3} size={ICON_SIZE} color={palette.bg} />}
-        label={copied ? 'Link copied' : 'Copy the invite link'}
-        onPress={onCopyLink}
-      />
-    </div>
-  );
-}
-
 export type LayoutMode = 'auto' | 'tiled' | 'spotlight' | 'sidebar';
 
 export interface LayoutSettings {
@@ -110,8 +71,6 @@ export interface ConferenceGridProps extends TilesProps {
   layout: LayoutSettings;
   featuredId: string | null;
   pinnedId: string | null;
-  copied: boolean;
-  onCopyLink: () => void;
   onTogglePin: (id: string) => void;
 }
 
@@ -122,8 +81,6 @@ export function ConferenceGrid({
   layout,
   featuredId,
   pinnedId,
-  copied,
-  onCopyLink,
   onTogglePin,
 }: ConferenceGridProps): React.ReactElement {
   const [ref, size] = useElementSize<HTMLDivElement>();
@@ -204,7 +161,6 @@ export function ConferenceGrid({
   return (
     <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
       {content}
-      {participants.length === 1 && !firstScreen ? <InviteCard onCopyLink={onCopyLink} copied={copied} /> : null}
     </div>
   );
 }

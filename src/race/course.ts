@@ -57,7 +57,7 @@ export interface Course {
 export const TRACK_WIDTH = 14;
 const HALF = TRACK_WIDTH / 2;
 const FLOOR_THICKNESS = 1;
-const SECTIONS_PER_RACE = 6;
+const EXTRA_SECTIONS = 2;
 const FLOOR_PAINTS: readonly (readonly [string, string])[] = [
   ['#ff9fca', '#ffc6e0'],
   ['#86cffc', '#bfe6ff'],
@@ -144,15 +144,15 @@ function startSection(b: Builder, length: number, rails = true): number {
 function sliders(b: Builder): void {
   startSection(b, 4);
   b.distance += 4;
-  const count = whole(b, 2, 4);
-  const elevators = b.random() < 0.3;
-  const speed = between(b, 0.8, 1.4);
+  const count = whole(b, 3, 5);
+  const elevators = b.random() < 0.35;
+  const speed = between(b, 1.1, 1.8);
   for (let index = 0; index < count; index++) {
-    const size = between(b, 3.6, 4.4);
+    const size = between(b, 3, 3.8);
     const center = b.distance + 1.5 + size / 2;
     const [color, accent] = floorPaint(b);
     const offset = b.random() * 10;
-    const amplitude = between(b, 2.4, 4);
+    const amplitude = between(b, 3, 4.6);
     const lane = between(b, -3, 3);
     const top = b.height;
     b.pieces.push({
@@ -175,13 +175,13 @@ function sliders(b: Builder): void {
 function sweepers(b: Builder): void {
   const length = between(b, 24, 32);
   const from = startSection(b, length);
-  const bars = whole(b, 1, 3);
+  const bars = whole(b, 2, 4);
   for (let index = 0; index < bars; index++) {
     const distance = from + 7 + ((length - 12) * (index + 0.5)) / bars;
     const direction = b.random() < 0.5 ? 1 : -1;
-    const speed = between(b, 1.1, 1.8);
+    const speed = between(b, 1.5, 2.4);
     const offset = b.random() * 10;
-    const doubled = b.random() < 0.35;
+    const doubled = b.random() < 0.55;
     const [color, accent] = hitterPaint(b);
     const levels = doubled ? [0.45, 2.45] : [0.45];
     for (const [level, lift] of levels.entries()) {
@@ -224,12 +224,12 @@ function punchOffset(t: number, phase: number, cycle: number): number {
 function punchers(b: Builder): void {
   const length = between(b, 20, 27);
   const from = startSection(b, length, false);
-  const count = whole(b, 3, 5);
+  const count = whole(b, 4, 7);
   let side = b.random() < 0.5 ? -1 : 1;
   for (let index = 0; index < count; index++) {
     const distance = from + 5 + ((length - 9) * index) / Math.max(1, count - 1);
     const offset = b.random() * 10;
-    const cycle = between(b, 2.6, 3.4);
+    const cycle = between(b, 1.9, 2.6);
     const rest = side * (HALF + 3.2);
     const reach = side * 6;
     const [color, accent] = hitterPaint(b);
@@ -252,7 +252,7 @@ function punchers(b: Builder): void {
 function tiles(b: Builder): void {
   startSection(b, 3);
   b.distance += 3.5;
-  const rows = whole(b, 5, 8);
+  const rows = whole(b, 7, 11);
   const columns = 6;
   const size = 2;
   const gap = 0.35;
@@ -280,12 +280,12 @@ function tiles(b: Builder): void {
 function disks(b: Builder): void {
   startSection(b, 4);
   b.distance += 4;
-  const count = whole(b, 1, 3);
+  const count = whole(b, 2, 3);
   for (let index = 0; index < count; index++) {
-    const radius = between(b, 4.4, 5.4);
+    const radius = between(b, 4.2, 5.2);
     const center = b.distance + between(b, 0.8, 1.4) + radius;
     const direction = b.random() < 0.5 ? 1 : -1;
-    const speed = between(b, 0.45, 0.75);
+    const speed = between(b, 0.6, 1);
     const [color, accent] = floorPaint(b);
     const top = b.height;
     b.pieces.push({
@@ -298,7 +298,7 @@ function disks(b: Builder): void {
       look: 'disk',
       motion: (t) => ({ x: 0, y: top - 0.3, z: -center, yaw: direction * t * speed }),
     });
-    const arms = whole(b, 1, 2);
+    const arms = 2;
     const [armColor, armAccent] = hitterPaint(b);
     for (let arm = 0; arm < arms; arm++) {
       const start = arm * Math.PI;
@@ -323,7 +323,7 @@ function disks(b: Builder): void {
 }
 
 function doors(b: Builder): void {
-  const rows = whole(b, 1, 3);
+  const rows = whole(b, 2, 4);
   const length = rows * 9 + 6;
   const from = startSection(b, length);
   for (let row = 0; row < rows; row++) {
@@ -331,7 +331,7 @@ function doors(b: Builder): void {
     const count = whole(b, 4, 6);
     const width = TRACK_WIDTH / count;
     const fake = new Set<number>();
-    const wanted = whole(b, 1, 2);
+    const wanted = 1;
     while (fake.size < wanted) fake.add(whole(b, 0, count - 1));
     for (let door = 0; door < count; door++) {
       b.pieces.push({
@@ -362,7 +362,7 @@ function doors(b: Builder): void {
 function ramp(b: Builder): void {
   startSection(b, 4);
   b.distance += 4;
-  const rise = b.height > 2.5 && b.random() < 0.5 ? -between(b, 2, 3) : between(b, 2, 3.5);
+  const rise = b.height > 2.5 && b.random() < 0.5 ? -between(b, 2, 3.5) : between(b, 2.5, 4.5);
   const run = between(b, 10, 14);
   const pitch = Math.atan2(rise, run);
   const slope = Math.hypot(rise, run);
@@ -389,13 +389,13 @@ function ramp(b: Builder): void {
 function hammers(b: Builder): void {
   const length = between(b, 24, 30);
   const from = startSection(b, length);
-  const count = whole(b, 2, 4);
+  const count = whole(b, 3, 5);
   const pivotY = b.height + 7.5;
   const reach = 6;
   for (let index = 0; index < count; index++) {
     const distance = from + 6 + ((length - 10) * index) / Math.max(1, count - 1);
-    const swing = between(b, 0.9, 1.15);
-    const speed = between(b, 1.4, 2);
+    const swing = between(b, 1, 1.25);
+    const speed = between(b, 1.8, 2.5);
     const offset = b.random() * 10;
     const [color, accent] = hitterPaint(b);
     const angle = (t: number): number => Math.sin(t * speed + offset) * swing;
@@ -452,7 +452,7 @@ function hammers(b: Builder): void {
 function beams(b: Builder): void {
   startSection(b, 4);
   b.distance += 4;
-  const count = whole(b, 3, 4);
+  const count = whole(b, 4, 6);
   let x = between(b, -2, 2);
   let distance = b.distance;
   let turn = b.random() < 0.5 ? -1 : 1;
@@ -465,7 +465,7 @@ function beams(b: Builder): void {
     const angle = Math.atan2(nextX - x, nextDistance - distance);
     b.pieces.push({
       shape: 'box',
-      size: [1.6, 0.5, Math.hypot(nextX - x, nextDistance - distance) + 1],
+      size: [1.3, 0.5, Math.hypot(nextX - x, nextDistance - distance) + 1],
       pose: { x: (x + nextX) / 2, y: b.height - 0.25, z: -(distance + nextDistance) / 2, yaw: -angle },
       color,
       accent,
@@ -482,13 +482,14 @@ function beams(b: Builder): void {
 function bumpers(b: Builder): void {
   const length = between(b, 22, 28);
   const from = startSection(b, length);
-  const rows = whole(b, 3, 4);
+  const rows = whole(b, 4, 6);
   const lanes = [-4.5, -1.5, 1.5, 4.5];
   for (let row = 0; row < rows; row++) {
     const distance = from + 6 + ((length - 10) * row) / Math.max(1, rows - 1);
-    const first = whole(b, 0, lanes.length - 1);
-    const second = (first + whole(b, 1, lanes.length - 1)) % lanes.length;
-    for (const lane of [first, second]) {
+    const open = whole(b, 0, lanes.length - 1);
+    const blocked = lanes.map((_, lane) => lane).filter((lane) => lane !== open);
+    const picked = b.random() < 0.5 ? blocked : blocked.filter((_, index) => index !== whole(b, 0, blocked.length - 1));
+    for (const lane of picked) {
       const [color, accent] = hitterPaint(b);
       b.pieces.push({
         shape: 'cylinder',
@@ -504,7 +505,36 @@ function bumpers(b: Builder): void {
   b.distance += length;
 }
 
-const SECTIONS = [sliders, sweepers, punchers, tiles, disks, doors, ramp, hammers, beams, bumpers];
+function jumps(b: Builder): void {
+  startSection(b, 4);
+  b.distance += 4;
+  const count = whole(b, 4, 7);
+  const [color, accent] = floorPaint(b);
+  let x = 0;
+  let height = b.height;
+  for (let index = 0; index < count; index++) {
+    const gap = between(b, 2.2, 3.2);
+    const depth = between(b, 2.6, 3.4);
+    const width = between(b, 3, 4.2);
+    x = Math.max(-4, Math.min(4, x + between(b, -2.5, 2.5)));
+    height = Math.max(b.height - 0.6, Math.min(b.height + 1.4, height + between(b, -0.5, 0.9)));
+    const center = b.distance + gap + depth / 2;
+    b.pieces.push({
+      shape: 'box',
+      size: [width, 0.6, depth],
+      pose: { x, y: height - 0.3, z: -center, yaw: 0 },
+      color,
+      accent,
+      role: 'floor',
+      look: 'platform',
+    });
+    b.distance = center + depth / 2;
+  }
+  b.height = height;
+  b.distance += 2;
+}
+
+const SECTIONS = [sliders, sweepers, punchers, tiles, disks, doors, ramp, hammers, beams, bumpers, jumps];
 
 export function buildCourse(seed: number): Course {
   const b: Builder = { pieces: [], checkpoints: [], random: seededRandom(seed), distance: 0, height: 0, paint: 0 };
@@ -528,7 +558,8 @@ export function buildCourse(seed: number): Course {
     const swap = Math.floor(b.random() * (index + 1));
     [order[index], order[swap]] = [order[swap] ?? sliders, order[index] ?? sliders];
   }
-  for (const section of order.slice(0, SECTIONS_PER_RACE)) section(b);
+  const extras = Array.from({ length: EXTRA_SECTIONS }, () => order[Math.floor(b.random() * order.length)] ?? sliders);
+  for (const section of [...order, ...extras]) section(b);
 
   const from = startSection(b, 6);
   addFloor(b, from + 6, from + 20, true, 'finishFloor');

@@ -1,5 +1,6 @@
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
+import { IconClosedCaptioning } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClosedCaptioning';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconMoon } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMoon';
 import { IconLayoutDashboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayoutDashboard';
@@ -27,6 +28,8 @@ export interface MoreMenuProps {
   copied: boolean;
   peopleCount?: number;
   presenting?: boolean;
+  transcriptOn: boolean;
+  onToggleTranscript: () => void;
   onShowPeople?: () => void;
   onTogglePresent?: () => void;
   onEditProfile: () => void;
@@ -39,6 +42,8 @@ export function MoreMenu({
   copied,
   peopleCount,
   presenting = false,
+  transcriptOn,
+  onToggleTranscript,
   onShowPeople,
   onTogglePresent,
   onEditProfile,
@@ -62,6 +67,7 @@ export function MoreMenu({
           {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
           {row(IconPencil, 'Your name, avatar and room', onEditProfile)}
           {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
+          {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}
           {row(IconChainLink3, copied ? 'Invite link copied' : 'Copy the invite link', onCopyLink)}
           {row(scheme === 'dark' ? IconSun : IconMoon, scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', onToggleScheme)}
         </Column>
