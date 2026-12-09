@@ -1,3 +1,4 @@
+import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconCallCancel } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCallCancel';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconVolumeFull } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeFull';
@@ -6,8 +7,10 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
+import type { TranscriptLine } from '../board';
 import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
+import { downloadTranscript } from './Transcript';
 
 export function ActivityHeader({ name, onClose }: { name: string; onClose: () => void }): React.ReactElement {
   const palette = useKitPalette();
@@ -92,11 +95,12 @@ export function NoticeToast({ text }: { text: string }): React.ReactElement {
 
 export interface LeftScreenProps {
   minutes: number;
+  transcript: { roomId: string; lines: TranscriptLine[] } | null;
   onRejoin: () => void;
   onNewRoom: () => void;
 }
 
-export function LeftScreen({ minutes, onRejoin, onNewRoom }: LeftScreenProps): React.ReactElement {
+export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScreenProps): React.ReactElement {
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const stayed = minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`;
@@ -151,6 +155,48 @@ export function LeftScreen({ minutes, onRejoin, onNewRoom }: LeftScreenProps): R
           <Button size="md" variant="primary" pill label="Rejoin" onPress={onRejoin} />
           <Button size="md" variant="outline" color="secondary" pill label="Start a new room" onPress={onNewRoom} />
         </div>
+        {transcript ? (
+          <div
+            style={{
+              alignSelf: 'stretch',
+              marginTop: 16,
+              paddingTop: 20,
+              borderTop: `1px solid ${palette.border}`,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>
+              {`The transcript has ${transcript.lines.length} ${transcript.lines.length === 1 ? 'line' : 'lines'}.`}
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
+              <Button
+                size="md"
+                variant="outline"
+                color="secondary"
+                pill
+                iconStart={<Glyph icon={IconArrowDown} size={ICON_SIZE} color={palette.link} />}
+                label="Download the transcript"
+                onPress={() => {
+                  downloadTranscript(transcript.lines, transcript.roomId, true);
+                }}
+              />
+              <Button
+                size="md"
+                variant="ghost"
+                color="secondary"
+                pill
+                label="As text"
+                accessibility={{ label: 'Download the transcript as text' }}
+                onPress={() => {
+                  downloadTranscript(transcript.lines, transcript.roomId, false);
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

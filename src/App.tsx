@@ -369,6 +369,7 @@ export function App(): React.ReactElement {
   const transcriptStateRef = useRef<TranscriptState | null>(null);
   const [joinedAt, setJoinedAt] = useState(() => Date.now());
   const [leftAfterMinutes, setLeftAfterMinutes] = useState(0);
+  const [leftTranscript, setLeftTranscript] = useState<{ roomId: string; lines: TranscriptLine[] } | null>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [moreView, setMoreView] = useState<'menu' | 'profile' | 'layout' | null>(null);
@@ -1814,10 +1815,11 @@ export function App(): React.ReactElement {
     releaseLocalMedia();
     setReactionsOpen(false);
     setMoreView(null);
+    setLeftTranscript(transcriptLines.length > 0 ? { roomId, lines: transcriptLines } : null);
     resetRoomState();
     setLeftAfterMinutes(Math.floor((Date.now() - joinedAt) / 60_000));
     setPhase('left');
-  }, [handleStopScreenShare, joinedAt, releaseLocalMedia, resetRoomState]);
+  }, [handleStopScreenShare, joinedAt, releaseLocalMedia, resetRoomState, roomId, transcriptLines]);
 
   const handleRejoin = useCallback((): void => {
     cameraDismissedRef.current = false;
@@ -2167,7 +2169,7 @@ export function App(): React.ReactElement {
     <KitThemeProvider value={palette} scheme={scheme}>
       <AvatarImagesContext value={avatarImages}>
         {phase === 'left' ? (
-          <LeftScreen minutes={leftAfterMinutes} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
+          <LeftScreen minutes={leftAfterMinutes} transcript={leftTranscript} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
         ) : phase === 'lobby' ? (
           <Lobby
             profile={profile}
