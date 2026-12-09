@@ -209,6 +209,36 @@ export interface BoardDelta {
   deckKeys?: DeckKey[];
   deckMixes?: DeckMix[];
   deckUnlocks?: DeckUnlock[];
+  apps?: AppRecord[];
+}
+
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+export interface AppRecord {
+  ns: string;
+  key: string;
+  value: JsonValue;
+  rev: number;
+  editorId: string;
+}
+
+const APP_NAMESPACE = /^[a-z][a-z0-9-]{0,23}$/;
+const APP_KEY = /^[\w:.-]{1,64}$/;
+const MAX_APP_RECORDS = 2000;
+const MAX_APP_VALUE_CHARS = 64_000;
+
+export const isAppNamespace = (ns: string): boolean => APP_NAMESPACE.test(ns);
+
+export function isAppRecord(value: unknown): value is AppRecord {
+  if (typeof value !== 'object' || value === null) return false;
+  const r = value as Record<string, unknown>;
+  if (typeof r.ns !== 'string' || !APP_NAMESPACE.test(r.ns) || typeof r.key !== 'string' || !APP_KEY.test(r.key)) return false;
+  if (typeof r.rev !== 'number' || !Number.isInteger(r.rev) || r.rev < 0 || typeof r.editorId !== 'string' || r.editorId.length > 64) return false;
+  try {
+    return (JSON.stringify(r.value ?? null)?.length ?? 0) <= MAX_APP_VALUE_CHARS;
+  } catch {
+    return false;
+  }
 }
 
 export interface Board {
@@ -228,6 +258,7 @@ export interface Board {
   race: () => RaceRecord | null;
   raceFinishes: () => RaceFinish[];
   transcriptState: () => TranscriptState | null;
+  appRecord: (ns: string, key: string) => AppRecord | undefined;
 }
 
 interface BoardListeners {
@@ -239,6 +270,7 @@ interface BoardListeners {
   onRoomChange: (room: RoomLook) => void;
   onTranscriptChange: (lines: TranscriptLine[], state: TranscriptState | null) => void;
   onRaceChange: () => void;
+  onAppsChange: (records: AppRecord[]) => void;
 }
 
 export function timerRemainingNow(item: TimerItem): number {
@@ -593,6 +625,22 @@ export function createBoard(listeners: BoardListeners): Board {
     return changed;
   };
 
+  const apps = new Map<string, AppRecord>();
+
+  const mergeApps = (incoming: unknown[]): boolean => {
+    let changed = false;
+    for (const raw of incoming) {
+      if (!isAppRecord(raw)) continue;
+      const id = `${raw.ns}/${raw.key}`;
+      const known = apps.get(id);
+      if (known && !isNewer(raw.rev, raw.editorId, known.rev, known.editorId)) continue;
+      if (!known && apps.size >= MAX_APP_RECORDS) continue;
+      apps.set(id, { ns: raw.ns, key: raw.key, value: raw.value ?? null, rev: raw.rev, editorId: raw.editorId });
+      changed = true;
+    }
+    return changed;
+  };
+
   let race: RaceRecord | null = null;
   const raceFinishes = new Map<string, RaceFinish>();
 
@@ -753,6 +801,7 @@ export function createBoard(listeners: BoardListeners): Board {
       if (raceChanged || finished) listeners.onRaceChange();
       const heard = Array.isArray(d.transcript) && mergeTranscript(d.transcript);
       if (adoptTranscriptState(d.transcriptState) || heard) emitTranscript();
+      if (Array.isArray(d.apps) && mergeApps(d.apps)) listeners.onAppsChange([...apps.values()]);
     },
     snapshot: () => ({
       messages: [...messages.values()],
@@ -766,6 +815,7 @@ export function createBoard(listeners: BoardListeners): Board {
       raceFinishes: [...raceFinishes.values()],
       transcript: [...transcript.values()],
       ...(transcriptState ? { transcriptState } : {}),
+      apps: [...apps.values()],
       ...(deal
         ? {
             deal,
@@ -776,7 +826,7 @@ export function createBoard(listeners: BoardListeners): Board {
         : {}),
     }),
     isEmpty: () =>
-      messages.size + strokes.size + erasedStrokeIds.size + items.size + removedItemIds.size + transcript.size === 0 &&
+      messages.size + strokes.size + erasedStrokeIds.size + items.size + removedItemIds.size + transcript.size + apps.size === 0 &&
       room === null &&
       race === null &&
       transcriptState === null,
@@ -800,6 +850,7 @@ export function createBoard(listeners: BoardListeners): Board {
     room: () => room,
     race: () => race,
     transcriptState: () => transcriptState,
+    appRecord: (ns, key) => apps.get(`${ns}/${key}`),
     raceFinishes: () => [...raceFinishes.values()].sort((a, b) => a.timeMs - b.timeMs),
     imageMimeByAssetId() {
       const mimeByAssetId = new Map<string, string>();

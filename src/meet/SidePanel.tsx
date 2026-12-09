@@ -1,7 +1,10 @@
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
+import { IconAnonymous } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAnonymous';
+import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
+import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
 import { IconGamepad } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGamepad';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
@@ -19,6 +22,13 @@ import type { Activity } from '../presence';
 import { ICON_SIZE } from '../ui';
 import { ACTIVITY_NAMES, type Participant, type SidePanelView } from './types';
 import type { LobbyPerson } from './Shell';
+import { GENERIC_ACTIVITIES, GENERIC_ACTIVITY_IDS, type GenericActivity } from '../activities/registry';
+
+const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']> = {
+  poker: IconFlashcards,
+  chess: IconCrown,
+  misterwhite: IconAnonymous,
+};
 
 const COMPOSER_MAX_HEIGHT = 210;
 
@@ -450,6 +460,26 @@ export function SidePanel({
             }}
             onClose={onCloseActivity}
           />
+          {GENERIC_ACTIVITY_IDS.map((id) => {
+            const playing = participants.filter((person) => person.activity === id);
+            const definition = GENERIC_ACTIVITIES[id];
+            return (
+              <ActivityCard
+                key={id}
+                activity={id}
+                icon={GENERIC_ICONS[id]}
+                tint={definition.tint}
+                detail={playing.length === 0 ? definition.detail : `${playing.length} playing`}
+                action={definition.action}
+                open={activity === id}
+                people={playing}
+                onSelect={() => {
+                  onSelectActivity(id);
+                }}
+                onClose={onCloseActivity}
+              />
+            );
+          })}
         </div>
       ) : view === 'chat' ? (
         <ChatView messages={messages} mySessionId={mySessionId} connecting={connecting} onSend={onSendChat} />

@@ -27,4 +27,7 @@ export const ACTIVITY_NAMES: Record<Activity, string> = {
   race: 'Obstacle race',
   watch: 'Watch together',
   city: 'Sunset City',
+  poker: 'Poker',
+  chess: 'Chess',
+  misterwhite: 'Mister White',
 };

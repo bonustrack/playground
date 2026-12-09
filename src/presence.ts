@@ -5,9 +5,12 @@ import {
   createBoard,
   CUSTOM_AVATAR_ID,
   HEX_COLOR,
+  isAppNamespace,
+  isAppRecord,
   isAvatarRef,
   MAX_CHAT_TEXT_LENGTH,
   MAX_TRANSCRIPT_TEXT_LENGTH,
+  type AppRecord,
   type BoardDelta,
   type CanvasItem,
   type CardItem,
@@ -19,6 +22,7 @@ import {
   type Stroke,
   type TranscriptLine,
   type TranscriptState,
+  type JsonValue,
   timerRemainingNow,
   videoPositionNow,
 } from './board';
@@ -107,7 +111,32 @@ export interface CursorPacket {
   lobby?: boolean;
 }
 
-export type Activity = 'playground' | 'race' | 'watch' | 'city';
+export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess';
+
+const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess']);
+
+export interface AppMessage {
+  ns: string;
+  mid: string;
+  from: string;
+  to?: string;
+  body: JsonValue;
+}
+
+const MAX_APP_MESSAGE_CHARS = 64_000;
+const SEEN_APP_MESSAGES = 1000;
+
+function isAppMessage(value: unknown): value is AppMessage {
+  if (typeof value !== 'object' || value === null) return false;
+  const m = value as Record<string, unknown>;
+  if (typeof m.ns !== 'string' || !isAppNamespace(m.ns) || typeof m.mid !== 'string' || m.mid.length > 64) return false;
+  if (typeof m.from !== 'string' || m.from.length > 64 || (m.to !== undefined && (typeof m.to !== 'string' || m.to.length > 64))) return false;
+  try {
+    return (JSON.stringify(m.body ?? null)?.length ?? 0) <= MAX_APP_MESSAGE_CHARS;
+  } catch {
+    return false;
+  }
+}
 
 export interface Caption {
   speakerId: string;
@@ -202,7 +231,8 @@ export interface PresenceStatus {
 }
 
 interface LocalChannelMessage {
-  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'city' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
+  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'city' | 'app' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
+  app?: AppMessage;
   bean?: BeanPacket;
   city?: CityPacket;
   caption?: Caption;
@@ -358,6 +388,8 @@ export interface LocalCameraInput {
 export interface PresenceSession {
   sessionId: string;
   join: () => void;
+  sendApp: (ns: string, body: JsonValue, to?: string) => void;
+  setAppState: (ns: string, key: string, value: JsonValue) => void;
   updateCursor: (x: number, y: number, visible: boolean, pressed: boolean) => void;
   updateViewport: (viewport: WorldRect) => void;
   updateProfile: (profile: UserProfile) => void;
@@ -428,6 +460,8 @@ interface PresenceOptions {
   onRaceChange: (race: RaceRecord | null, finishes: RaceFinish[]) => void;
   onBean: (packet: BeanPacket) => void;
   onCity: (packet: CityPacket) => void;
+  onApp: (message: AppMessage) => void;
+  onAppsChange: (records: AppRecord[]) => void;
   onTranscriptChange: (lines: TranscriptLine[], state: TranscriptState | null) => void;
   onCaption: (caption: Caption) => void;
 }
@@ -475,7 +509,7 @@ function isValidCursorPacket(value: unknown): value is CursorPacket {
     (p.avatar === undefined || typeof p.avatar === 'string') &&
     (p.note === undefined || typeof p.note === 'string') &&
     (p.hand === undefined || typeof p.hand === 'boolean') &&
-    (p.activity === undefined || p.activity === 'playground' || p.activity === 'race' || p.activity === 'watch' || p.activity === 'city') &&
+    (p.activity === undefined || (typeof p.activity === 'string' && ACTIVITIES.has(p.activity))) &&
     (p.stt === undefined || typeof p.stt === 'boolean') &&
     (p.nostt === undefined || typeof p.nostt === 'boolean') &&
     (p.lobby === undefined || typeof p.lobby === 'boolean')
@@ -731,6 +765,18 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   let avatarAction: MessageAction<AvatarImage> | null = null;
   let beanAction: MessageAction<BeanPacket> | null = null;
   let cityAction: MessageAction<CityPacket> | null = null;
+  let appAction: MessageAction<AppMessage> | null = null;
+  const seenAppMessages = new Set<string>();
+  const receiveApp = (message: AppMessage): void => {
+    if (destroyed || inLobby || message.from === sessionId || seenAppMessages.has(message.mid)) return;
+    if (message.to !== undefined && message.to !== sessionId) return;
+    seenAppMessages.add(message.mid);
+    if (seenAppMessages.size > SEEN_APP_MESSAGES) {
+      const oldest = seenAppMessages.values().next().value;
+      if (oldest !== undefined) seenAppMessages.delete(oldest);
+    }
+    options.onApp(message);
+  };
   let captionAction: MessageAction<Caption> | null = null;
   const avatarImages = new Map<string, string>();
 
@@ -793,6 +839,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     onRaceChange: () => {
       if (!destroyed) options.onRaceChange(board.race(), board.raceFinishes());
+    },
+    onAppsChange: (records) => {
+      if (!destroyed) options.onAppsChange(records);
     },
   });
   const rollEngine = createRollEngine({
@@ -1067,6 +1116,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         receiveAvatarImage(msg.avatarImage);
       } else if (msg.type === 'bean' && isBeanPacket(msg.bean)) {
         options.onBean(msg.bean);
+      } else if (msg.type === 'app' && isAppMessage(msg.app)) {
+        receiveApp(msg.app);
       } else if (msg.type === 'city' && isCityPacket(msg.city) && msg.city.id !== sessionId) {
         options.onCity(msg.city);
       } else if (msg.type === 'caption' && isCaption(msg.caption)) {
@@ -1129,6 +1180,15 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     unsubscribes.push(
       ccAction.onMessage((data) => {
         if (isCaption(data)) options.onCaption(data);
+      }),
+    );
+
+    const apAction = room.makeAction<AppMessage>('app');
+    appAction = apAction;
+    unsubscribes.push(
+      apAction.onMessage((data, context) => {
+        const from = webrtcPeerToClient.get(context.peerId);
+        if (from && isAppMessage(data)) receiveApp({ ...data, from });
       }),
     );
 
@@ -1493,6 +1553,24 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       changeBoard({
         raceFinishes: [{ raceId: current.raceId, playerId: sessionId, name: profile.name, color, timeMs: Math.round(timeMs) }],
       });
+    },
+    sendApp(ns, body, to) {
+      if (destroyed || inLobby) return;
+      const message: AppMessage = { ns, mid: createId(), from: sessionId, body, ...(to === undefined ? {} : { to }) };
+      if (!isAppMessage(message)) return;
+      if (to === undefined) {
+        sendToMembers(appAction, message);
+      } else {
+        for (const [peerId, clientId] of webrtcPeerToClient) {
+          if (clientId === to && memberPeerIds.has(peerId)) void appAction?.send(message, { target: peerId }).catch(() => undefined);
+        }
+      }
+      localChannel?.postMessage({ type: 'app', app: message } satisfies LocalChannelMessage);
+    },
+    setAppState(ns, key, value) {
+      if (destroyed || inLobby) return;
+      const record: AppRecord = { ns, key, value, rev: (board.appRecord(ns, key)?.rev ?? 0) + 1, editorId: sessionId };
+      if (isAppRecord(record)) changeBoard({ apps: [record] });
     },
     sendCity(packet) {
       if (destroyed || inLobby) return;

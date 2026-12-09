@@ -35,8 +35,10 @@ import {
 import {
   MAX_TEXT_ITEM_LENGTH,
   timerRemainingNow,
+  type AppRecord,
   type CanvasItem,
   type ChatMessage,
+  type JsonValue,
   type RaceFinish,
   type RaceRecord,
   type RoomLook,
@@ -54,7 +56,8 @@ import { RemoteAudio, useSpeaking, useVisibleViewport } from './meet/media';
 import { MoreMenu, ProfileSettings } from './meet/ProfileSettings';
 import { SidePanel, type RaceSummary } from './meet/SidePanel';
 import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeToast, TilesLoading } from './meet/Shell';
-import { NO_EFFECTS, readEffects, saveEffects, type EffectSettings } from './effects/settings';
+import { clearEffects, hasEffects, readEffects, saveEffects, type EffectSettings } from './effects/settings';
+import { GENERIC_ACTIVITIES, isGenericActivity } from './activities/registry';
 import { useCameraEffects } from './effects/useCameraEffects';
 import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
@@ -101,6 +104,7 @@ import {
   saveProfile,
   writeRoomToUrl,
   type Activity,
+  type AppMessage,
   type Caption,
   type LocalCameraInput,
   type PresenceSession,
@@ -150,6 +154,7 @@ const REACTION_SPREAD = 12;
 const CURSOR_NOTE_LIFETIME_MS = 6000;
 const NOTICE_LIFETIME_MS = 5000;
 const NO_FACES = {};
+const NO_APP_STATE: Readonly<Record<string, JsonValue>> = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
 const BeanRace = lazy(() => import('./race/BeanRace'));
@@ -397,6 +402,8 @@ export function App(): React.ReactElement {
   const activityRef = useRef<Activity | null>(activity);
   const beanListenersRef = useRef(new Set<(packet: BeanPacket) => void>());
   const cityListenersRef = useRef(new Set<(packet: CityPacket) => void>());
+  const appListenersRef = useRef(new Map<string, Set<(body: JsonValue, from: string) => void>>());
+  const [appStates, setAppStates] = useState<Record<string, Readonly<Record<string, JsonValue>>>>({});
   const [handRaised, setHandRaised] = useState(false);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [tableEvents, setTableEvents] = useState<{ id: string; text: string }[]>([]);
@@ -443,7 +450,7 @@ export function App(): React.ReactElement {
   }, []);
   const handleEffectsUnavailable = useCallback((): void => {
     setEffects((current) => {
-      const next = { ...NO_EFFECTS, image: current.image };
+      const next = clearEffects(current);
       saveEffects(next);
       return next;
     });
@@ -660,6 +667,28 @@ export function App(): React.ReactElement {
     for (const listener of cityListenersRef.current) listener(packet);
   }, []);
 
+  const handleApp = useCallback((message: AppMessage): void => {
+    for (const listener of appListenersRef.current.get(message.ns) ?? []) listener(message.body, message.from);
+  }, []);
+
+  const handleAppsChange = useCallback((records: AppRecord[]): void => {
+    setAppStates((previous) => {
+      const grouped: Record<string, Record<string, JsonValue>> = {};
+      for (const record of records) {
+        if (record.value === null) continue;
+        (grouped[record.ns] ??= {})[record.key] = record.value;
+      }
+      const next: Record<string, Readonly<Record<string, JsonValue>>> = {};
+      for (const [ns, values] of Object.entries(grouped)) {
+        const before = previous[ns];
+        const keys = Object.keys(values);
+        const same = before !== undefined && Object.keys(before).length === keys.length && keys.every((key) => before[key] === values[key]);
+        next[ns] = same ? before : values;
+      }
+      return next;
+    });
+  }, []);
+
   const handleReaction = useCallback((reaction: Reaction): void => {
     setReactions((current) => [...current.slice(1 - MAX_ACTIVE_REACTIONS), { ...reaction, key: createId() }]);
   }, []);
@@ -669,6 +698,7 @@ export function App(): React.ReactElement {
   }, []);
 
   const resetRoomState = useCallback((): void => {
+    setAppStates({});
     setPeers([]);
     setLobbyPeers([]);
     setRemoteCameras([]);
@@ -728,6 +758,8 @@ export function App(): React.ReactElement {
       onRaceChange: handleRaceChange,
       onBean: handleBean,
       onCity: handleCity,
+      onApp: handleApp,
+      onAppsChange: handleAppsChange,
       onTranscriptChange: handleTranscriptChange,
       onCaption: handleCaption,
     });
@@ -746,6 +778,8 @@ export function App(): React.ReactElement {
       if (sessionRef.current === session) sessionRef.current = null;
     };
   }, [
+    handleApp,
+    handleAppsChange,
     handleBean,
     handleCaption,
     handleCity,
@@ -1964,8 +1998,36 @@ export function App(): React.ReactElement {
       ? { detail: `${raceHostName} opened a lobby`, action: 'Join' }
       : { detail: 'A race is going on', action: 'Join' };
 
+  const genericNs = isGenericActivity(activity) ? activity : null;
+  const setGenericState = useCallback(
+    (key: string, value: JsonValue): void => {
+      if (genericNs) sessionRef.current?.setAppState(genericNs, key, value);
+    },
+    [genericNs],
+  );
+  const sendGeneric = useCallback(
+    (body: JsonValue, to?: string): void => {
+      if (genericNs) sessionRef.current?.sendApp(genericNs, body, to);
+    },
+    [genericNs],
+  );
+  const subscribeGeneric = useCallback(
+    (listener: (body: JsonValue, from: string) => void): (() => void) => {
+      if (!genericNs) return () => undefined;
+      const listeners = appListenersRef.current.get(genericNs) ?? new Set();
+      appListenersRef.current.set(genericNs, listeners);
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    [genericNs],
+  );
+
   const short = windowHeight < SHORT_BELOW_HEIGHT;
   const compact = windowWidth < COMPACT_BELOW_WIDTH || short;
+  const myParticipant = participants.find((person) => person.isMe) ?? null;
+  const GenericActivityComponent = isGenericActivity(activity) ? GENERIC_ACTIVITIES[activity].Component : null;
   const showStrip = layout.stripWithActivities && !short;
   const panelBeside = windowWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH;
   const filmstripBeside = windowWidth - (panel && panelBeside ? 376 : 0) >= FILMSTRIP_BESIDE_FROM_WIDTH;
@@ -2235,7 +2297,7 @@ export function App(): React.ReactElement {
             profile={profile}
             stream={localStream}
             previewStream={shownStream}
-            effectsOn={effects.background !== 'none' || effects.filter !== 'none'}
+            effectsOn={hasEffects(effects)}
             effectsPicker={
               <Suspense fallback={<TilesLoading />}>
                 <EffectsPicker settings={effects} onChange={handleChangeEffects} />
@@ -2439,6 +2501,23 @@ export function App(): React.ReactElement {
                             onPlayNext={handlePlayNextVideo}
                             onPlayback={handleVideoPlayback}
                             onStop={handleRemoveItem}
+                          />
+                        </Suspense>
+                      ) : GenericActivityComponent && genericNs && myParticipant && mySessionId ? (
+                        <Suspense fallback={<ActivityLoading label={`Loading ${GENERIC_ACTIVITIES[genericNs].name}`} />}>
+                          <GenericActivityComponent
+                            key={genericNs}
+                            ns={genericNs}
+                            roomId={roomId}
+                            me={myParticipant}
+                            people={participants}
+                            state={appStates[genericNs] ?? NO_APP_STATE}
+                            setState={setGenericState}
+                            send={sendGeneric}
+                            subscribe={subscribeGeneric}
+                            scheme={scheme}
+                            compact={compact}
+                            onLeave={handleCloseActivity}
                           />
                         </Suspense>
                       ) : activity === 'race' && race && mySessionId ? (

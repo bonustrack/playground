@@ -32,6 +32,8 @@ export interface EffectSettings {
 
 export const NO_EFFECTS: EffectSettings = { background: 'none', filter: 'none', image: null };
 
+export const clearEffects = (current: EffectSettings): EffectSettings => ({ ...NO_EFFECTS, image: current.image });
+
 const KEY = 'playground.effects';
 const IMAGE_KEY = 'playground.effects.image';
 
