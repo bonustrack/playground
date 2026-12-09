@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-hooks", "import"],
+  "jsPlugins": ["@stage-labs/config/oxlint/comments", "@stage-labs/config/oxlint/text", "@stage-labs/config/oxlint/core"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "comments/no-comments": "error",
+    "text/no-em-dash": "error",
+    "core/quotes": ["error", "single", { "avoidEscape": true }],
+    "import/no-cycle": "error",
+    "react/react-in-jsx-scope": "off"
+  },
+  "ignorePatterns": ["dist", "node_modules"]
+}

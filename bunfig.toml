@@ -1,0 +1,5 @@
+[fmt]
+printWidth = 140
+singleQuote = true
+objectWrap = "collapse"
+ignorePatterns = ["dist/**"]

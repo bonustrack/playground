@@ -1,0 +1,2343 @@
+import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
+import { IconArrowRotateLeftRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateLeftRight';
+import { IconArrowUndoUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUndoUp';
+import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
+import { IconClipboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClipboard';
+import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
+import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
+import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconImages1';
+import { IconLayersBehind } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayersBehind';
+import { IconLayersTwo } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayersTwo';
+import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPencil';
+import { IconArrowShareRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowShareRight';
+import { IconShuffle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShuffle';
+import { IconSquareBehindSquare1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSquareBehindSquare1';
+import { IconTarget2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTarget2';
+import { IconText1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconText1';
+import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
+import { IconZoomOut } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconZoomOut';
+import { KitThemeProvider } from '@stage-labs/kit/react-native/theme-context';
+import { kitPalette, type Scheme } from '@stage-labs/kit/tokens';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  centerCamera,
+  DEFAULT_ZOOM,
+  fitWorldRect,
+  focusWorldPoint,
+  getViewportWorldRect,
+  pointInRect,
+  screenToWorld,
+  ZOOM_BUTTON_FACTOR,
+  zoomAtPoint,
+  type CameraState,
+  type Point,
+} from './camera';
+import {
+  MAX_TEXT_ITEM_LENGTH,
+  timerRemainingNow,
+  type CanvasItem,
+  type ChatMessage,
+  type RaceFinish,
+  type RaceRecord,
+  type RoomLook,
+  type Stroke,
+  type VideoItem,
+} from './board';
+import { AvatarImagesContext, avatarSource } from './components/Avatar';
+import { ChatOverlay } from './components/ChatOverlay';
+import { ReactionPicker } from './components/BottomBar';
+import { ControlBar } from './meet/ControlBar';
+import { FloatingReactions } from './meet/FloatingReactions';
+import { RemoteAudio, useSpeaking, useVisibleViewport } from './meet/media';
+import { MoreMenu, ProfileSettings } from './meet/ProfileSettings';
+import { SidePanel, type RaceSummary } from './meet/SidePanel';
+import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeToast } from './meet/Shell';
+import { LayoutPanel } from './meet/LayoutPanel';
+import { Lobby } from './meet/Lobby';
+import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
+import { WatchTogether } from './meet/Watch';
+import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
+import { RaceInvite } from './race/RaceInvite';
+import type { BeanPacket } from './race/bean';
+import type { FaceInput } from './race/faces';
+import { ContextMenu, type MenuEntry } from './components/ContextMenu';
+import { TipHost } from './components/Tips';
+import { DotGridCanvas, type ActiveReaction, type MenuTarget } from './components/DotGridCanvas';
+import { Hud } from './components/Hud';
+import { cardInDeal, cardsOfDeck, type DeckView } from './deckEngine';
+import { REACTION_EMOJIS } from './emoji';
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  DECK_SLOT_HEIGHT,
+  DECK_SLOT_WIDTH,
+  initialImageSize,
+  parseYouTubeLink,
+  prepareAvatarImage,
+  prepareImage,
+  ROLL_3D_MS,
+  ROLLER_SIZE,
+  SPINNER_SIZE,
+  STICKER_SIZE,
+  TEXT_LINE_HEIGHT,
+  TIMER_HEIGHT,
+  TIMER_WIDTH,
+  VIDEO_HEIGHT,
+  VIDEO_WIDTH,
+  type ItemPatch,
+} from './items';
+import {
+  buildRoomUrl,
+  createId,
+  createPresenceSession,
+  loadOrCreateProfile,
+  readRoomFromUrl,
+  saveProfile,
+  writeRoomToUrl,
+  type Activity,
+  type LocalCameraInput,
+  type PresenceSession,
+  type PresenceStatus,
+  type Reaction,
+  type RemoteCameraTile,
+  type RemotePeer,
+  type UserProfile,
+} from './presence';
+import { roomBackground } from './roomLook';
+import type { RollView } from './rollEngine';
+import { playHighFiveSound, playJoinSound, playLeaveSound } from './sound';
+import { DEFAULT_PEN_WIDTH, nearestPenColor, type DrawTool, type PenShape } from './strokes';
+import { MOD_KEY } from './ui';
+
+const SCHEME_STORAGE_KEY = 'playground.scheme';
+const OLD_SCHEME_STORAGE_KEY = 'keta.scheme.v1';
+const CAMERA_PREFS_KEY = 'playground.camera';
+const ACTIVITY_STORAGE_KEY = 'playground.activity';
+const LAYOUT_STORAGE_KEY = 'playground.layout';
+const JOINED_STORAGE_KEY = 'playground.joined';
+const DEFAULT_CAMERA_WIDTH = 320;
+const DEFAULT_CAMERA_HEIGHT = 200;
+const MAX_ACTIVE_REACTIONS = 40;
+const MAX_IMAGES_PER_ADD = 6;
+const STACK_OFFSET = 24;
+const REACTION_SPREAD = 12;
+const CURSOR_NOTE_LIFETIME_MS = 6000;
+const NOTICE_LIFETIME_MS = 5000;
+const NO_FACES = {};
+const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
+const SPINNER_LANDING_MS = 2700;
+const BeanRace = lazy(() => import('./race/BeanRace'));
+const NO_ROOM_LOOK = { theme: 'default', party: false, banner: '' } as const;
+const DEFAULT_TIMER_SECONDS = 180;
+const DEFAULT_SPINNER_ENTRIES = ['1', '2', '3', '4', '5', '6'];
+const MAX_SPINNER_PEOPLE = 12;
+const SCREEN_TILE_WIDTH = 480;
+const SCREEN_TILE_HEIGHT = 300;
+const MAX_TABLE_EVENTS = 4;
+const TABLE_EVENT_LIFETIME_MS = 10000;
+const PARTY_CONFETTI_EVERY_MS = 5000;
+const MAX_FLOATING_CHAT_LINES = 6;
+const CHAT_LINE_LIFETIME_MS = 10000;
+const RACE_LIVE_S = 180;
+const COPIED_FEEDBACK_MS = 1800;
+const SIDE_PANEL_BESIDE_FROM_WIDTH = 1000;
+const COMPACT_BELOW_WIDTH = 900;
+const SHORT_BELOW_HEIGHT = 520;
+const FILMSTRIP_BESIDE_FROM_WIDTH = 900;
+
+interface CameraPrefs {
+  cam: boolean;
+  mic: boolean;
+  removed: boolean;
+}
+
+function readCameraPrefs(): CameraPrefs {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CAMERA_PREFS_KEY) ?? 'null');
+    if (saved && typeof saved === 'object') {
+      const { cam, mic, removed } = saved as Record<string, unknown>;
+      return { cam: cam !== false, mic: mic !== false, removed: removed === true };
+    }
+  } catch {
+    return { cam: true, mic: true, removed: false };
+  }
+  return { cam: true, mic: true, removed: false };
+}
+
+function saveCameraPrefs(change: Partial<CameraPrefs>): void {
+  try {
+    localStorage.setItem(CAMERA_PREFS_KEY, JSON.stringify({ ...readCameraPrefs(), ...change }));
+  } catch {
+    return;
+  }
+}
+
+function readLayout(): LayoutSettings {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(LAYOUT_STORAGE_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return DEFAULT_LAYOUT;
+    const { mode, hideNoVideo, stripWithActivities } = saved as Record<string, unknown>;
+    return {
+      mode: mode === 'tiled' || mode === 'spotlight' || mode === 'sidebar' ? mode : 'auto',
+      hideNoVideo: hideNoVideo === true,
+      stripWithActivities: stripWithActivities !== false,
+    };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+type CallPhase = 'lobby' | 'joined' | 'left';
+
+function readInitialPhase(): CallPhase {
+  try {
+    return sessionStorage.getItem(JOINED_STORAGE_KEY) === readRoomFromUrl() ? 'joined' : 'lobby';
+  } catch {
+    return 'lobby';
+  }
+}
+
+function readSavedActivity(): Activity | null {
+  try {
+    return sessionStorage.getItem(ACTIVITY_STORAGE_KEY) === 'playground' ? 'playground' : null;
+  } catch {
+    return null;
+  }
+}
+
+function readInitialScheme(): Scheme {
+  try {
+    const saved = localStorage.getItem(SCHEME_STORAGE_KEY) ?? localStorage.getItem(OLD_SCHEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    return 'light';
+  }
+  return 'light';
+}
+
+function cameraProblem(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'The browser blocked your camera.';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera was found on this device.';
+  if (name === 'NotReadableError') return 'Your camera is busy in another app.';
+  if (error instanceof DOMException || !(error instanceof Error)) return 'Your camera could not start.';
+  return error.message;
+}
+
+const CAMERA_VIDEO = { width: { ideal: 640 }, height: { ideal: 400 } } as const;
+
+async function acquireCameraStream(wants: {
+  cam: boolean;
+  mic: boolean;
+}): Promise<{ stream: MediaStream; hasAudio: boolean; hasVideo: boolean }> {
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    throw new Error('Camera access requires HTTPS or localhost.');
+  }
+  const describe = (stream: MediaStream): { stream: MediaStream; hasAudio: boolean; hasVideo: boolean } => ({
+    stream,
+    hasAudio: stream.getAudioTracks().length > 0,
+    hasVideo: stream.getVideoTracks().length > 0,
+  });
+  if (!wants.cam) return describe(await navigator.mediaDevices.getUserMedia({ video: false, audio: true }));
+  try {
+    return describe(await navigator.mediaDevices.getUserMedia({ video: CAMERA_VIDEO, audio: wants.mic }));
+  } catch (error) {
+    if (!wants.mic || (error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+    return describe(await navigator.mediaDevices.getUserMedia({ video: CAMERA_VIDEO, audio: false }));
+  }
+}
+
+const TOOL_SHORTCUTS: Record<string, DrawTool> = { v: 'move', e: 'eraser' };
+const SHAPE_SHORTCUTS: Record<string, PenShape> = { p: 'free', l: 'line', r: 'rect', o: 'ellipse' };
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+}
+
+function stopStreamTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+}
+
+export function App(): React.ReactElement {
+  const [scheme, setScheme] = useState<Scheme>(readInitialScheme);
+  const [roomId, setRoomId] = useState<string>(readRoomFromUrl);
+  const [profile, setProfile] = useState<UserProfile>(loadOrCreateProfile);
+  const [peers, setPeers] = useState<RemotePeer[]>([]);
+  const [remoteCameras, setRemoteCameras] = useState<RemoteCameraTile[]>([]);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const [status, setStatus] = useState<PresenceStatus>({ phase: 'connecting', webrtcPeers: 0, openRelays: 0 });
+  const [viewportSize, setViewportSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const [camera, setCamera] = useState<CameraState>(() => centerCamera(window.innerWidth, window.innerHeight, DEFAULT_ZOOM));
+  const [followedPeerId, setFollowedPeerId] = useState<string | null>(null);
+  const [cursorWorld, setCursorWorld] = useState<Point>({ x: 0, y: 0 });
+  const [cursorVisible, setCursorVisible] = useState(true);
+
+  const [localCamera, setLocalCamera] = useState<LocalCameraInput | null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [cameraBusy, setCameraBusy] = useState(false);
+
+  const [mySessionId, setMySessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [recentMessageIds, setRecentMessageIds] = useState<string[]>([]);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [tool, setTool] = useState<DrawTool>('move');
+  const [penColor, setPenColor] = useState(() => nearestPenColor(profile.color));
+  const [penWidth, setPenWidth] = useState<number>(DEFAULT_PEN_WIDTH);
+  const [penShape, setPenShape] = useState<PenShape>('free');
+  const [items, setItems] = useState<CanvasItem[]>([]);
+  const [assetUrls, setAssetUrls] = useState<Record<string, string | null>>({});
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<ActiveReaction[]>([]);
+  const [cursorNote, setCursorNote] = useState('');
+  const [cursorNoteEditing, setCursorNoteEditing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [peerAvatarImages, setPeerAvatarImages] = useState<Record<string, string>>({});
+  const [deckView, setDeckView] = useState<DeckView | null>(null);
+  const [rollViews, setRollViews] = useState<Record<string, RollView>>({});
+  const [roomLook, setRoomLook] = useState<RoomLook | null>(null);
+  const [race, setRace] = useState<RaceRecord | null>(null);
+  const [raceFinishes, setRaceFinishes] = useState<RaceFinish[]>([]);
+  const [activity, setActivity] = useState<Activity | null>(readSavedActivity);
+  const [panel, setPanel] = useState<SidePanelView | null>(() => (window.innerWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH ? 'activities' : null));
+  const [phase, setPhase] = useState<CallPhase>(readInitialPhase);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
+  const [moreView, setMoreView] = useState<'menu' | 'profile' | 'layout' | null>(null);
+  const [layout, setLayout] = useState<LayoutSettings>(readLayout);
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [lastReadMessageId, setLastReadMessageId] = useState<string | null>(null);
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth);
+  const [windowHeight, setWindowHeight] = useState(window.innerHeight);
+  const visibleViewport = useVisibleViewport();
+  const [stageElement, setStageElement] = useState<HTMLElement | null>(null);
+  const stageElementRef = useRef<HTMLElement | null>(null);
+  const viewportSizeRef = useRef({ width: window.innerWidth, height: window.innerHeight });
+  const centeredRef = useRef(false);
+  const activityRef = useRef<Activity | null>(activity);
+  const beanListenersRef = useRef(new Set<(packet: BeanPacket) => void>());
+  const [handRaised, setHandRaised] = useState(false);
+  const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
+  const [tableEvents, setTableEvents] = useState<{ id: string; text: string }[]>([]);
+  const [menu, setMenu] = useState<{ point: Point; entries: MenuEntry[] } | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const imagePickPointRef = useRef<Point | undefined>(undefined);
+
+  const followedPeer = useMemo(
+    () => (followedPeerId ? (peers.find((peer) => peer.id === followedPeerId) ?? null) : null),
+    [followedPeerId, peers],
+  );
+
+  const effectiveCamera = useMemo(
+    () => (followedPeer ? fitWorldRect(followedPeer.viewport, viewportSize.width, viewportSize.height) : camera),
+    [camera, followedPeer, viewportSize.height, viewportSize.width],
+  );
+
+  const myViewportWorld = useMemo(
+    () => getViewportWorldRect(effectiveCamera, viewportSize.width, viewportSize.height),
+    [effectiveCamera, viewportSize.height, viewportSize.width],
+  );
+
+  const remoteWebcams = useMemo(() => remoteCameras.filter((cam) => cam.screen !== true), [remoteCameras]);
+  const remoteScreens = useMemo(() => remoteCameras.filter((cam) => cam.screen === true), [remoteCameras]);
+
+  const seeingPeers = useMemo(() => peers.filter((peer) => peer.visible && pointInRect(peer, myViewportWorld)), [myViewportWorld, peers]);
+
+  const seenByPeers = useMemo(
+    () => peers.filter((peer) => cursorVisible && pointInRect(cursorWorld, peer.viewport)),
+    [cursorVisible, cursorWorld, peers],
+  );
+
+  const sessionRef = useRef<PresenceSession | null>(null);
+  const profileRef = useRef(profile);
+  const effectiveCameraRef = useRef(effectiveCamera);
+  const myViewportRef = useRef(myViewportWorld);
+  const localCameraRef = useRef(localCamera);
+  const cameraRequestRef = useRef(false);
+  const cameraDismissedRef = useRef(false);
+  const localStreamRef = useRef(localStream);
+  const cursorRef = useRef({ world: cursorWorld, visible: false });
+  const itemsRef = useRef(items);
+  const peersRef = useRef<RemotePeer[]>([]);
+  const rollViewsRef = useRef<Record<string, RollView>>({});
+  const screenRef = useRef<{ tile: LocalCameraInput | null; stream: MediaStream | null }>({ tile: null, stream: null });
+  const messagesRef = useRef<ChatMessage[]>([]);
+
+  const palette = useMemo(() => kitPalette(scheme), [scheme]);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  useEffect(() => {
+    effectiveCameraRef.current = effectiveCamera;
+  }, [effectiveCamera]);
+
+  useEffect(() => {
+    myViewportRef.current = myViewportWorld;
+    sessionRef.current?.updateViewport(myViewportWorld);
+  }, [myViewportWorld]);
+
+  useEffect(() => {
+    localCameraRef.current = localCamera;
+  }, [localCamera]);
+
+  useEffect(() => {
+    localStreamRef.current = localStream;
+  }, [localStream]);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  useEffect(() => {
+    const handleResize = (): void => {
+      setWindowWidth(window.innerWidth);
+      setWindowHeight(window.innerHeight);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    stageElementRef.current = stageElement;
+    if (!stageElement) return;
+    const measure = (): void => {
+      const width = stageElement.clientWidth;
+      const height = stageElement.clientHeight;
+      if (width === 0 || height === 0) return;
+      viewportSizeRef.current = { width, height };
+      setViewportSize((current) => (current.width === width && current.height === height ? current : { width, height }));
+      if (!centeredRef.current) {
+        centeredRef.current = true;
+        setCamera((prev) => centerCamera(width, height, prev.zoom));
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stageElement);
+    return () => {
+      observer.disconnect();
+    };
+  }, [stageElement]);
+
+  useEffect(() => {
+    activityRef.current = activity;
+    sessionRef.current?.setActivity(activity);
+    if (activity !== 'playground') {
+      const { world } = cursorRef.current;
+      sessionRef.current?.updateCursor(world.x, world.y, false, false);
+    }
+  }, [activity, mySessionId]);
+
+  useEffect(() => {
+    try {
+      if (activity) sessionStorage.setItem(ACTIVITY_STORAGE_KEY, activity);
+      else sessionStorage.removeItem(ACTIVITY_STORAGE_KEY);
+    } catch {
+      return;
+    }
+  }, [activity]);
+
+  const changeActivity = useCallback((next: Activity | null): void => {
+    if (activityRef.current === next) return;
+    activityRef.current = next;
+    setActivity(next);
+    setReactions([]);
+    if (next !== 'playground') {
+      cursorRef.current = { world: cursorRef.current.world, visible: false };
+      setCursorVisible(false);
+    }
+  }, []);
+
+  const canvasColor = roomBackground(roomLook?.theme ?? 'default', scheme, palette.bg);
+
+  useEffect(() => {
+    document.body.style.backgroundColor = canvasColor;
+  }, [canvasColor]);
+
+  useEffect(() => {
+    return () => {
+      stopStreamTracks(localStreamRef.current);
+      stopStreamTracks(screenRef.current.stream);
+    };
+  }, []);
+
+  const handleMessagesChange = useCallback((next: ChatMessage[]): void => {
+    const known = new Set(messagesRef.current.map((message) => message.id));
+    const arrivals = next.filter((message) => !known.has(message.id));
+    messagesRef.current = next;
+    setMessages(next);
+    const [arrival] = arrivals;
+    if (arrivals.length !== 1 || !arrival) return;
+    setRecentMessageIds((current) => [...current, arrival.id].slice(-MAX_FLOATING_CHAT_LINES));
+    setTimeout(() => {
+      setRecentMessageIds((current) => current.filter((id) => id !== arrival.id));
+    }, CHAT_LINE_LIFETIME_MS);
+  }, []);
+
+  const announce = useCallback((text: string): void => {
+    const id = createId();
+    setTableEvents((current) => [...current, { id, text }].slice(-MAX_TABLE_EVENTS));
+    setTimeout(() => {
+      setTableEvents((current) => current.filter((event) => event.id !== id));
+    }, TABLE_EVENT_LIFETIME_MS);
+  }, []);
+
+  const nameOf = useCallback((sessionId: string): string => {
+    if (sessionId === sessionRef.current?.sessionId) return profileRef.current.name;
+    return peersRef.current.find((peer) => peer.id === sessionId)?.name ?? 'Someone';
+  }, []);
+
+  const handlePeersChange = useCallback(
+    (next: RemotePeer[]): void => {
+      const handsBefore = new Map(peersRef.current.map((peer) => [peer.id, peer.hand]));
+      for (const peer of next) {
+        if (peer.hand && handsBefore.get(peer.id) === false) announce(`${peer.name} raised a hand`);
+      }
+      peersRef.current = next;
+      setPeers(next);
+    },
+    [announce],
+  );
+
+  const handleRollViews = useCallback(
+    (next: Record<string, RollView>): void => {
+      for (const [itemId, roll] of Object.entries(next)) {
+        const before = rollViewsRef.current[itemId];
+        const item = itemsRef.current.find((candidate) => candidate.id === itemId);
+        const sawItRolling = before?.rollId === roll.rollId && before.value === null;
+        if (!sawItRolling || roll.value === null || !item) continue;
+        const text =
+          item.kind === 'die'
+            ? `${nameOf(roll.by)} rolled a ${roll.value + 1}`
+            : item.kind === 'coin'
+              ? `${nameOf(roll.by)} flipped ${roll.value === 0 ? 'heads' : 'tails'}`
+              : item.kind === 'spinner'
+                ? `${nameOf(roll.by)} spun ${item.entries[roll.value] ?? ''}`
+                : null;
+        if (text) setTimeout(announce, item.kind === 'spinner' ? SPINNER_LANDING_MS : ROLL_3D_MS, text);
+      }
+      rollViewsRef.current = next;
+      setRollViews(next);
+    },
+    [announce, nameOf],
+  );
+
+  const handleRaceChange = useCallback((next: RaceRecord | null, finishes: RaceFinish[]): void => {
+    setRace(next);
+    setRaceFinishes(finishes);
+  }, []);
+
+  const handleBean = useCallback((packet: BeanPacket): void => {
+    for (const listener of beanListenersRef.current) listener(packet);
+  }, []);
+
+  const handleReaction = useCallback((reaction: Reaction): void => {
+    setReactions((current) => [...current.slice(1 - MAX_ACTIVE_REACTIONS), { ...reaction, key: createId() }]);
+  }, []);
+
+  const handleReactionDone = useCallback((key: string): void => {
+    setReactions((current) => current.filter((reaction) => reaction.key !== key));
+  }, []);
+
+  const resetRoomState = useCallback((): void => {
+    setPeers([]);
+    setRemoteCameras([]);
+    setRemoteStreams({});
+    messagesRef.current = [];
+    setMessages([]);
+    setRecentMessageIds([]);
+    setStrokes([]);
+    setItems([]);
+    setAssetUrls({});
+    setSelectedItemId(null);
+    setEditingItemId(null);
+    setReactions([]);
+    setPeerAvatarImages({});
+    setDeckView(null);
+    setRollViews({});
+    rollViewsRef.current = {};
+    peersRef.current = [];
+    setRoomLook(null);
+    setRace(null);
+    setRaceFinishes([]);
+    changeActivity(null);
+    setTableEvents([]);
+    setFollowedPeerId(null);
+  }, [changeActivity]);
+
+  useEffect(() => {
+    if (phase !== 'joined') return;
+    const session = createPresenceSession({
+      roomId,
+      profile: profileRef.current,
+      initialViewport: myViewportRef.current,
+      onPeersChange: handlePeersChange,
+      onPeerJoinedAfterMe: playJoinSound,
+      onPeerLeft: playLeaveSound,
+      onCamerasChange: setRemoteCameras,
+      onRemoteStreamsChange: setRemoteStreams,
+      onStatusChange: setStatus,
+      onMessagesChange: handleMessagesChange,
+      onStrokesChange: setStrokes,
+      onItemsChange: setItems,
+      onAssetsChange: setAssetUrls,
+      onReaction: handleReaction,
+      onAvatarImagesChange: setPeerAvatarImages,
+      onDeckChange: setDeckView,
+      onRollsChange: handleRollViews,
+      onRoomLookChange: setRoomLook,
+      onRaceChange: handleRaceChange,
+      onBean: handleBean,
+    });
+    sessionRef.current = session;
+    setMySessionId(session.sessionId);
+    if (localCameraRef.current?.active) {
+      session.updateCameraTile(localCameraRef.current);
+    }
+    if (localStreamRef.current) {
+      session.setLocalStream(localStreamRef.current);
+    }
+    if (screenRef.current.tile) session.updateScreenTile(screenRef.current.tile);
+    if (screenRef.current.stream) session.setScreenStream(screenRef.current.stream);
+    return () => {
+      session.destroy();
+      if (sessionRef.current === session) sessionRef.current = null;
+    };
+  }, [handleBean, handleMessagesChange, handlePeersChange, handleRaceChange, handleReaction, handleRollViews, phase, roomId]);
+
+  useEffect(() => {
+    try {
+      if (phase === 'joined') sessionStorage.setItem(JOINED_STORAGE_KEY, roomId);
+      else sessionStorage.removeItem(JOINED_STORAGE_KEY);
+    } catch {
+      return;
+    }
+  }, [phase, roomId]);
+
+  useEffect(() => {
+    sessionRef.current?.setHandRaised(handRaised);
+  }, [handRaised, mySessionId]);
+
+  useEffect(() => {
+    writeRoomToUrl(roomId, 'replace');
+  }, [roomId]);
+
+  useEffect(() => {
+    const handleHashChange = (): void => {
+      const nextRoom = readRoomFromUrl();
+      setRoomId((current) => {
+        if (current !== nextRoom) resetRoomState();
+        return nextRoom;
+      });
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => {
+      window.removeEventListener('hashchange', handleHashChange);
+    };
+  }, [resetRoomState]);
+
+  const handleStopFollowing = useCallback((): void => {
+    setCamera(effectiveCameraRef.current);
+    setFollowedPeerId(null);
+  }, []);
+
+  const handleToggleFollowPeer = useCallback((peerId: string): void => {
+    setFollowedPeerId((current) => {
+      if (current === peerId) {
+        setCamera(effectiveCameraRef.current);
+        return null;
+      }
+      return peerId;
+    });
+  }, []);
+
+  const handleZoomIn = useCallback((): void => {
+    const base = effectiveCameraRef.current;
+    setFollowedPeerId(null);
+    const { width, height } = viewportSizeRef.current;
+    setCamera(zoomAtPoint(base, base.zoom * ZOOM_BUTTON_FACTOR, width / 2, height / 2));
+  }, []);
+
+  const handleZoomOut = useCallback((): void => {
+    const base = effectiveCameraRef.current;
+    setFollowedPeerId(null);
+    const { width, height } = viewportSizeRef.current;
+    setCamera(zoomAtPoint(base, base.zoom / ZOOM_BUTTON_FACTOR, width / 2, height / 2));
+  }, []);
+
+  const handleResetZoom = useCallback((): void => {
+    const base = effectiveCameraRef.current;
+    setFollowedPeerId(null);
+    const { width, height } = viewportSizeRef.current;
+    setCamera(zoomAtPoint(base, DEFAULT_ZOOM, width / 2, height / 2));
+  }, []);
+
+  const handleCenterOrigin = useCallback((): void => {
+    setFollowedPeerId(null);
+    const { width, height } = viewportSizeRef.current;
+    setCamera(centerCamera(width, height, DEFAULT_ZOOM));
+  }, []);
+
+  const handlePointerWorldMove = useCallback((point: Point, visible: boolean, pressed: boolean): void => {
+    cursorRef.current = { world: point, visible };
+    setCursorWorld(point);
+    setCursorVisible(visible);
+    sessionRef.current?.updateCursor(point.x, point.y, visible, pressed);
+  }, []);
+
+  const handleToggleScheme = useCallback((): void => {
+    setScheme((prev) => {
+      const next: Scheme = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem(SCHEME_STORAGE_KEY, next);
+      } catch {
+        return next;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleUpdateProfile = useCallback((next: UserProfile): void => {
+    setProfile(next);
+    saveProfile(next);
+    sessionRef.current?.updateProfile(next);
+  }, []);
+
+  const handleUploadAvatar = useCallback(
+    (file: Blob): void => {
+      void prepareAvatarImage(file).then(
+        (avatarImage) => {
+          handleUpdateProfile({ ...profileRef.current, avatar: `img-${createId()}`, avatarImage });
+        },
+        (error: unknown) => {
+          setNotice(error instanceof Error ? error.message : 'That image could not be used.');
+        },
+      );
+    },
+    [handleUpdateProfile],
+  );
+
+  const avatarImages = useMemo(
+    () => (profile.avatarImage ? { ...peerAvatarImages, [profile.avatar]: profile.avatarImage } : peerAvatarImages),
+    [peerAvatarImages, profile.avatar, profile.avatarImage],
+  );
+
+  const handleChangeRoom = useCallback(
+    (nextRoom: string): void => {
+      writeRoomToUrl(nextRoom, 'push');
+      resetRoomState();
+      setRoomId(nextRoom);
+    },
+    [resetRoomState],
+  );
+
+  const handleFocusPeer = useCallback((peer: RemotePeer): void => {
+    setFollowedPeerId(null);
+    const { width, height } = viewportSizeRef.current;
+    setCamera((prev) => focusWorldPoint(peer.x, peer.y, width, height, prev.zoom));
+  }, []);
+
+  const startCamera = useCallback((reason: 'auto' | 'menu' | 'toggle', wants: { cam: boolean; mic: boolean }): void => {
+    if (cameraRequestRef.current) return;
+    cameraRequestRef.current = true;
+    setCameraBusy(true);
+    void acquireCameraStream(wants)
+      .then(({ stream, hasAudio, hasVideo }) => {
+        stopStreamTracks(localStreamRef.current);
+        const tile: LocalCameraInput = {
+          x: 0,
+          y: 0,
+          width: DEFAULT_CAMERA_WIDTH,
+          height: DEFAULT_CAMERA_HEIGHT,
+          micEnabled: hasAudio,
+          camEnabled: hasVideo,
+          active: true,
+        };
+        setLocalStream(stream);
+        setLocalCamera(tile);
+        sessionRef.current?.setLocalStream(stream);
+        sessionRef.current?.updateCameraTile(tile);
+      })
+      .catch((error: unknown) => {
+        const problem = cameraProblem(error);
+        cameraDismissedRef.current = true;
+        setNotice(reason === 'auto' ? `${problem} Turn it on with the camera button below.` : problem);
+      })
+      .finally(() => {
+        cameraRequestRef.current = false;
+        setCameraBusy(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (phase === 'left' || cameraDismissedRef.current || localCameraRef.current?.active) return;
+    const prefs = readCameraPrefs();
+    if (prefs.removed || (!prefs.cam && !prefs.mic)) return;
+    startCamera('auto', prefs);
+  }, [phase, roomId, startCamera]);
+
+  const toggleLocalTrack = useCallback(
+    (kind: 'audio' | 'video'): void => {
+      const current = localCameraRef.current;
+      if (!current?.active) {
+        const wants = kind === 'audio' ? { cam: false, mic: true } : { cam: true, mic: false };
+        saveCameraPrefs({ ...wants, removed: false });
+        cameraDismissedRef.current = false;
+        startCamera('toggle', wants);
+        return;
+      }
+      const field = kind === 'audio' ? 'micEnabled' : 'camEnabled';
+      const nextEnabled = !current[field];
+      saveCameraPrefs(kind === 'audio' ? { mic: nextEnabled } : { cam: nextEnabled });
+      const tracks = (localStreamRef.current?.getTracks() ?? []).filter((track) => track.kind === kind && track.readyState === 'live');
+      if (nextEnabled && tracks.length === 0) {
+        startCamera('toggle', kind === 'audio' ? { cam: current.camEnabled, mic: true } : { cam: true, mic: current.micEnabled });
+        return;
+      }
+      for (const track of tracks) track.enabled = nextEnabled;
+      const next = { ...current, [field]: nextEnabled };
+      localCameraRef.current = next;
+      setLocalCamera(next);
+      sessionRef.current?.updateCameraTile(next);
+    },
+    [startCamera],
+  );
+
+  const handleToggleLocalMic = useCallback((): void => {
+    toggleLocalTrack('audio');
+  }, [toggleLocalTrack]);
+
+  const handleToggleLocalCam = useCallback((): void => {
+    toggleLocalTrack('video');
+  }, [toggleLocalTrack]);
+
+  const releaseLocalMedia = useCallback((): void => {
+    sessionRef.current?.setLocalStream(null);
+    sessionRef.current?.updateCameraTile(null);
+    stopStreamTracks(localStreamRef.current);
+    setLocalStream(null);
+    setLocalCamera(null);
+  }, []);
+
+  const handleSendChat = useCallback((text: string): void => {
+    sessionRef.current?.sendChatMessage(text);
+  }, []);
+
+  const handleDrawStroke = useCallback((stroke: Omit<Stroke, 'authorId'>): void => {
+    sessionRef.current?.drawStroke(stroke);
+  }, []);
+
+  const handleEraseStrokes = useCallback((strokeIds: string[]): void => {
+    sessionRef.current?.eraseStrokes(strokeIds);
+  }, []);
+
+  const handleUndoStroke = useCallback((): void => {
+    sessionRef.current?.undoMyLastStroke();
+  }, []);
+
+  const placeAround = useCallback((center: Point, width: number, height: number) => {
+    let { x, y } = center;
+    const occupied = (): boolean =>
+      itemsRef.current.some((item) => Math.hypot(item.x + item.width / 2 - x, item.y + item.height / 2 - y) < STACK_OFFSET / 2);
+    while (occupied()) {
+      x += STACK_OFFSET;
+      y += STACK_OFFSET;
+    }
+    return { x: Math.round(x - width / 2), y: Math.round(y - height / 2), width, height };
+  }, []);
+
+  const viewCenterWorld = useCallback((): Point => {
+    const { width, height } = viewportSizeRef.current;
+    return screenToWorld(width / 2, height / 2, effectiveCameraRef.current);
+  }, []);
+
+  const pointerOrViewCenterWorld = useCallback((): Point => {
+    return cursorRef.current.visible ? cursorRef.current.world : viewCenterWorld();
+  }, [viewCenterWorld]);
+
+  const handleAddText = useCallback(
+    (text = '', at?: Point): void => {
+      const placement = placeAround(at ?? viewCenterWorld(), TEXT_LINE_HEIGHT, TEXT_LINE_HEIGHT);
+      const itemId = sessionRef.current?.addItem({ kind: 'text', text: text.slice(0, MAX_TEXT_ITEM_LENGTH), color: penColor }, placement);
+      if (!itemId) return;
+      setTool('move');
+      setSelectedItemId(itemId);
+      setEditingItemId(text ? null : itemId);
+    },
+    [penColor, placeAround, viewCenterWorld],
+  );
+
+  const handleAddSticker = useCallback(
+    (emoji: string): void => {
+      const itemId = sessionRef.current?.addItem({ kind: 'sticker', emoji }, placeAround(viewCenterWorld(), STICKER_SIZE, STICKER_SIZE));
+      if (!itemId) return;
+      setTool('move');
+      setSelectedItemId(itemId);
+    },
+    [placeAround, viewCenterWorld],
+  );
+
+  const handleAddVideo = useCallback(
+    (link: string): boolean => {
+      const video = parseYouTubeLink(link);
+      const session = sessionRef.current;
+      if (!video || !session) return false;
+      const current = [...itemsRef.current].reverse().find((item) => item.kind === 'video' && item.stage === true);
+      if (current) {
+        session.queueVideo(current.id, video.videoId);
+        announce('Added to Watch together');
+        return true;
+      }
+      session.addItem(
+        { kind: 'video', videoId: video.videoId, position: video.startSeconds, stage: true },
+        { x: 0, y: 0, width: VIDEO_WIDTH, height: VIDEO_HEIGHT },
+      );
+      changeActivity('watch');
+      return true;
+    },
+    [announce, changeActivity],
+  );
+
+  const handleAddImages = useCallback(
+    (files: readonly Blob[], at?: Point): void => {
+      const center = at ?? viewCenterWorld();
+      void (async (): Promise<void> => {
+        let placed = 0;
+        for (const file of files.slice(0, MAX_IMAGES_PER_ADD)) {
+          try {
+            const image = await prepareImage(file);
+            const { width, height } = initialImageSize(image);
+            const stackedCenter = { x: center.x + placed * STACK_OFFSET, y: center.y + placed * STACK_OFFSET };
+            const itemId = sessionRef.current?.addImage(image, placeAround(stackedCenter, width, height));
+            if (!itemId) continue;
+            placed += 1;
+            setTool('move');
+            setSelectedItemId(itemId);
+          } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'That image could not be added.');
+          }
+        }
+      })();
+    },
+    [placeAround, viewCenterWorld],
+  );
+
+  const handlePickImages = useCallback((at?: Point): void => {
+    imagePickPointRef.current = at;
+    imageInputRef.current?.click();
+  }, []);
+
+  const handlePasteFromClipboard = useCallback(
+    (at: Point): void => {
+      const readClipboard = async (): Promise<void> => {
+        const entries = await navigator.clipboard.read();
+        const images: Blob[] = [];
+        for (const entry of entries) {
+          const imageType = entry.types.find((type) => type.startsWith('image/'));
+          if (imageType) images.push(await entry.getType(imageType));
+        }
+        if (images.length > 0) {
+          handleAddImages(images, at);
+          return;
+        }
+        const text = (await navigator.clipboard.readText()).trim();
+        if (!text) setNotice('There is nothing to paste.');
+        else if (!handleAddVideo(text)) handleAddText(text, at);
+      };
+      readClipboard().catch(() => {
+        setNotice('Your browser did not allow reading the clipboard. Press Ctrl or Cmd + V instead.');
+      });
+    },
+    [handleAddImages, handleAddText, handleAddVideo],
+  );
+
+  const handleCloseMenu = useCallback((): void => {
+    setMenu(null);
+  }, []);
+
+  const handleReact = useCallback(
+    (emoji: string): void => {
+      const origin = pointerOrViewCenterWorld();
+      const spread = (): number => (Math.random() - 0.5) * 2 * REACTION_SPREAD;
+      sessionRef.current?.sendReaction(emoji, origin.x + spread(), origin.y + spread());
+    },
+    [pointerOrViewCenterWorld],
+  );
+
+  const handleWave = useCallback((): void => {
+    const at = pointerOrViewCenterWorld();
+    sessionRef.current?.sendReaction('👋', at.x, at.y, 'wave');
+  }, [pointerOrViewCenterWorld]);
+
+  const handleConfetti = useCallback((): void => {
+    const at = pointerOrViewCenterWorld();
+    sessionRef.current?.sendReaction('🎉', at.x, at.y, 'confetti');
+  }, [pointerOrViewCenterWorld]);
+
+  const handleToggleHand = useCallback((): void => {
+    setHandRaised((raised) => !raised);
+  }, []);
+
+  const handleHighFive = useCallback((world: Point, involvesMe: boolean): void => {
+    setReactions((current) => [...current.slice(1 - MAX_ACTIVE_REACTIONS), { emoji: '🙌', x: world.x, y: world.y, key: createId() }]);
+    if (involvesMe) playHighFiveSound();
+  }, []);
+
+  const handleAddRoller = useCallback(
+    (kind: 'die' | 'coin' | 'spinner'): void => {
+      const size = kind === 'spinner' ? SPINNER_SIZE : ROLLER_SIZE;
+      const everyone = [profileRef.current.name, ...peersRef.current.map((peer) => peer.name)].slice(0, MAX_SPINNER_PEOPLE);
+      const entries = everyone.length >= 2 ? everyone : DEFAULT_SPINNER_ENTRIES;
+      const content = kind === 'spinner' ? { kind, entries } : { kind };
+      const itemId = sessionRef.current?.addItem(content, placeAround(viewCenterWorld(), size, size));
+      setTool('move');
+      setSelectedItemId(itemId ?? null);
+    },
+    [placeAround, viewCenterWorld],
+  );
+
+  const handleOpenRace = useCallback((): void => {
+    sessionRef.current?.openRace();
+    changeActivity('race');
+  }, [changeActivity]);
+
+  const handleStartRace = useCallback((): void => {
+    sessionRef.current?.startRace();
+  }, []);
+
+  const handleFinishRace = useCallback((timeMs: number, color: string): void => {
+    sessionRef.current?.finishRace(timeMs, color);
+  }, []);
+
+  const handleSendBean = useCallback((packet: BeanPacket): void => {
+    sessionRef.current?.sendBean(packet);
+  }, []);
+
+  const subscribeBeans = useCallback((listener: (packet: BeanPacket) => void): (() => void) => {
+    const listeners = beanListenersRef.current;
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  const handleJoinRace = useCallback((): void => {
+    changeActivity('race');
+  }, [changeActivity]);
+
+  const handleCloseActivity = useCallback((): void => {
+    changeActivity(null);
+  }, [changeActivity]);
+
+  const [clock, setClock] = useState(() => performance.now());
+  useEffect(() => {
+    const ticking = setInterval(() => {
+      setClock(performance.now());
+    }, 5000);
+    return () => {
+      clearInterval(ticking);
+    };
+  }, []);
+  const raceIsLive = race !== null && (race.phase === 'lobby' || (clock - (race.startsAt ?? 0)) / 1000 < RACE_LIVE_S);
+
+  const handleSelectActivity = useCallback(
+    (next: Activity): void => {
+      if (next === 'race' && !raceIsLive) sessionRef.current?.openRace();
+      changeActivity(next);
+      if (window.innerWidth < SIDE_PANEL_BESIDE_FROM_WIDTH + 400) setPanel(null);
+    },
+    [changeActivity, raceIsLive],
+  );
+
+  const raceMe = useMemo(
+    () => ({ id: mySessionId ?? '', name: profile.name, color: profile.color }),
+    [mySessionId, profile.color, profile.name],
+  );
+
+  const peerAvatars = useMemo(() => peers.map((peer) => `${peer.id} ${peer.avatar}`).join(','), [peers]);
+
+  const raceFaces = useMemo(() => {
+    const faces: Record<string, FaceInput> = {};
+    const showsCamera = localCamera?.active === true && localCamera.camEnabled;
+    if (mySessionId) {
+      faces[mySessionId] = {
+        stream: showsCamera ? localStream : null,
+        image: avatarSource(profile.avatar, avatarImages, 128) ?? null,
+        mirror: true,
+      };
+    }
+    for (const entry of peerAvatars ? peerAvatars.split(',') : []) {
+      const [id = '', avatar = ''] = entry.split(' ');
+      const webcam = remoteWebcams.find((cam) => cam.id === id);
+      faces[id] = {
+        stream: webcam?.active === true && webcam.camEnabled ? (remoteStreams[id] ?? null) : null,
+        image: avatarSource(avatar, avatarImages, 128) ?? null,
+      };
+    }
+    return faces;
+  }, [avatarImages, localCamera, localStream, mySessionId, peerAvatars, profile.avatar, remoteStreams, remoteWebcams]);
+
+  const handleAddTimer = useCallback((): void => {
+    const placement = placeAround(viewCenterWorld(), TIMER_WIDTH, TIMER_HEIGHT);
+    const itemId = sessionRef.current?.addItem({ kind: 'timer', duration: DEFAULT_TIMER_SECONDS }, placement);
+    setTool('move');
+    setSelectedItemId(itemId ?? null);
+  }, [placeAround, viewCenterWorld]);
+
+  const handleRollItem = useCallback((itemId: string): void => {
+    sessionRef.current?.rollItem(itemId);
+  }, []);
+
+  const handleSetTimer = useCallback((itemId: string, time: { running?: boolean; remaining?: number; duration?: number }): void => {
+    sessionRef.current?.setTimer(itemId, time);
+  }, []);
+
+  const handleFinishEditingChoices = useCallback((itemId: string, entries: string[]): void => {
+    setEditingItemId((current) => (current === itemId ? null : current));
+    if (entries.length >= 2) sessionRef.current?.updateItem(itemId, { entries: entries.slice(0, MAX_SPINNER_PEOPLE) });
+  }, []);
+
+  const handleQueueVideo = useCallback((itemId: string, link: string): boolean => {
+    const video = parseYouTubeLink(link);
+    if (video) sessionRef.current?.queueVideo(itemId, video.videoId);
+    return video !== null;
+  }, []);
+
+  const handleUnqueueVideo = useCallback((itemId: string, index: number): void => {
+    sessionRef.current?.unqueueVideo(itemId, index);
+  }, []);
+
+  const handlePlayNextVideo = useCallback((itemId: string, afterVideoId: string): void => {
+    sessionRef.current?.playNextVideo(itemId, afterVideoId);
+  }, []);
+
+  const handleChangeRoomLook = useCallback((look: Partial<Pick<RoomLook, 'theme' | 'party' | 'banner'>>): void => {
+    sessionRef.current?.setRoomLook(look);
+  }, []);
+
+  const handleStopScreenShare = useCallback((): void => {
+    sessionRef.current?.setScreenStream(null);
+    sessionRef.current?.updateScreenTile(null);
+    stopStreamTracks(screenRef.current.stream);
+    screenRef.current = { tile: null, stream: null };
+    setLocalScreenStream(null);
+  }, []);
+
+  const handleToggleScreenShare = useCallback((): void => {
+    if (screenRef.current.stream) {
+      handleStopScreenShare();
+      return;
+    }
+    void navigator.mediaDevices
+      .getDisplayMedia({ video: true, audio: true })
+      .then((stream) => {
+        const center = viewCenterWorld();
+        const tile: LocalCameraInput = {
+          x: Math.round(center.x - SCREEN_TILE_WIDTH / 2),
+          y: Math.round(center.y - SCREEN_TILE_HEIGHT / 2),
+          width: SCREEN_TILE_WIDTH,
+          height: SCREEN_TILE_HEIGHT,
+          micEnabled: stream.getAudioTracks().length > 0,
+          camEnabled: true,
+          active: true,
+        };
+        for (const track of stream.getVideoTracks()) track.addEventListener('ended', handleStopScreenShare);
+        screenRef.current = { tile, stream };
+        setLocalScreenStream(stream);
+        sessionRef.current?.setScreenStream(stream);
+        sessionRef.current?.updateScreenTile(tile);
+      })
+      .catch((error: unknown) => {
+        const cancelled = error instanceof DOMException && error.name === 'NotAllowedError';
+        if (!cancelled) setNotice('This browser could not share the screen.');
+      });
+  }, [handleStopScreenShare, viewCenterWorld]);
+
+  const handleChangeLocalScreen = useCallback((change: Partial<LocalCameraInput>): void => {
+    const tile = screenRef.current.tile;
+    if (!tile) return;
+    const next = { ...tile, ...change };
+    screenRef.current = { ...screenRef.current, tile: next };
+    sessionRef.current?.updateScreenTile(next);
+  }, []);
+
+  const handleMoveLocalScreen = useCallback(
+    (x: number, y: number): void => {
+      handleChangeLocalScreen({ x, y });
+    },
+    [handleChangeLocalScreen],
+  );
+
+  const handleResizeLocalScreen = useCallback(
+    (width: number, height: number): void => {
+      handleChangeLocalScreen({ width, height });
+    },
+    [handleChangeLocalScreen],
+  );
+
+  const partyIsOn = roomLook?.party === true;
+
+  useEffect(() => {
+    if (!partyIsOn) return;
+    const burst = (): void => {
+      const { width, height } = viewportSizeRef.current;
+      const at = screenToWorld(width * (0.15 + Math.random() * 0.7), height * (0.15 + Math.random() * 0.4), effectiveCameraRef.current);
+      setReactions((current) => [
+        ...current.slice(1 - MAX_ACTIVE_REACTIONS),
+        { emoji: '🎉', kind: 'confetti', x: at.x, y: at.y, key: createId() },
+      ]);
+    };
+    const opening = [0, 350, 700].map((delay) => setTimeout(burst, delay));
+    const raining = setInterval(burst, PARTY_CONFETTI_EVERY_MS);
+    return () => {
+      for (const timer of opening) clearTimeout(timer);
+      clearInterval(raining);
+    };
+  }, [partyIsOn]);
+
+  const handleStartCursorNote = useCallback((): void => {
+    setCursorNote('');
+    setCursorNoteEditing(true);
+  }, []);
+
+  const handleEditItem = useCallback((itemId: string): void => {
+    setSelectedItemId(itemId);
+    setEditingItemId(itemId);
+  }, []);
+
+  const handleUpdateItem = useCallback((itemId: string, patch: ItemPatch): void => {
+    sessionRef.current?.updateItem(itemId, patch);
+  }, []);
+
+  const handleRaiseItem = useCallback((itemId: string): void => {
+    sessionRef.current?.raiseItem(itemId);
+  }, []);
+
+  const handleRemoveItem = useCallback((itemId: string): void => {
+    sessionRef.current?.removeItem(itemId);
+    setSelectedItemId((current) => (current === itemId ? null : current));
+  }, []);
+
+  const handleFinishEditingItem = useCallback(
+    (itemId: string, text: string): void => {
+      setEditingItemId((current) => (current === itemId ? null : current));
+      if (text.trim()) sessionRef.current?.updateItem(itemId, { text });
+      else handleRemoveItem(itemId);
+    },
+    [handleRemoveItem],
+  );
+
+  const handleVideoPlayback = useCallback((itemId: string, playing: boolean, position: number): void => {
+    sessionRef.current?.setVideoPlayback(itemId, playing, position);
+  }, []);
+
+  const activeEditingItemId = items.some((item) => item.id === editingItemId) ? editingItemId : null;
+
+  const deckItem = useMemo(() => items.find((item) => item.kind === 'deck') ?? null, [items]);
+
+  const table = useMemo(() => {
+    const people = Object.fromEntries(peers.map((peer) => [peer.id, { name: peer.name, color: peer.color, avatar: peer.avatar }]));
+    if (mySessionId) people[mySessionId] = { name: profile.name, color: profile.color, avatar: profile.avatar };
+    return { view: deckView, rolls: rollViews, people, mySessionId: mySessionId ?? '' };
+  }, [deckView, mySessionId, peers, profile.avatar, profile.color, profile.name, rollViews]);
+
+  const handCards = useMemo(
+    () => (deckView ? cardsOfDeck(items, deckView.deckId, deckView.dealId).filter((card) => card.holder === mySessionId) : []),
+    [deckView, items, mySessionId],
+  );
+
+  const handleAddDeck = useCallback((): void => {
+    const center = viewCenterWorld();
+    if (deckItem) {
+      setFollowedPeerId(null);
+      setCamera((prev) =>
+        focusWorldPoint(
+          deckItem.x + deckItem.width / 2,
+          deckItem.y + deckItem.height / 2,
+          viewportSizeRef.current.width,
+          viewportSizeRef.current.height,
+          prev.zoom,
+        ),
+      );
+      setSelectedItemId(deckItem.id);
+      return;
+    }
+    const deckId = sessionRef.current?.addDeck(Math.round(center.x - DECK_SLOT_WIDTH / 2), Math.round(center.y - DECK_SLOT_HEIGHT / 2));
+    setTool('move');
+    setSelectedItemId(deckId ?? null);
+  }, [deckItem, viewCenterWorld]);
+
+  const handleShuffleDeck = useCallback((deckId: string): void => {
+    sessionRef.current?.shuffleDeck(deckId);
+    setSelectedItemId(deckId);
+  }, []);
+
+  const handleDealRound = useCallback((deckId: string): void => {
+    sessionRef.current?.dealRound(deckId);
+  }, []);
+
+  const handleMoveDeck = useCallback((deckId: string, x: number, y: number): void => {
+    sessionRef.current?.moveDeck(deckId, x, y);
+  }, []);
+
+  const handleRemoveDeck = useCallback((deckId: string): void => {
+    sessionRef.current?.removeDeck(deckId);
+  }, []);
+
+  const handleDropCard = useCallback((itemId: string, left: number, top: number, faceUp: boolean): void => {
+    const origin = stageElementRef.current?.getBoundingClientRect();
+    const drop = screenToWorld(left - (origin?.left ?? 0), top - (origin?.top ?? 0), effectiveCameraRef.current);
+    sessionRef.current?.updateItem(itemId, { x: Math.round(drop.x), y: Math.round(drop.y), holder: '', faceUp });
+    sessionRef.current?.raiseItem(itemId);
+  }, []);
+
+  const handlePlayCard = useCallback(
+    (itemId: string, faceUp: boolean): void => {
+      const { x, y } = placeAround(viewCenterWorld(), CARD_WIDTH, CARD_HEIGHT);
+      sessionRef.current?.updateItem(itemId, { x, y, holder: '', faceUp });
+      sessionRef.current?.raiseItem(itemId);
+    },
+    [placeAround, viewCenterWorld],
+  );
+
+  useEffect(() => {
+    sessionRef.current?.updateCursorNote(cursorNote);
+    if (!cursorNote) return;
+    const expiry = setTimeout(() => {
+      setCursorNote('');
+      setCursorNoteEditing(false);
+    }, CURSOR_NOTE_LIFETIME_MS);
+    return () => {
+      clearTimeout(expiry);
+    };
+  }, [cursorNote, mySessionId]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const expiry = setTimeout(() => {
+      setNotice(null);
+    }, NOTICE_LIFETIME_MS);
+    return () => {
+      clearTimeout(expiry);
+    };
+  }, [notice]);
+
+  const cursorNoteEditor = useMemo(
+    () =>
+      cursorNoteEditing
+        ? {
+            onChange: setCursorNote,
+            onClose: (): void => {
+              setCursorNoteEditing(false);
+            },
+          }
+        : null,
+    [cursorNoteEditing],
+  );
+
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent): void => {
+      const clipboard = event.clipboardData;
+      if (!clipboard || activityRef.current !== 'playground') return;
+      const typing = isTypingTarget(event.target);
+      const text = clipboard.getData('text/plain').trim();
+      const images = [...clipboard.files].filter((file) => file.type.startsWith('image/'));
+      if (typing && (text || images.length === 0)) return;
+      const at = cursorRef.current.visible ? cursorRef.current.world : undefined;
+      if (images.length > 0) handleAddImages(images, at);
+      else if (!text) return;
+      else if (!handleAddVideo(text)) handleAddText(text, at);
+      event.preventDefault();
+    };
+
+    const handleDragOver = (event: DragEvent): void => {
+      if (activityRef.current !== 'playground') return;
+      const types = event.dataTransfer?.types ?? [];
+      if (types.includes('Files') || types.includes('text/uri-list')) event.preventDefault();
+    };
+
+    const handleDrop = (event: DragEvent): void => {
+      const files = [...(event.dataTransfer?.files ?? [])];
+      const link = (event.dataTransfer?.getData('text/uri-list') ?? '').split('\n')[0]?.trim() ?? '';
+      if ((files.length === 0 && !link) || activityRef.current !== 'playground') return;
+      event.preventDefault();
+      const origin = stageElementRef.current?.getBoundingClientRect();
+      const at = screenToWorld(event.clientX - (origin?.left ?? 0), event.clientY - (origin?.top ?? 0), effectiveCameraRef.current);
+      const images = files.filter((file) => file.type.startsWith('image/'));
+      if (images.length > 0) handleAddImages(images, at);
+      else if (files.length > 0) setNotice('Only images can be dropped on the playground.');
+      else if (!handleAddVideo(link)) {
+        void fetch(link)
+          .then((response) => response.blob())
+          .then((blob) => {
+            if (!blob.type.startsWith('image/')) throw new Error('not an image');
+            handleAddImages([blob], at);
+          })
+          .catch(() => {
+            setNotice('That image cannot be taken from its website. Copy it and paste it here instead.');
+          });
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    window.addEventListener('dragover', handleDragOver);
+    window.addEventListener('drop', handleDrop);
+    return () => {
+      window.removeEventListener('paste', handlePaste);
+      window.removeEventListener('dragover', handleDragOver);
+      window.removeEventListener('drop', handleDrop);
+    };
+  }, [handleAddImages, handleAddText, handleAddVideo]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (isTypingTarget(event.target) || !sessionRef.current) return;
+      const key = event.key.toLowerCase();
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+      const reactionEmoji = plain ? REACTION_EMOJIS[Number(key) - 1] : undefined;
+      if (plain && key === 'h') {
+        handleWave();
+      } else if (plain && key === 'y') {
+        handleConfetti();
+      } else if (plain && key === 'u') {
+        handleToggleHand();
+      } else if (reactionEmoji) {
+        handleReact(reactionEmoji);
+      } else if (activityRef.current !== 'playground') {
+        return;
+      } else if (key === '=' || key === '+') {
+        event.preventDefault();
+        handleZoomIn();
+      } else if (key === '-' || key === '_') {
+        event.preventDefault();
+        handleZoomOut();
+      } else if (key === '0') {
+        event.preventDefault();
+        handleCenterOrigin();
+      } else if (key === 'z' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        sessionRef.current?.undoMyLastStroke();
+      } else if (key === 'd' && (event.metaKey || event.ctrlKey) && selectedItemId) {
+        event.preventDefault();
+        setSelectedItemId(sessionRef.current?.duplicateItem(selectedItemId) ?? selectedItemId);
+      } else if ((key === 'delete' || key === 'backspace') && selectedItemId) {
+        event.preventDefault();
+        const selectedKind = itemsRef.current.find((item) => item.id === selectedItemId)?.kind;
+        if (selectedKind !== 'card' && selectedKind !== 'deck') handleRemoveItem(selectedItemId);
+      } else if (key === 'escape') {
+        setSelectedItemId(null);
+      } else if (!plain) {
+        return;
+      } else if (key === '/') {
+        event.preventDefault();
+        handleStartCursorNote();
+      } else if (key === ']' && selectedItemId) {
+        sessionRef.current?.raiseItem(selectedItemId);
+      } else if (key === '[' && selectedItemId) {
+        sessionRef.current?.sendItemToBack(selectedItemId);
+      } else if (key in SHAPE_SHORTCUTS) {
+        setTool('pen');
+        setPenShape(key === 'l' && event.shiftKey ? 'arrow' : (SHAPE_SHORTCUTS[key] ?? 'free'));
+      } else if (key in TOOL_SHORTCUTS) {
+        setTool(TOOL_SHORTCUTS[key] ?? 'move');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [
+    handleCenterOrigin,
+    handleConfetti,
+    handleToggleHand,
+    handleWave,
+    handleReact,
+    handleRemoveItem,
+    handleStartCursorNote,
+    handleZoomIn,
+    handleZoomOut,
+    selectedItemId,
+  ]);
+
+  const participants = useMemo<Participant[]>(() => {
+    const myVideo = localStream?.getVideoTracks().some((track) => track.readyState === 'live') === true;
+    const me: Participant = {
+      id: mySessionId ?? 'me',
+      name: profile.name,
+      color: profile.color,
+      avatar: profile.avatar,
+      isMe: true,
+      stream: localStream,
+      camOn: localCamera?.active === true && localCamera.camEnabled && myVideo,
+      micOn: localCamera?.active === true && localCamera.micEnabled,
+      hand: handRaised,
+      activity,
+    };
+    const others = peers.map((peer): Participant => {
+      const webcam = remoteWebcams.find((cam) => cam.id === peer.id && cam.active);
+      const stream = remoteStreams[peer.id] ?? null;
+      return {
+        id: peer.id,
+        name: peer.name,
+        color: peer.color,
+        avatar: peer.avatar,
+        isMe: false,
+        stream,
+        camOn: webcam?.camEnabled === true && stream !== null,
+        micOn: webcam?.micEnabled === true,
+        hand: peer.hand,
+        activity: peer.activity,
+      };
+    });
+    return [me, ...others];
+  }, [
+    activity,
+    handRaised,
+    localCamera,
+    localStream,
+    mySessionId,
+    peers,
+    profile.avatar,
+    profile.color,
+    profile.name,
+    remoteStreams,
+    remoteWebcams,
+  ]);
+
+  const screens = useMemo<ScreenShare[]>(
+    () => [
+      ...(localScreenStream ? [{ id: 'my-screen', ownerName: profile.name, isMe: true, stream: localScreenStream }] : []),
+      ...remoteScreens
+        .filter((screen) => screen.active)
+        .map((screen) => ({ id: screen.id, ownerName: screen.name, isMe: false, stream: remoteStreams[screen.id] ?? null })),
+    ],
+    [localScreenStream, profile.name, remoteScreens, remoteStreams],
+  );
+
+  const { speaking, lastSpeaker } = useSpeaking(
+    participants.map((person) => ({ id: person.id, stream: person.stream, micOn: person.micOn })),
+    mySessionId ?? 'me',
+  );
+
+  const handleChangeLayout = useCallback((next: LayoutSettings): void => {
+    setLayout(next);
+    try {
+      localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      return;
+    }
+  }, []);
+
+  const handleTogglePin = useCallback((id: string): void => {
+    setPinnedId((current) => (current === id ? null : id));
+  }, []);
+
+  const pinned = pinnedId !== null && participants.some((person) => person.id === pinnedId) ? pinnedId : null;
+
+  const remoteAudio = useMemo(() => Object.entries(remoteStreams).map(([id, stream]) => ({ id, stream })), [remoteStreams]);
+
+  const handleCopyLink = useCallback((): void => {
+    void navigator.clipboard?.writeText(buildRoomUrl(roomId)).then(() => {
+      setCopied(true);
+      setTimeout(() => {
+        setCopied(false);
+      }, COPIED_FEEDBACK_MS);
+    });
+  }, [roomId]);
+
+  const lastReadIndex = messages.findIndex((message) => message.id === lastReadMessageId);
+  const unreadChat = panel !== 'chat' && messages.slice(lastReadIndex + 1).some((message) => message.authorId !== mySessionId);
+
+  const latestMessageId = messages.at(-1)?.id ?? null;
+  const showPanel = useCallback(
+    (view: SidePanelView | null): void => {
+      setPanel((current) => {
+        if (current === 'chat' || view === 'chat') setLastReadMessageId(latestMessageId);
+        return view;
+      });
+    },
+    [latestMessageId],
+  );
+
+  const handleTogglePanel = useCallback(
+    (view: SidePanelView): void => {
+      showPanel(panel === view ? null : view);
+      setMoreView(null);
+      setReactionsOpen(false);
+    },
+    [panel, showPanel],
+  );
+
+  const handleLeave = useCallback((): void => {
+    handleStopScreenShare();
+    releaseLocalMedia();
+    setReactionsOpen(false);
+    setMoreView(null);
+    resetRoomState();
+    setPhase('left');
+  }, [handleStopScreenShare, releaseLocalMedia, resetRoomState]);
+
+  const handleRejoin = useCallback((): void => {
+    cameraDismissedRef.current = false;
+    setPhase('joined');
+  }, []);
+
+  const handleJoin = useCallback(
+    (name: string): void => {
+      if (name !== profileRef.current.name) handleUpdateProfile({ ...profileRef.current, name });
+      setPhase('joined');
+    },
+    [handleUpdateProfile],
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (phase !== 'joined' || isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'escape') {
+        if (reactionsOpen || moreView) {
+          setReactionsOpen(false);
+          setMoreView(null);
+        } else if (panel && !activityRef.current) {
+          showPanel(null);
+        }
+        return;
+      }
+      if (key === 'enter') handleTogglePanel('chat');
+      else if (key === 'f') {
+        setMoreView(null);
+        setReactionsOpen((open) => !open);
+      } else if (key === 'k') handleCopyLink();
+      else if (key === 'm') handleToggleLocalMic();
+      else if (key === 'c') handleToggleLocalCam();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [handleCopyLink, handleToggleLocalCam, handleToggleLocalMic, handleTogglePanel, moreView, panel, phase, reactionsOpen, showPanel]);
+
+  const raceHostName = race
+    ? race.hostId === mySessionId
+      ? 'You'
+      : (peers.find((peer) => peer.id === race.hostId)?.name ?? 'Someone')
+    : '';
+  const watchItem = useMemo(
+    () => [...items].reverse().find((item): item is VideoItem => item.kind === 'video' && item.stage === true) ?? null,
+    [items],
+  );
+  const watchSummary: RaceSummary = watchItem
+    ? { detail: watchItem.queue.length > 0 ? `Playing now, ${watchItem.queue.length} up next` : 'Playing now', action: 'Join' }
+    : { detail: 'YouTube in sync for everyone', action: 'Open' };
+
+  const raceSummary: RaceSummary = !raceIsLive
+    ? { detail: 'A new 3D course every time', action: 'Start' }
+    : race?.phase === 'lobby'
+      ? { detail: `${raceHostName} opened a lobby`, action: 'Join' }
+      : { detail: 'A race is going on', action: 'Join' };
+
+  const short = windowHeight < SHORT_BELOW_HEIGHT;
+  const compact = windowWidth < COMPACT_BELOW_WIDTH || short;
+  const showStrip = layout.stripWithActivities && !short;
+  const panelBeside = windowWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH;
+  const filmstripBeside = windowWidth - (panel && panelBeside ? 376 : 0) >= FILMSTRIP_BESIDE_FROM_WIDTH;
+  const shellBackground = scheme === 'dark' ? '#111113' : '#eef0f3';
+  const floating = reactions.map((reaction) => ({ key: reaction.key, emoji: reaction.emoji, name: reaction.name }));
+
+  const menuEntries = (target: MenuTarget): MenuEntry[] => {
+    if (target.kind === 'canvas') {
+      const at = target.world;
+      const entries: MenuEntry[] = [
+        {
+          label: 'Add text here',
+          icon: IconText1,
+
+          onPress: () => {
+            handleAddText('', at);
+          },
+        },
+        {
+          label: 'Add a photo here',
+          icon: IconImages1,
+
+          onPress: () => {
+            handlePickImages(at);
+          },
+        },
+        {
+          label: 'Paste here',
+          icon: IconClipboard,
+          shortcut: `${MOD_KEY} V`,
+          onPress: () => {
+            handlePasteFromClipboard(at);
+          },
+        },
+        { label: deckItem ? 'Jump to the cards' : 'Add a deck of cards', icon: IconFlashcards, onPress: handleAddDeck },
+        'separator',
+      ];
+      if (strokes.some((stroke) => stroke.authorId === mySessionId)) {
+        entries.push({ label: 'Undo my last drawing', icon: IconArrowUndoUp, shortcut: `${MOD_KEY} Z`, onPress: handleUndoStroke });
+      }
+      const dice = items.filter((item) => item.kind === 'die');
+      if (dice.length >= 2) {
+        entries.push({
+          label: 'Roll all the dice',
+          icon: IconShuffle,
+          onPress: () => {
+            for (const die of dice) handleRollItem(die.id);
+          },
+        });
+      }
+      entries.push(
+        { label: 'Zoom to 100%', icon: IconZoomOut, onPress: handleResetZoom },
+        { label: 'Back to the centre', icon: IconTarget2, shortcut: '0', onPress: handleCenterOrigin },
+        {
+          label: 'Copy the invite link',
+          icon: IconArrowShareRight,
+          shortcut: 'K',
+          onPress: () => {
+            void navigator.clipboard.writeText(buildRoomUrl(roomId)).catch(() => undefined);
+          },
+        },
+      );
+      return entries;
+    }
+
+    const placed = items.find((candidate) => candidate.id === target.itemId);
+    if (!placed) return [];
+    const { id } = placed;
+    const layering: MenuEntry[] = [
+      {
+        label: 'Bring to front',
+        icon: IconLayersTwo,
+        shortcut: ']',
+        onPress: () => {
+          sessionRef.current?.raiseItem(id);
+        },
+      },
+      {
+        label: 'Send to back',
+        icon: IconLayersBehind,
+        shortcut: '[',
+        onPress: () => {
+          sessionRef.current?.sendItemToBack(id);
+        },
+      },
+    ];
+    if (placed.kind === 'timer') {
+      return [
+        {
+          label: placed.running ? 'Pause the timer' : 'Start the timer',
+          icon: IconArrowRotateLeftRight,
+          onPress: () => {
+            const left = timerRemainingNow(placed);
+            handleSetTimer(id, { running: !placed.running, remaining: left === 0 ? placed.duration : left });
+          },
+        },
+        {
+          label: 'Reset the timer',
+          icon: IconArrowUndoUp,
+          onPress: () => {
+            handleSetTimer(id, { running: false, remaining: placed.duration });
+          },
+        },
+        'separator',
+        ...layering,
+        'separator',
+        {
+          label: 'Delete',
+          icon: IconTrashCan,
+          shortcut: 'Del',
+          danger: true,
+          onPress: () => {
+            handleRemoveItem(id);
+          },
+        },
+      ];
+    }
+    if (placed.kind === 'deck') {
+      return [
+        {
+          label: 'Collect and shuffle',
+          icon: IconShuffle,
+          onPress: () => {
+            handleShuffleDeck(id);
+          },
+        },
+        {
+          label: 'Deal one card to everyone',
+          icon: IconHand5Finger,
+          onPress: () => {
+            handleDealRound(id);
+          },
+        },
+        'separator',
+        {
+          label: 'Remove the cards',
+          icon: IconTrashCan,
+          danger: true,
+          onPress: () => {
+            handleRemoveDeck(id);
+          },
+        },
+      ];
+    }
+    if (placed.kind === 'card') {
+      const card = cardInDeal(placed, deckView?.dealId ?? '');
+      const ready = deckView?.ready === true && deckView.deckId === card.deckId;
+      const entries: MenuEntry[] = [];
+      if (ready && mySessionId && deckView.lockers.includes(mySessionId)) {
+        entries.push({
+          label: 'Take into my hand',
+          icon: IconHand5Finger,
+          onPress: () => {
+            sessionRef.current?.updateItem(id, { holder: mySessionId, opener: mySessionId, faceUp: false });
+            setSelectedItemId(null);
+          },
+        });
+      }
+      if (ready) {
+        entries.push({
+          label: card.faceUp ? 'Turn face down' : 'Turn face up',
+          icon: IconArrowRotateLeftRight,
+          onPress: () => {
+            sessionRef.current?.updateItem(id, { faceUp: !card.faceUp });
+          },
+        });
+      }
+      return [...entries, ...(entries.length > 0 ? (['separator'] as const) : []), ...layering];
+    }
+
+    const entries: MenuEntry[] = [];
+    if (placed.kind === 'die' || placed.kind === 'coin' || placed.kind === 'spinner') {
+      entries.push({
+        label: placed.kind === 'coin' ? 'Flip the coin' : placed.kind === 'spinner' ? 'Spin the wheel' : 'Roll the die',
+        icon: IconShuffle,
+        onPress: () => {
+          handleRollItem(id);
+        },
+      });
+    }
+    if (placed.kind === 'spinner') {
+      entries.push({
+        label: 'Edit the choices',
+        icon: IconPencil,
+        onPress: () => {
+          handleEditItem(id);
+        },
+      });
+    }
+    if (placed.kind === 'text') {
+      entries.push(
+        {
+          label: 'Edit text',
+          icon: IconPencil,
+          onPress: () => {
+            handleEditItem(id);
+          },
+        },
+        {
+          label: 'Copy text',
+          icon: IconClipboard,
+          onPress: () => {
+            void navigator.clipboard.writeText(placed.text).catch(() => undefined);
+          },
+        },
+      );
+    }
+    if (placed.kind === 'video') {
+      entries.push({
+        label: 'Copy the video link',
+        icon: IconChainLink3,
+        onPress: () => {
+          void navigator.clipboard.writeText(`https://youtu.be/${placed.videoId}`).catch(() => undefined);
+        },
+      });
+    }
+    const imageUrl = placed.kind === 'image' ? assetUrls[placed.assetId] : undefined;
+    if (imageUrl) {
+      entries.push({
+        label: 'Download image',
+        icon: IconArrowDown,
+        onPress: () => {
+          const link = document.createElement('a');
+          link.href = imageUrl;
+          link.download = 'playground-image';
+          link.click();
+        },
+      });
+    }
+    entries.push({
+      label: 'Duplicate',
+      icon: IconSquareBehindSquare1,
+      shortcut: `${MOD_KEY} D`,
+      onPress: () => {
+        setSelectedItemId(sessionRef.current?.duplicateItem(id) ?? null);
+      },
+    });
+    return [
+      ...entries,
+      ...layering,
+      'separator',
+      {
+        label: 'Delete',
+        icon: IconTrashCan,
+        shortcut: 'Del',
+        danger: true,
+        onPress: () => {
+          handleRemoveItem(id);
+        },
+      },
+    ];
+  };
+
+  const handleOpenMenu = (point: Point, target: MenuTarget): void => {
+    if (target.kind === 'item') setSelectedItemId(target.itemId);
+    const entries = menuEntries(target);
+    setMenu(entries.length > 0 ? { point, entries } : null);
+  };
+
+  return (
+    <KitThemeProvider value={palette} scheme={scheme}>
+      <AvatarImagesContext value={avatarImages}>
+        {phase === 'left' ? (
+          <LeftScreen onRejoin={handleRejoin} />
+        ) : phase === 'lobby' ? (
+          <Lobby
+            roomId={roomId}
+            profile={profile}
+            stream={localStream}
+            micOn={localCamera?.active === true && localCamera.micEnabled}
+            camOn={localCamera?.active === true && localCamera.camEnabled}
+            busy={cameraBusy}
+            compact={windowWidth < 640}
+            onToggleMic={handleToggleLocalMic}
+            onToggleCam={handleToggleLocalCam}
+            onJoin={handleJoin}
+          />
+        ) : (
+          <div
+            className="pg-meet"
+            style={{
+              position: 'fixed',
+              left: 0,
+              right: 0,
+              top: visibleViewport?.top ?? 0,
+              height: visibleViewport?.height ?? '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              backgroundColor: shellBackground,
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                flex: 1,
+                minHeight: 0,
+                display: 'flex',
+                gap: 16,
+                padding: compact ? '8px 8px 0' : '16px 16px 0',
+              }}
+            >
+              <main
+                aria-label="Call"
+                style={{
+                  position: 'relative',
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 0,
+                  display: 'flex',
+                  flexDirection: activity && filmstripBeside ? 'row' : 'column',
+                  gap: 10,
+                }}
+              >
+                {activity ? (
+                  <>
+                    {filmstripBeside || !showStrip ? null : (
+                      <Filmstrip
+                        participants={participants}
+                        screens={screens}
+                        speaking={speaking}
+                        vertical={false}
+                        pinnedId={pinned}
+                        onPickScreen={handleCloseActivity}
+                      />
+                    )}
+                    <section
+                      ref={(element) => {
+                        setStageElement(element);
+                      }}
+                      aria-label={ACTIVITY_NAMES[activity]}
+                      className="pg-stage-frame"
+                      style={{
+                        position: 'relative',
+                        flex: 1,
+                        minWidth: 0,
+                        minHeight: 0,
+                        borderRadius: 16,
+                        overflow: 'hidden',
+                        backgroundColor: activity === 'playground' ? canvasColor : palette.bg,
+                      }}
+                    >
+                      {activity === 'playground' ? (
+                        <>
+                          <DotGridCanvas
+                            camera={effectiveCamera}
+                            profile={profile}
+                            peers={peers.filter((peer) => peer.activity === 'playground')}
+                            followedPeer={followedPeer}
+                            localScreen={null}
+                            localScreenStream={null}
+                            canvasColor={canvasColor}
+                            handRaised={handRaised}
+                            remoteCameras={NO_REMOTE_CAMERAS}
+                            remoteStreams={remoteStreams}
+                            tool={tool}
+                            penColor={penColor}
+                            penWidth={penWidth}
+                            penShape={penShape}
+                            strokes={strokes}
+                            items={items}
+                            table={table}
+                            assetUrls={assetUrls}
+                            selectedItemId={selectedItemId}
+                            editingItemId={activeEditingItemId}
+                            reactions={reactions}
+                            cursorNote={cursorNote}
+                            cursorNoteEditor={cursorNoteEditor}
+                            onReactionDone={handleReactionDone}
+                            onOpenMenu={handleOpenMenu}
+                            onSelectItem={setSelectedItemId}
+                            onEditItem={handleEditItem}
+                            onFinishEditingItem={handleFinishEditingItem}
+                            onUpdateItem={handleUpdateItem}
+                            onRaiseItem={handleRaiseItem}
+                            onRemoveItem={handleRemoveItem}
+                            onVideoPlayback={handleVideoPlayback}
+                            onShuffleDeck={handleShuffleDeck}
+                            onDealRound={handleDealRound}
+                            onRemoveDeck={handleRemoveDeck}
+                            onMoveDeck={handleMoveDeck}
+                            onRollItem={handleRollItem}
+                            onSetTimer={handleSetTimer}
+                            onFinishEditingChoices={handleFinishEditingChoices}
+                            onQueueVideo={handleQueueVideo}
+                            onUnqueueVideo={handleUnqueueVideo}
+                            onPlayNextVideo={handlePlayNextVideo}
+                            onMoveLocalScreen={handleMoveLocalScreen}
+                            onResizeLocalScreen={handleResizeLocalScreen}
+                            onRemoveLocalScreen={handleStopScreenShare}
+                            onHighFive={handleHighFive}
+                            onDrawStroke={handleDrawStroke}
+                            onEraseStrokes={handleEraseStrokes}
+                            onCameraChange={setCamera}
+                            onPointerWorldMove={handlePointerWorldMove}
+                            onFocusPeer={handleFocusPeer}
+                            onBreakFollow={handleStopFollowing}
+                          />
+                          <Hud
+                            width={viewportSize.width}
+                            profile={profile}
+                            peers={peers}
+                            seenByPeers={seenByPeers}
+                            seeingPeers={seeingPeers}
+                            followedPeer={followedPeer}
+                            zoom={effectiveCamera.zoom}
+                            hasDeck={deckItem !== null}
+                            handCards={handCards}
+                            cardFaces={deckView?.faces ?? NO_FACES}
+                            roomLook={roomLook ?? NO_ROOM_LOOK}
+                            onChangeRoomLook={handleChangeRoomLook}
+                            tool={tool}
+                            penColor={penColor}
+                            penWidth={penWidth}
+                            penShape={penShape}
+                            canUndoStroke={strokes.some((stroke) => stroke.authorId === mySessionId)}
+                            onChangeTool={setTool}
+                            onChangePenColor={setPenColor}
+                            onChangePenWidth={setPenWidth}
+                            onChangePenShape={setPenShape}
+                            onUndoStroke={handleUndoStroke}
+                            onAddText={handleAddText}
+                            onPickImages={handlePickImages}
+                            onAddSticker={handleAddSticker}
+                            onAddDeck={handleAddDeck}
+                            onAddRoller={handleAddRoller}
+                            onAddTimer={handleAddTimer}
+                            onPlayCard={handlePlayCard}
+                            onDropCard={handleDropCard}
+                            onZoomIn={handleZoomIn}
+                            onZoomOut={handleZoomOut}
+                            onResetZoom={handleResetZoom}
+                            onCenterOrigin={handleCenterOrigin}
+                            onToggleFollowPeer={handleToggleFollowPeer}
+                            onStopFollowing={handleStopFollowing}
+                            onShowPeople={() => {
+                              showPanel('people');
+                            }}
+                          />
+                        </>
+                      ) : activity === 'watch' ? (
+                        <WatchTogether
+                          item={watchItem}
+                          onStart={handleAddVideo}
+                          onQueue={handleQueueVideo}
+                          onUnqueue={handleUnqueueVideo}
+                          onPlayNext={handlePlayNextVideo}
+                          onPlayback={handleVideoPlayback}
+                          onStop={handleRemoveItem}
+                        />
+                      ) : race && mySessionId ? (
+                        <Suspense fallback={<ActivityLoading label="Loading the race" />}>
+                          <BeanRace
+                            race={race}
+                            finishes={raceFinishes}
+                            me={raceMe}
+                            faces={raceFaces}
+                            subscribeBeans={subscribeBeans}
+                            onSendBean={handleSendBean}
+                            onStart={handleStartRace}
+                            onFinish={handleFinishRace}
+                            onRaceAgain={handleOpenRace}
+                            onLeave={handleCloseActivity}
+                          />
+                        </Suspense>
+                      ) : (
+                        <ActivityLoading label="Loading the race" />
+                      )}
+                      <ActivityHeader name={ACTIVITY_NAMES[activity]} onClose={handleCloseActivity} />
+                    </section>
+                    {filmstripBeside && showStrip ? (
+                      <Filmstrip
+                        participants={participants}
+                        screens={screens}
+                        speaking={speaking}
+                        vertical
+                        pinnedId={pinned}
+                        onPickScreen={handleCloseActivity}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+                    <ConferenceGrid
+                      participants={participants}
+                      screens={screens}
+                      speaking={speaking}
+                      layout={layout}
+                      featuredId={lastSpeaker}
+                      pinnedId={pinned}
+                      copied={copied}
+                      onCopyLink={handleCopyLink}
+                      onTogglePin={handleTogglePin}
+                    />
+                  </div>
+                )}
+                {activity === 'playground' ? null : <FloatingReactions reactions={floating} />}
+                {panel === 'chat' ? null : (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 16,
+                      bottom: activity === 'playground' ? 72 : 16,
+                      zIndex: 36,
+                      maxWidth: 'calc(100% - 32px)',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <ChatOverlay
+                      messages={messages}
+                      recentMessageIds={recentMessageIds}
+                      events={tableEvents}
+                      mySessionId={mySessionId}
+                      open={false}
+                      connecting={status.phase === 'connecting'}
+                      onSend={handleSendChat}
+                      onClose={() => undefined}
+                    />
+                  </div>
+                )}
+                {race && activity !== 'race' ? <RaceInvite race={race} hostName={raceHostName} onJoin={handleJoinRace} /> : null}
+              </main>
+              {panel ? (
+                <SidePanel
+                  view={panel}
+                  overlay={!panelBeside}
+                  participants={participants}
+                  activity={activity}
+                  race={raceSummary}
+                  watch={watchSummary}
+                  messages={messages}
+                  mySessionId={mySessionId}
+                  connecting={status.phase === 'connecting'}
+                  copied={copied}
+                  onChangeView={showPanel}
+                  onClose={() => {
+                    showPanel(null);
+                  }}
+                  onSelectActivity={handleSelectActivity}
+                  onCloseActivity={handleCloseActivity}
+                  onSendChat={handleSendChat}
+                  onCopyLink={handleCopyLink}
+                />
+              ) : null}
+              {audioBlocked ? (
+                <AudioBlockedPill
+                  onPress={() => {
+                    for (const player of document.querySelectorAll<HTMLAudioElement>('audio[data-remote-audio]')) void player.play();
+                    setAudioBlocked(false);
+                  }}
+                />
+              ) : null}
+            </div>
+            <div style={{ position: 'relative', flex: 'none' }}>
+              {reactionsOpen || moreView ? (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: '100%',
+                    left: 0,
+                    right: 0,
+                    display: 'flex',
+                    justifyContent: 'center',
+                    padding: 8,
+                    zIndex: 50,
+                  }}
+                >
+                  {reactionsOpen ? (
+                    <ReactionPicker
+                      handRaised={handRaised}
+                      onReact={handleReact}
+                      onWave={handleWave}
+                      onConfetti={handleConfetti}
+                      onToggleHand={handleToggleHand}
+                      onStartCursorNote={
+                        activity === 'playground'
+                          ? () => {
+                              setReactionsOpen(false);
+                              handleStartCursorNote();
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : moreView === 'layout' ? (
+                    <LayoutPanel
+                      layout={layout}
+                      onChange={handleChangeLayout}
+                      onClose={() => {
+                        setMoreView(null);
+                      }}
+                    />
+                  ) : moreView === 'profile' ? (
+                    <ProfileSettings
+                      roomId={roomId}
+                      profile={profile}
+                      onUpdateProfile={handleUpdateProfile}
+                      onUploadAvatar={handleUploadAvatar}
+                      onChangeRoom={handleChangeRoom}
+                      onClose={() => {
+                        setMoreView(null);
+                      }}
+                    />
+                  ) : (
+                    <MoreMenu
+                      copied={copied}
+                      peopleCount={participants.length}
+                      presenting={localScreenStream !== null}
+                      onTogglePresent={
+                        compact && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+                          ? () => {
+                              setMoreView(null);
+                              handleToggleScreenShare();
+                            }
+                          : undefined
+                      }
+                      onShowPeople={
+                        compact
+                          ? () => {
+                              setMoreView(null);
+                              showPanel('people');
+                            }
+                          : undefined
+                      }
+                      onEditProfile={() => {
+                        setMoreView('profile');
+                      }}
+                      onChangeLayout={() => {
+                        setMoreView('layout');
+                      }}
+                      onCopyLink={() => {
+                        handleCopyLink();
+                        setMoreView(null);
+                      }}
+                      onToggleScheme={() => {
+                        handleToggleScheme();
+                        setMoreView(null);
+                      }}
+                    />
+                  )}
+                </div>
+              ) : null}
+              {notice ? <NoticeToast text={notice} /> : null}
+              <ControlBar
+                roomId={roomId}
+                compact={compact}
+                tight={windowWidth < 360}
+                micOn={localCamera?.active === true && localCamera.micEnabled}
+                camOn={localCamera?.active === true && localCamera.camEnabled}
+                mediaBusy={cameraBusy}
+                presenting={localScreenStream !== null}
+                handRaised={handRaised}
+                reactionsOpen={reactionsOpen}
+                moreOpen={moreView !== null}
+                panel={panel}
+                unreadChat={unreadChat}
+                peopleCount={participants.length}
+                onToggleMic={handleToggleLocalMic}
+                onToggleCam={handleToggleLocalCam}
+                onTogglePresent={handleToggleScreenShare}
+                onToggleReactions={() => {
+                  setMoreView(null);
+                  setReactionsOpen((open) => !open);
+                }}
+                onToggleHand={handleToggleHand}
+                onToggleMore={() => {
+                  setReactionsOpen(false);
+                  setMoreView((current) => (current ? null : 'menu'));
+                }}
+                onLeave={handleLeave}
+                onTogglePanel={handleTogglePanel}
+              />
+            </div>
+            <RemoteAudio streams={remoteAudio} onBlockedChange={setAudioBlocked} />
+          </div>
+        )}
+        <TipHost />
+        {menu ? <ContextMenu point={menu.point} entries={menu.entries} onClose={handleCloseMenu} /> : null}
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          aria-label="Choose photos to add"
+          onChange={(event) => {
+            handleAddImages([...(event.target.files ?? [])], imagePickPointRef.current);
+            event.target.value = '';
+          }}
+        />
+      </AvatarImagesContext>
+    </KitThemeProvider>
+  );
+}

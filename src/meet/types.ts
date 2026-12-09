@@ -1,0 +1,25 @@
+import type { Activity } from '../presence';
+
+export interface Participant {
+  id: string;
+  name: string;
+  color: string;
+  avatar: string;
+  isMe: boolean;
+  stream: MediaStream | null;
+  camOn: boolean;
+  micOn: boolean;
+  hand: boolean;
+  activity: Activity | null;
+}
+
+export interface ScreenShare {
+  id: string;
+  ownerName: string;
+  isMe: boolean;
+  stream: MediaStream | null;
+}
+
+export type SidePanelView = 'activities' | 'chat' | 'people';
+
+export const ACTIVITY_NAMES: Record<Activity, string> = { playground: 'Playground', race: 'Obstacle race', watch: 'Watch together' };
