@@ -15,6 +15,7 @@ export interface AssetSpec {
   pins: readonly (readonly [Vec2, Vec2])[];
   rows?: readonly Vec2[];
   columns?: readonly Vec2[];
+  bend?: number;
   surface: Surface;
   controls: readonly number[];
   reach: number;
@@ -38,7 +39,7 @@ const LIPS = [61, 291, 0, 37, 267, 40, 270, 13, 14, 17, 84, 314, 91, 321];
 const NOSE = [2, 98, 327, 168, 6, 4];
 const EYES = [33, 133, 362, 263, 168];
 
-const SHELL: Surface = { kind: 'shell', center: [0, -0.3, 1.35], radius: [1.4, 1.8, 1.7] };
+const SHELL: Surface = { kind: 'shell', center: [0, -0.3, 1.65], radius: [1.25, 1.8, 2] };
 
 const lens = (left: Vec2, right: Vec2, size: Vec2, spread: number, drop: number): Pick<AssetSpec, 'size' | 'pins'> => ({
   size,
@@ -104,7 +105,7 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   cap: {
     id: 'cap',
     size: [640, 433],
-    pins: pins([2, 414, -1.4, -0.5], [637, 414, 1.4, -0.5]),
+    pins: pins([2, 425, -1.26, -0.43], [637, 425, 1.26, -0.43], [320, 22, 0, -1.92]),
     surface: SHELL,
     controls: HEAD,
     reach: 0.6,
@@ -114,7 +115,13 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   'cap-back': {
     id: 'cap-back',
     size: [640, 491],
-    pins: pins([4, 440, -1.4, -0.7], [636, 440, 1.4, -0.7]),
+    pins: pins([2, 430, -1.25, -0.84], [637, 430, 1.25, -0.84]),
+    rows: [
+      [22, -1.95],
+      [265, -1.35],
+      [483, -0.68],
+    ],
+    bend: 0.26,
     surface: SHELL,
     controls: HEAD,
     reach: 0.6,
@@ -124,7 +131,8 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   bob: {
     id: 'bob',
     size: [640, 420],
-    pins: pins([81, 252, -1.28, -0.92], [556, 252, 1.28, -0.92]),
+    pins: pins([79, 255, -1.25, -1.06], [558, 255, 1.25, -1.06], [320, 3, 0, -2]),
+    bend: 0.1,
     surface: SHELL,
     controls: HEAD,
     reach: 0.6,
