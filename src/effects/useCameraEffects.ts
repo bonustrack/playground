@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Pipeline } from './pipeline';
 import { hasEffects, type EffectSettings } from './settings';
+import { setFailedEffects, setPendingEffects, shownCamera } from './status';
 
 export function useCameraEffects(stream: MediaStream | null, settings: EffectSettings, onUnavailable: () => void): MediaStream | null {
   const videoTrack = stream?.getVideoTracks().find((track) => track.readyState === 'live') ?? null;
@@ -21,6 +22,8 @@ export function useCameraEffects(stream: MediaStream | null, settings: EffectSet
 
   useEffect(() => {
     if (!wanted || !videoTrack || !stream) return;
+    const chosen = settingsRef.current;
+    setPendingEffects(chosen.background === 'none' ? chosen.filters : [chosen.background, ...chosen.filters]);
     let cancelled = false;
     let pipeline: Pipeline | null = null;
     const fail = (): void => {
@@ -42,11 +45,26 @@ export function useCameraEffects(stream: MediaStream | null, settings: EffectSet
       cancelled = true;
       pipeline?.stop();
       pipelineRef.current = null;
+      setPendingEffects([]);
+      setFailedEffects([]);
     };
   }, [stream, videoTrack, wanted]);
 
   const audioOnly = useMemo(() => (stream ? new MediaStream(stream.getAudioTracks()) : null), [stream]);
-  if (!wanted) return stream;
-  const live = ready?.source === videoTrack && ready.stream.getVideoTracks().every((track) => track.readyState === 'live');
-  return live && ready ? ready.stream : audioOnly;
+  const live = wanted && ready?.source === videoTrack && ready.stream.getVideoTracks().every((track) => track.readyState === 'live');
+  const shown = !wanted ? stream : live && ready ? ready.stream : settings.background === 'none' ? stream : audioOnly;
+  const on = videoTrack?.enabled === true;
+
+  useEffect(() => {
+    shownCamera.set({ stream: shown, on });
+  }, [shown, on]);
+
+  useEffect(
+    () => () => {
+      shownCamera.set({ stream: null, on: false });
+    },
+    [],
+  );
+
+  return shown;
 }

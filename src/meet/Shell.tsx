@@ -10,6 +10,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import type { TranscriptLine } from '../board';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
+import { BACKGROUNDS, FILTER_SLOTS, FILTERS } from '../effects/settings';
 import { ICON_SIZE } from '../ui';
 import { downloadTranscript } from './Transcript';
 
@@ -85,20 +86,43 @@ export function ActivityLoading({ label }: { label: string }): React.ReactElemen
   );
 }
 
-export function TilesLoading(): React.ReactElement {
+function SkeletonSection({ title, count, main = false }: { title: string; count: number; main?: boolean }): React.ReactElement {
   const palette = useKitPalette();
   return (
-    <div role="status" aria-label="Loading visual effects" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {[9, 8].map((count, section) => (
-        <div key={section} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="pg-skeleton" style={{ width: 96, height: 14, borderRadius: 7, backgroundColor: palette.border }} />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 70px)', gap: 6 }}>
-            {Array.from({ length: count }, (_, index) => (
-              <div key={index} className="pg-skeleton" style={{ width: 64, height: 64, margin: 3, borderRadius: 10, backgroundColor: palette.border }} />
-            ))}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ minHeight: 32, display: 'flex', alignItems: 'center' }}>
+        <span style={{ fontFamily: fontName.head, fontSize: main ? 18 : 15, lineHeight: main ? '24px' : '20px', color: palette.link }}>{title}</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 70px)', justifyContent: 'space-between', gap: 6, paddingTop: 2 }}>
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} style={{ width: 70, height: 70, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="pg-skeleton" style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: palette.border }} />
           </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function TilesLoading({ panel = false }: { panel?: boolean }): React.ReactElement {
+  const palette = useKitPalette();
+  return (
+    <div role="status" aria-label="Loading visual effects" style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4, paddingRight: 4 }}>
+      {panel ? (
+        <div style={{ paddingBottom: 10, marginBottom: -8 }}>
+          <div className="pg-skeleton" style={{ width: '100%', maxHeight: '34vh', aspectRatio: '16 / 9', borderRadius: 16, backgroundColor: palette.inputBg }} />
         </div>
-      ))}
+      ) : null}
+      <SkeletonSection title="Background" count={BACKGROUNDS.length} main />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>Filters</span>
+          <div className="pg-skeleton" style={{ width: 136, height: 32, borderRadius: 999, backgroundColor: palette.border }} />
+        </div>
+        {FILTER_SLOTS.map((slot) => (
+          <SkeletonSection key={slot.id} title={slot.label} count={FILTERS.filter((option) => option.slot === slot.id).length} />
+        ))}
+      </div>
     </div>
   );
 }
