@@ -10,6 +10,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDismiss } from '../components/useDismiss';
 import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
@@ -607,6 +608,11 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   const [showOdds, setShowOddsState] = useState(readShowOdds);
   const [muted, setMutedState] = useState(isMuted);
   const [sheet, setSheet] = useState<'history' | 'settings' | 'menu' | 'leave' | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const closeMenu = useCallback((): void => {
+    setSheet((current) => (current === 'menu' ? null : current));
+  }, []);
+  useDismiss(menuRef, sheet === 'menu', closeMenu);
   const [buyIn, setBuyIn] = useState<{ seat: number } | { topUp: true } | null>(null);
   const [tableLoaded, setTableLoaded] = useState(false);
   const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
@@ -1142,7 +1148,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
               />
             ) : null}
             {mySeat !== null || tight ? (
-              <div style={{ position: 'relative' }}>
+              <div ref={menuRef} style={{ position: 'relative' }}>
                 <IconButton label="Poker menu" icon={IconDotGrid1x3Horizontal} active={sheet === 'menu'} onPress={() => setSheet(sheet === 'menu' ? null : 'menu')} />
                 {sheet === 'menu' ? (
                   <div role="menu" aria-label="Poker menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 30, display: 'flex', minWidth: 220 }}>

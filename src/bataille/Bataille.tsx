@@ -8,7 +8,8 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from '../components/useDismiss';
 import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
@@ -37,6 +38,11 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
   const model = useBataille(props);
   const { game, actions } = model;
   const [sheet, setSheet] = useState<'rules' | 'settings' | 'menu' | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const closeMenu = useCallback((): void => {
+    setSheet((current) => (current === 'menu' ? null : current));
+  }, []);
+  useDismiss(menuRef, sheet === 'menu', closeMenu);
   const [muted, setMutedState] = useState(isMuted);
   const [lobbyFor, setLobbyFor] = useState<string | null>(null);
 
@@ -157,7 +163,7 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
             />
           ) : null}
           {inGame ? (
-            <div style={{ position: 'relative' }}>
+            <div ref={menuRef} style={{ position: 'relative' }}>
               <RoundButton
                 label="Game menu"
                 icon={IconDotGrid1x3Horizontal}

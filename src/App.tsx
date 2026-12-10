@@ -62,6 +62,7 @@ import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
 import type { TileEffects } from './meet/ParticipantTile';
 import { useTabBadge } from './meet/useTabBadge';
+import { useDismiss } from './components/useDismiss';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
 import { Captions, TranscriptView, type DeviceTranscription, type LiveCaption } from './meet/Transcript';
@@ -151,6 +152,8 @@ const STACK_OFFSET = 24;
 const REACTION_SPREAD = 12;
 const CURSOR_NOTE_LIFETIME_MS = 6000;
 const NOTICE_LIFETIME_MS = 5000;
+const POPOVER_TOGGLES =
+  '[aria-label="More options"], [aria-label="Close more options"], [aria-label="Send a reaction"], [aria-label="Close reactions"]';
 const NO_APP_STATE: Readonly<Record<string, JsonValue>> = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
@@ -1681,6 +1684,13 @@ export function App(): React.ReactElement {
 
   useTabBadge({ people: peers, inCall: phase === 'joined', active: phase !== 'left' });
 
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const closePopover = useCallback((): void => {
+    setReactionsOpen(false);
+    setMoreView(null);
+  }, []);
+  useDismiss(popoverRef, reactionsOpen || moreView === 'menu' || moreView === 'layout', closePopover, POPOVER_TOGGLES);
+
   const support = checkSupport();
   const connection = useConnectionStatus({ session: status, roomId, lobbyPeople: lobbyPeers });
   const roomConnecting = connection.phase === 'starting' || connection.phase === 'looking';
@@ -2561,6 +2571,7 @@ export function App(): React.ReactElement {
             <div style={{ position: 'relative', flex: 'none' }}>
               {reactionsOpen || moreView ? (
                 <div
+                  ref={popoverRef}
                   style={{
                     position: 'absolute',
                     bottom: '100%',
