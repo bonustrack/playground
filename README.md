@@ -17,7 +17,7 @@ A serverless multiplayer dot-grid playground built as a static site with `@stage
 - Poker (no-limit Texas hold'em, 2 to 9 seats) with a locked deck: every player's browser adds its own lock and shuffles, and a card opens only when the other players unlock it, so hands stay hidden (`src/poker/`)
 - Chess with clocks, premoves, arrows, takebacks, a computer opponent and a game review; the Stockfish engine downloads only when it is needed (`src/chess/`)
 - Mister White, the word game where one player does not know the word, with secret cards and sealed votes (`src/misterwhite/`)
-- Camera backgrounds (two blurs, 12 photos or your own image) and photo filters that combine (hats, hair, glasses, beards, mustaches, a mask, a cigarette), run in the browser with MediaPipe (`src/effects/`)
+- Camera backgrounds (two blurs, 12 photos or your own image) and photo filters that combine (hats, hair, glasses, 12 beards, 9 mustaches, a mask, a cigarette, with hair and beard colors), run in the browser with MediaPipe (`src/effects/`)
 - Right click (long press on touch) menu for the canvas and everything on it
 - Dice, a coin and a spinner whose results come from every player's device (commit, then reveal), so nobody can pick the outcome (`src/rollEngine.ts`)
 - The die and the coin are thrown in 3D with Three.js and a physics simulation, loaded only when one is on the canvas; the simulated throw is relabelled so it lands on the fair result (`src/components/DiceLayer.tsx`)
@@ -26,6 +26,7 @@ A serverless multiplayer dot-grid playground built as a static site with `@stage
 - Screen sharing as a tile on the canvas
 - Webcams in a fixed strip at the top left, outside the canvas; the camera is requested as soon as you join a room
 - An obstacle race in 3D (Three.js and cannon-es, loaded on demand): everyone in the room races jelly beans over moving platforms, sweepers, punching walls, falling tiles, spinning disks and fake doors, with checkpoints, a shared countdown and a finish order (`src/race/`)
+- Sunset City, an open-world 3D game loaded on demand: everyone plays a jelly bean wearing their camera face, with cars to drive or steal, weapons, pedestrians, traffic, police and a wanted level, day and night, and buildings to walk into (gun stores, 24/7 markets, a club, a hotel with a rooftop, a bank, a car garage and a barber with a dozen beard and mustache styles); every sound is generated in the browser (`src/city/`)
 - Profile with a name, a color and an avatar (a blockie from Stamp or an uploaded image), saved in `localStorage`
 - Responsive HUD for phones and tablets: one top bar and one bottom bar
 - Light and dark themes powered by `@stage-labs/kit` (`KitThemeProvider`, Calibre typography, Central Icons, and Kit components)

@@ -28,7 +28,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
   },
   misterwhite: {
     name: 'Mister White',
-    detail: 'Spot who is bluffing about the secret word',
+    detail: 'Word game: spot who is bluffing',
     action: 'Play',
     tint: '#5b5bd6',
     Component: lazy(() => import('../misterwhite/MisterWhite')),
