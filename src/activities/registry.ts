@@ -7,6 +7,7 @@ export interface GenericActivityDefinition {
   name: string;
   detail: string;
   action: string;
+  players: string;
   tint: string;
   Component: LazyExoticComponent<ComponentType<ActivityProps>>;
 }
@@ -16,6 +17,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     name: 'Poker',
     detail: "Texas hold'em, nobody can peek",
     action: 'Play',
+    players: '2–9',
     tint: '#1f8a4c',
     Component: lazy(() => import('../poker/Poker')),
   },
@@ -23,6 +25,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     name: 'Chess',
     detail: 'Play a friend or the computer',
     action: 'Play',
+    players: '1–2',
     tint: '#8a5a2b',
     Component: lazy(() => import('../chess/Chess')),
   },
@@ -30,6 +33,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     name: 'Mister White',
     detail: 'Word game: spot who is bluffing',
     action: 'Play',
+    players: '3–20',
     tint: '#5b5bd6',
     Component: lazy(() => import('../misterwhite/MisterWhite')),
   },
@@ -37,6 +41,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     name: 'Bataille corse',
     detail: 'Flip, spot the double, slap first',
     action: 'Play',
+    players: '1–8',
     tint: '#c2412d',
     Component: lazy(() => import('../bataille/Bataille')),
   },

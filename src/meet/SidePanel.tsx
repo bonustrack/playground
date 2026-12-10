@@ -53,13 +53,14 @@ interface ActivityCardProps {
   tint: string;
   detail: string;
   action: string;
+  players: string;
   open: boolean;
   people: Participant[];
   onSelect: () => void;
   onClose: () => void;
 }
 
-function ActivityCard({ activity, icon, tint, detail, action, open, people, onSelect, onClose }: ActivityCardProps): React.ReactElement {
+function ActivityCard({ activity, icon, tint, detail, action, players, open, people, onSelect, onClose }: ActivityCardProps): React.ReactElement {
   const palette = useKitPalette();
   const name = ACTIVITY_NAMES[activity];
   return (
@@ -90,7 +91,17 @@ function ActivityCard({ activity, icon, tint, detail, action, open, people, onSe
         <Glyph icon={icon} size={ICON_SIZE} color="#ffffff" />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-        <Text text={name} size="xs" fontWeight="semibold" color="link" truncate />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <div style={{ minWidth: 0, flexShrink: 1 }}>
+            <Text text={name} size="xs" fontWeight="semibold" color="link" truncate />
+          </div>
+          <div
+            aria-label={`${players} players`}
+            style={{ flex: 'none', padding: '0 6px', borderRadius: 999, border: `1px solid ${palette.border}`, display: 'flex', alignItems: 'center' }}
+          >
+            <Text text={`${players} players`} size="3xs" color="secondary" />
+          </div>
+        </div>
         <Text text={detail} size="3xs" color="secondary" truncate />
       </div>
       {people.length > 0 ? (
@@ -415,6 +426,7 @@ export function SidePanel({
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <ActivityCard
             activity="playground"
+            players="1+"
             icon={IconPaintBrush}
             tint="#7b5cff"
             detail={playgroundDetail}
@@ -428,6 +440,7 @@ export function SidePanel({
           />
           <ActivityCard
             activity="watch"
+            players="1+"
             icon={IconYoutube}
             tint="#ff3b30"
             detail={watch.detail}
@@ -441,6 +454,7 @@ export function SidePanel({
           />
           <ActivityCard
             activity="city"
+            players="1+"
             icon={IconGamepad}
             tint="#ff8a3d"
             detail={inCity.length === 0 ? 'Open world: drive, run and blast' : `${inCity.length} playing`}
@@ -454,6 +468,7 @@ export function SidePanel({
           />
           <ActivityCard
             activity="race"
+            players="1+"
             icon={IconFlag1}
             tint="#ff4f8b"
             detail={race.detail}
@@ -476,6 +491,7 @@ export function SidePanel({
                 tint={definition.tint}
                 detail={playing.length === 0 ? definition.detail : `${playing.length} playing`}
                 action={definition.action}
+                players={definition.players}
                 open={activity === id}
                 people={playing}
                 onSelect={() => {
