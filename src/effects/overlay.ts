@@ -63,43 +63,29 @@ void main() {
   color = vec4(rgb * light * a, a);
 }`;
 
-const UNDERLAY_VERTEX = `#version 300 es
-in vec2 position;
-void main() {
-  gl_Position = vec4(position, 0.0, 1.0);
-}`;
-
-const UNDERLAY_FRAGMENT = `#version 300 es
-precision highp float;
+const LINING_FRAGMENT = `#version 300 es
+precision mediump float;
 uniform sampler2D image;
-uniform sampler2D person;
-uniform vec2 size;
-uniform vec2 anchor;
-uniform float scale;
+uniform sampler2D inside;
 uniform vec4 area;
 uniform vec2 tile;
-uniform vec3 region;
-uniform vec2 tilt;
-uniform float lod;
+uniform vec4 hole;
+uniform float shade;
 uniform vec3 light;
 uniform float opacity;
+in vec2 uv;
 out vec4 color;
 float wave(float t) {
   return 1.0 - abs(fract(t * 0.5) * 2.0 - 1.0);
 }
 void main() {
-  vec2 screen = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec2 body = (screen - anchor) / scale;
-  vec2 head = body - vec2(0.0, 0.4);
-  vec2 local = vec2(tilt.x * head.x + tilt.y * head.y, -tilt.y * head.x + tilt.x * head.y) + vec2(0.0, 0.4);
-  float below = smoothstep(region.x, region.x + 0.25, local.y);
-  float side = smoothstep(region.y, region.y + 0.25, abs(local.x));
-  float chest = smoothstep(region.z, region.z + 0.35, body.y);
-  float a = below * max(side, chest) * smoothstep(0.08, 0.7, texture(person, screen / size).a) * opacity;
+  vec2 spot = (uv - hole.xy) / hole.zw;
+  float a = smoothstep(0.3, 0.7, texture(inside, uv).r) * (1.0 - smoothstep(0.5, 0.85, spot.y)) * opacity;
   if (a <= 0.004) discard;
-  vec4 texel = textureLod(image, area.xy + area.zw * vec2(wave(body.x / tile.x), wave(body.y / tile.y)), lod);
+  vec4 texel = texture(image, area.xy + area.zw * vec2(wave(uv.x / tile.x + 0.5), wave(uv.y / tile.y)), 1.0);
   vec3 rgb = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
-  color = vec4(rgb * light * a, a);
+  rgb *= shade * mix(0.55, 1.0, smoothstep(0.7, 1.1, length(spot))) * light;
+  color = vec4(rgb * a, a);
 }`;
 
 const GUARD_FRAGMENT = `#version 300 es
@@ -129,29 +115,64 @@ function rampFor(color: HairColor): Float32Array | null {
 
 const GUARD = [127, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356, 300, 293, 334, 296, 336, 9, 107, 66, 105, 63, 70];
 
+const FACE = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
+
 const at = (values: ArrayLike<number>, index: number): number => values[index] ?? 0;
 
-const FIT_RANGE = [0.65, 1.05] as const;
+const FIT_RANGE = [0.65, 1.6] as const;
 const FIT_GUESS = 0.85;
 const FIT_RATE = 0.15;
+const RISE_SLOPE = 1.55;
+const RISE_MARGIN = 0.2;
 
-function shoulders(pose: Pose, person: ImageData, width: number, height: number, rows: readonly Vec2[]): number | null {
+const solidAt = (person: ImageData, x: number, y: number): boolean => at(person.data, (y * person.width + x) * 4 + 3) >= 128;
+
+function shoulders(pose: Pose, person: ImageData, width: number, height: number, rows: readonly Vec2[], lift: number): number | null {
   const [hx, hy] = bodyAnchor(pose);
   const sx = person.width / width;
   const sy = person.height / height;
   const column = Math.round(hx * sx);
-  const solid = (x: number, y: number): boolean => at(person.data, (y * person.width + x) * 4 + 3) >= 128;
-  for (let index = rows.length - 1; index >= 0; index--) {
-    const [row, half] = rows[index] ?? [0, 1];
-    const y = Math.round((hy + pose.scale * row) * sy);
-    if (y < 0 || y >= person.height - 1 || column < 0 || column >= person.width || !solid(column, y)) continue;
+  let widest: number | null = null;
+  for (const [row, half] of rows) {
+    const y = Math.round((hy + pose.scale * (row - lift)) * sy);
+    if (y < 0 || y >= person.height - 1 || column < 0 || column >= person.width || !solidAt(person, column, y)) continue;
     let left = column;
     let right = column;
-    while (left > 0 && solid(left - 1, y)) left--;
-    while (right < person.width - 1 && solid(right + 1, y)) right++;
-    return (right - left + 1) / sx / (2 * pose.scale * half);
+    while (left > 0 && solidAt(person, left - 1, y)) left--;
+    while (right < person.width - 1 && solidAt(person, right + 1, y)) right++;
+    widest = Math.max(widest ?? 0, (Math.max(column - left, right - column) + 0.5) / sx / (pose.scale * half));
   }
-  return null;
+  return widest;
+}
+
+function rise(pose: Pose, person: ImageData, width: number, height: number, widen: number, shoulder: { from: number; to: number; at: readonly Vec2[] }): number | null {
+  const [hx, hy] = bodyAnchor(pose);
+  const sx = person.width / width;
+  const sy = person.height / height;
+  const most = (shoulder.to - shoulder.from) / RISE_SLOPE;
+  let lift: number | null = null;
+  for (const [ax, ay] of shoulder.at) {
+    const share = (ay - shoulder.from) / (shoulder.to - shoulder.from);
+    const top = Math.max(0, Math.floor((hy + pose.scale * (ay - most * share)) * sy));
+    const bottom = Math.min(person.height - 1, Math.ceil((hy + pose.scale * ay) * sy));
+    for (const side of [-1, 1]) {
+      const column = Math.round((hx + side * pose.scale * ax * widen) * sx);
+      if (column < 0 || column >= person.width) continue;
+      let row = top;
+      while (row <= bottom && !solidAt(person, column, row)) row++;
+      const found = row > bottom ? 0 : Math.min(most, Math.max(0, (ay - (row / sy - hy) / pose.scale) / share + RISE_MARGIN));
+      lift = lift === null ? found : Math.min(lift, found);
+    }
+  }
+  return lift;
+}
+
+const ease = (current: number | null, target: number | null, fallback: number): number =>
+  current === null ? (target ?? fallback) : target === null ? current : current + (target - current) * FIT_RATE;
+
+interface Lining {
+  inside: WebGLTexture;
+  hole: [number, number, number, number];
 }
 
 interface Loaded {
@@ -162,7 +183,9 @@ interface Loaded {
   buffers: WebGLBuffer[];
   range: [number, number];
   ember: [number, number] | null;
-  fit: number;
+  fit: number | null;
+  lift: number | null;
+  lining: Lining | null;
   usedAt: number;
 }
 
@@ -208,7 +231,48 @@ function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string): 
   return program;
 }
 
-function study(image: HTMLImageElement, spec: AssetSpec): { occupied: (column: number, row: number) => boolean; range: [number, number] } {
+interface Inside {
+  data: Uint8Array;
+  width: number;
+  height: number;
+  hole: [number, number, number, number];
+}
+
+function enclose(data: Uint8ClampedArray, width: number, height: number): Inside | null {
+  const count = width * height;
+  const outside = new Uint8Array(count);
+  const queue: number[] = [];
+  for (let x = 0; x < width; x++) queue.push(x, (height - 1) * width + x);
+  for (let y = 0; y < height; y++) queue.push(y * width, y * width + width - 1);
+  while (queue.length > 0) {
+    const index = queue.pop() ?? 0;
+    if (outside[index] === 1 || at(data, index * 4 + 3) >= 250) continue;
+    outside[index] = 1;
+    const x = index % width;
+    if (x > 0) queue.push(index - 1);
+    if (x < width - 1) queue.push(index + 1);
+    if (index >= width) queue.push(index - width);
+    if (index < count - width) queue.push(index + width);
+  }
+  const out = (x: number, y: number): boolean => x < 0 || y < 0 || x >= width || y >= height || outside[y * width + x] === 1;
+  const mask = new Uint8Array(count);
+  let [x0, y0, x1, y1] = [width, height, -1, -1];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (out(x, y) || out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1)) continue;
+      mask[y * width + x] = 255;
+      if (at(data, (y * width + x) * 4 + 3) >= 128) continue;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  }
+  if (x1 < 0) return null;
+  return { data: mask, width, height, hole: [(x0 + x1 + 1) / 2 / width, (y0 + y1 + 1) / 2 / height, (x1 - x0 + 1) / 2 / width, (y1 - y0 + 1) / 2 / height] };
+}
+
+function study(image: HTMLImageElement, spec: AssetSpec): { occupied: (column: number, row: number) => boolean; range: [number, number]; inside: Inside | null } {
   const [columns, rows] = spec.grid;
   const width = columns * 4;
   const height = rows * 4;
@@ -216,7 +280,7 @@ function study(image: HTMLImageElement, spec: AssetSpec): { occupied: (column: n
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) return { occupied: () => true, range: [0, 1] };
+  if (!context) return { occupied: () => true, range: [0, 1], inside: null };
   context.drawImage(image, 0, 0, width, height);
   const data = context.getImageData(0, 0, width, height).data;
   const filled = new Uint8Array(columns * rows);
@@ -233,6 +297,7 @@ function study(image: HTMLImageElement, spec: AssetSpec): { occupied: (column: n
   levels.sort((a, b) => a - b);
   const low = levels[Math.floor(levels.length * 0.04)] ?? 0;
   const high = levels[Math.floor(levels.length * 0.985)] ?? 1;
+  const inside = spec.lining ? enclose(data, width, height) : null;
   const occupied = (column: number, row: number): boolean => {
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
@@ -241,9 +306,10 @@ function study(image: HTMLImageElement, spec: AssetSpec): { occupied: (column: n
         if (c >= 0 && r >= 0 && c < columns && r < rows && filled[r * columns + c] === 1) return true;
       }
     }
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) if (inside?.data[(row * 4 + dy) * width + column * 4 + dx]) return true;
     return false;
   };
-  return { occupied, range: [low, Math.max(low + 0.05, high)] };
+  return { occupied, range: [low, Math.max(low + 0.05, high)], inside };
 }
 
 export function createOverlay(): Overlay {
@@ -271,31 +337,19 @@ export function createOverlay(): Overlay {
     clipping: uniform(program, 'clipping'),
     contrast: uniform(program, 'contrast'),
   };
-  const guardSize = uniform(guardProgram, 'size');
-  const guardOffset = uniform(guardProgram, 'offset');
-  const underlayProgram = compile(gl, UNDERLAY_VERTEX, UNDERLAY_FRAGMENT);
-  const under = {
-    image: uniform(underlayProgram, 'image'),
-    person: uniform(underlayProgram, 'person'),
-    size: uniform(underlayProgram, 'size'),
-    anchor: uniform(underlayProgram, 'anchor'),
-    scale: uniform(underlayProgram, 'scale'),
-    area: uniform(underlayProgram, 'area'),
-    tile: uniform(underlayProgram, 'tile'),
-    region: uniform(underlayProgram, 'region'),
-    tilt: uniform(underlayProgram, 'tilt'),
-    lod: uniform(underlayProgram, 'lod'),
-    light: uniform(underlayProgram, 'light'),
-    opacity: uniform(underlayProgram, 'opacity'),
+  const liningProgram = compile(gl, VERTEX, LINING_FRAGMENT);
+  const line = {
+    size: uniform(liningProgram, 'size'),
+    offset: uniform(liningProgram, 'offset'),
+    image: uniform(liningProgram, 'image'),
+    inside: uniform(liningProgram, 'inside'),
+    area: uniform(liningProgram, 'area'),
+    tile: uniform(liningProgram, 'tile'),
+    hole: uniform(liningProgram, 'hole'),
+    shade: uniform(liningProgram, 'shade'),
+    light: uniform(liningProgram, 'light'),
+    opacity: uniform(liningProgram, 'opacity'),
   };
-  const underlayVao = gl.createVertexArray();
-  const underlayPositions = gl.createBuffer();
-  gl.bindVertexArray(underlayVao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, underlayPositions);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindVertexArray(null);
   const loaded = new Map<string, Loaded>();
   const residuals = residualBuffer();
   const personTexture = gl.createTexture();
@@ -311,25 +365,30 @@ export function createOverlay(): Overlay {
     lost = true;
   });
 
-  const guardVao = gl.createVertexArray();
-  const guardPositions = gl.createBuffer();
-  const guardFades = gl.createBuffer();
-  const guardIndices = gl.createBuffer();
-  const guardCount = GUARD.length;
-  const guardData = new Float32Array((guardCount * 2 + 1) * 2);
-  {
-    gl.bindVertexArray(guardVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, guardPositions);
-    gl.bufferData(gl.ARRAY_BUFFER, guardData.byteLength, gl.DYNAMIC_DRAW);
+  const release = (id: string): void => {
+    const item = loaded.get(id);
+    if (!item) return;
+    gl.deleteTexture(item.texture);
+    if (item.lining) gl.deleteTexture(item.lining.inside);
+    gl.deleteVertexArray(item.vao);
+    for (const buffer of item.buffers) gl.deleteBuffer(buffer);
+    loaded.delete(id);
+  };
+
+  const makeGuard = (list: readonly number[], soft: number): ((pose: Pose) => void) => {
+    const count = list.length;
+    const vao = gl.createVertexArray();
+    const positions = gl.createBuffer();
+    const data = new Float32Array((count * 2 + 1) * 2);
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+    gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const fades = new Float32Array(guardCount * 2 + 1);
+    const fades = new Float32Array(count * 2 + 1);
     fades[0] = 1;
-    for (let i = 0; i < guardCount; i++) {
-      fades[1 + i] = 1;
-      fades[1 + guardCount + i] = 0;
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, guardFades);
+    for (let i = 0; i < count; i++) fades[1 + i] = 1;
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, fades, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
@@ -338,105 +397,98 @@ export function createOverlay(): Overlay {
     gl.disableVertexAttribArray(3);
     gl.vertexAttrib1f(3, 0);
     const indices: number[] = [];
-    for (let i = 0; i < guardCount; i++) {
-      const j = (i + 1) % guardCount;
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
       indices.push(0, 1 + i, 1 + j);
-      indices.push(1 + i, 1 + guardCount + i, 1 + j, 1 + j, 1 + guardCount + i, 1 + guardCount + j);
+      indices.push(1 + i, 1 + count + i, 1 + j, 1 + j, 1 + count + i, 1 + count + j);
     }
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, guardIndices);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-  }
-
-  const release = (id: string): void => {
-    const item = loaded.get(id);
-    if (!item) return;
-    gl.deleteTexture(item.texture);
-    gl.deleteVertexArray(item.vao);
-    for (const buffer of item.buffers) gl.deleteBuffer(buffer);
-    loaded.delete(id);
+    const size = uniform(guardProgram, 'size');
+    const offset = uniform(guardProgram, 'offset');
+    return (pose) => {
+      const points = pose.points;
+      let cx = 0;
+      let cy = 0;
+      for (const index of list) {
+        cx += at(points, index * 3);
+        cy += at(points, index * 3 + 1);
+      }
+      cx /= count;
+      cy /= count;
+      const feather = pose.scale * soft;
+      data[0] = cx;
+      data[1] = cy;
+      list.forEach((index, i) => {
+        const x = at(points, index * 3);
+        const y = at(points, index * 3 + 1);
+        const length = Math.hypot(x - cx, y - cy) || 1;
+        const nx = (x - cx) / length;
+        const ny = (y - cy) / length;
+        data[2 + i * 2] = x - nx * feather;
+        data[3 + i * 2] = y - ny * feather;
+        data[2 + (count + i) * 2] = x + nx * feather;
+        data[3 + (count + i) * 2] = y + ny * feather;
+      });
+      gl.useProgram(guardProgram);
+      gl.uniform2f(size, canvas.width, canvas.height);
+      gl.uniform2f(offset, 0, 0);
+      gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, positions);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+      gl.drawElements(gl.TRIANGLES, count * 9, gl.UNSIGNED_SHORT, 0);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    };
   };
+  const drawGuard = makeGuard(GUARD, 0.05);
+  const cutFace = makeGuard(FACE, 0.08);
 
-  const drawGuard = (pose: Pose): void => {
-    const points = pose.points;
-    let cx = 0;
-    let cy = 0;
-    for (const index of GUARD) {
-      cx += at(points, index * 3);
-      cy += at(points, index * 3 + 1);
-    }
-    cx /= guardCount;
-    cy /= guardCount;
-    const feather = pose.scale * 0.05;
-    guardData[0] = cx;
-    guardData[1] = cy;
-    GUARD.forEach((index, i) => {
-      const x = at(points, index * 3);
-      const y = at(points, index * 3 + 1);
-      const length = Math.hypot(x - cx, y - cy) || 1;
-      const nx = (x - cx) / length;
-      const ny = (y - cy) / length;
-      guardData[2 + i * 2] = x - nx * feather;
-      guardData[3 + i * 2] = y - ny * feather;
-      guardData[2 + (guardCount + i) * 2] = x + nx * feather;
-      guardData[3 + (guardCount + i) * 2] = y + ny * feather;
-    });
-    gl.useProgram(guardProgram);
-    gl.uniform2f(guardSize, canvas.width, canvas.height);
-    gl.uniform2f(guardOffset, 0, 0);
-    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(guardVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, guardPositions);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, guardData);
-    gl.drawElements(gl.TRIANGLES, guardCount * 9, gl.UNSIGNED_SHORT, 0);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  };
-
-  const drawUnderlay = (item: Loaded, pose: Pose, options: DrawOptions): void => {
-    const layer = item.mesh.spec.underlay;
-    const pins = item.mesh.spec.pins;
-    if (!layer || !options.person || pins.length < 2) return;
-    const [[[x0], [u0]] = [[0, 0], [0, 0]], [[x1], [u1]] = [[1, 0], [1, 0]]] = pins;
-    const pixels = Math.abs((x1 - x0) / (u1 - u0 || 1));
+  const drawLining = (item: Loaded, options: DrawOptions): void => {
+    const lining = item.mesh.spec.lining;
+    if (!lining || !item.lining) return;
     const [width, height] = item.mesh.spec.size;
-    const [px, py, pw, ph] = layer.patch;
-    const [ax, ay] = bodyAnchor(pose);
-    gl.useProgram(underlayProgram);
-    gl.uniform1i(under.image, 0);
-    gl.uniform1i(under.person, 1);
-    gl.uniform2f(under.size, canvas.width, canvas.height);
-    gl.uniform2f(under.anchor, ax, ay);
-    gl.uniform1f(under.scale, pose.scale);
-    gl.uniform4f(under.area, px / width, py / height, pw / width, ph / height);
-    gl.uniform2f(under.tile, pw / pixels, ph / pixels);
-    gl.uniform3f(under.region, layer.neck, layer.side, layer.chest);
-    const roll = Math.atan2(at(pose.rotation, 3), at(pose.rotation, 0));
-    gl.uniform2f(under.tilt, Math.cos(roll), Math.sin(roll));
-    gl.uniform1f(under.lod, Math.max(0, Math.log2(pixels / Math.max(1, pose.scale))));
-    gl.uniform3fv(under.light, options.light);
-    gl.uniform1f(under.opacity, options.opacity);
+    const [px, py, pw, ph] = lining.patch;
+    gl.useProgram(liningProgram);
+    gl.uniform2f(line.size, canvas.width, canvas.height);
+    gl.uniform2f(line.offset, 0, 0);
+    gl.uniform1i(line.image, 0);
+    gl.uniform1i(line.inside, 2);
+    gl.uniform4f(line.area, px / width, py / height, pw / width, ph / height);
+    gl.uniform2f(line.tile, pw / width, ph / height);
+    gl.uniform4fv(line.hole, item.lining.hole);
+    gl.uniform1f(line.shade, lining.shade);
+    gl.uniform3fv(line.light, options.light);
+    gl.uniform1f(line.opacity, options.opacity);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, item.lining.inside);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, item.texture);
-    gl.bindVertexArray(underlayVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.useProgram(program);
+    gl.bindVertexArray(item.vao);
+    gl.drawElements(gl.TRIANGLES, item.mesh.indices.length, gl.UNSIGNED_SHORT, 0);
   };
 
-  const fitBody = (item: Loaded, pose: Pose, person: ImageData | null): number => {
-    const rows = item.mesh.spec.body?.fit;
-    if (!rows) return 1;
-    const measured = person ? shoulders(pose, person, canvas.width, canvas.height, rows) : null;
-    const target = measured === null ? null : Math.min(FIT_RANGE[1], Math.max(FIT_RANGE[0], measured));
-    item.fit = item.fit === 0 ? (target ?? FIT_GUESS) : target === null ? item.fit : item.fit + (target - item.fit) * FIT_RATE;
-    return item.fit;
+  const fitBody = (item: Loaded, pose: Pose, person: ImageData | null): [number, number] => {
+    const body = item.mesh.spec.body;
+    if (!body?.fit) return [1, 0];
+    const lifted = person && body.rise ? rise(pose, person, canvas.width, canvas.height, item.fit ?? FIT_GUESS, body.rise) : null;
+    item.lift = ease(item.lift, lifted, 0);
+    const measured = person ? shoulders(pose, person, canvas.width, canvas.height, body.fit, item.lift) : null;
+    item.fit = ease(item.fit, measured === null ? null : Math.min(FIT_RANGE[1], Math.max(FIT_RANGE[0], measured)), FIT_GUESS);
+    return [item.fit, item.lift];
+  };
+
+  const place = (item: Loaded, pose: Pose, person: ImageData | null): void => {
+    const [widen, lift] = fitBody(item, pose, person);
+    placeMesh(item.mesh, pose, residuals, widen, lift);
+    gl.bindBuffer(gl.ARRAY_BUFFER, item.positions);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, item.mesh.screen);
   };
 
   const drawAsset = (item: Loaded, pose: Pose, options: DrawOptions): void => {
     const { mesh } = item;
-    placeMesh(mesh, pose, residuals, fitBody(item, pose, options.person));
     gl.bindVertexArray(item.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, item.positions);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.screen);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, item.texture);
     const tint = mesh.spec.tint ? rampFor(mesh.spec.tint === 'hair' ? options.hairColor : options.beardColor) : null;
@@ -470,8 +522,19 @@ export function createOverlay(): Overlay {
       image.src = url;
       await image.decode();
       if (loaded.has(spec.id)) return;
-      const { occupied, range } = study(image, spec);
+      const { occupied, range, inside } = study(image, spec);
       const mesh = buildMesh(spec, occupied);
+      const lining = inside ? { inside: gl.createTexture(), hole: inside.hole } : null;
+      if (inside && lining) {
+        gl.bindTexture(gl.TEXTURE_2D, lining.inside);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, inside.width, inside.height, 0, gl.RED, gl.UNSIGNED_BYTE, inside.data);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      }
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -516,7 +579,9 @@ export function createOverlay(): Overlay {
         buffers: [positions, coords, fades, clips, indices],
         range,
         ember: spec.ember ? [spec.ember[0] / width, spec.ember[1] / height] : null,
-        fit: 0,
+        fit: null,
+        lift: null,
+        lining,
         usedAt: performance.now(),
       });
       if (loaded.size > KEEP) {
@@ -538,6 +603,18 @@ export function createOverlay(): Overlay {
         .map((spec) => ({ spec, item: loaded.get(spec.id), layer: LAYERS[slotOf(spec.id)] }))
         .filter((entry): entry is { spec: AssetSpec; item: Loaded; layer: number } => entry.item !== undefined)
         .sort((a, b) => a.layer - b.layer);
+      for (const { item } of ordered) place(item, pose, options.person);
+      if (options.person && ordered.some(({ spec }) => spec.clip)) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, personTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, options.person);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      for (const { item } of ordered) {
+        if (!item.lining) continue;
+        drawLining(item, options);
+        cutFace(pose);
+      }
       let guarded = false;
       let behind = false;
       gl.useProgram(program);
@@ -548,12 +625,6 @@ export function createOverlay(): Overlay {
       gl.uniform1f(u.contrast, TINT_CONTRAST);
       gl.uniform1f(u.opacity, options.opacity);
       gl.uniform3fv(u.light, options.light);
-      if (options.person && ordered.some(({ spec }) => spec.clip)) {
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, personTexture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, options.person);
-        gl.activeTexture(gl.TEXTURE0);
-      }
       for (const { spec, item } of ordered) {
         const isBehind = BEHIND_FACE.includes(slotOf(spec.id));
         if (!isBehind && behind && !guarded) {
@@ -563,7 +634,6 @@ export function createOverlay(): Overlay {
         }
         if (isBehind) behind = true;
         item.usedAt = performance.now();
-        drawUnderlay(item, pose, options);
         drawAsset(item, pose, options);
       }
       if (behind && !guarded) drawGuard(pose);
@@ -587,8 +657,6 @@ export function createOverlay(): Overlay {
     dispose() {
       for (const id of [...loaded.keys()]) release(id);
       gl.deleteTexture(personTexture);
-      gl.deleteBuffer(underlayPositions);
-      gl.deleteVertexArray(underlayVao);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };

@@ -18,6 +18,7 @@ export interface Mesh {
   hangs: Float32Array;
   drops: Float32Array;
   clips: Float32Array;
+  rises: Float32Array;
 }
 
 const at = (values: ArrayLike<number>, index: number): number => values[index] ?? 0;
@@ -130,6 +131,7 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
   const hangs = new Float32Array(count);
   const drops = new Float32Array(count);
   const clips = new Float32Array(count);
+  const rises = new Float32Array(count);
   const edge = (value: number, size: number | undefined): number => {
     if (!size) return 1;
     const t = Math.min(1, Math.max(0, value / size));
@@ -160,6 +162,7 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
         drops[vertex] = Math.max(0, y - spec.body.from);
       }
       if (spec.clip) clips[vertex] = ramp(y, spec.clip.from, spec.clip.to);
+      if (spec.body?.rise) rises[vertex] = Math.min(1, Math.max(0, (y - spec.body.rise.from) / (spec.body.rise.to - spec.body.rise.from)));
       const ranked = controls
         .map(([cx, cy], link) => ({ link, weight: Math.exp(-((cx - x) ** 2 + (cy - y) ** 2) / spread) }))
         .sort((p, q) => q.weight - p.weight)
@@ -182,7 +185,7 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
       triangles.push(p, q, r, q, s, r);
     }
   }
-  return { spec, count, uv, base, links, weights, indices: new Uint16Array(triangles), screen: new Float32Array(count * 2), fades, hangs, drops, clips };
+  return { spec, count, uv, base, links, weights, indices: new Uint16Array(triangles), screen: new Float32Array(count * 2), fades, hangs, drops, clips, rises };
 }
 
 const scratch = new Float64Array(3);
@@ -195,8 +198,8 @@ export function bodyAnchor(pose: Pose): [number, number] {
   return [at(point, 0) - pose.scale * HEAD_CENTER[0], at(point, 1) - pose.scale * HEAD_CENTER[1]];
 }
 
-export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen = 1): void {
-  const { spec, count, base, links, weights, screen, hangs, drops } = mesh;
+export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen = 1, lift = 0): void {
+  const { spec, count, base, links, weights, screen, hangs, drops, rises } = mesh;
   const controls = spec.controls;
   for (let link = 0; link < controls.length; link++) {
     const index = controls[link] ?? 0;
@@ -253,7 +256,7 @@ export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen
       py += weight * at(residuals, link * 2 + 1);
     }
     screen[vertex * 2] = px;
-    screen[vertex * 2 + 1] = py;
+    screen[vertex * 2 + 1] = py - s * lift * at(rises, vertex);
   }
 }
 
