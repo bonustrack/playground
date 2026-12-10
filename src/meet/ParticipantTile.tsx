@@ -163,7 +163,16 @@ export function ParticipantTile({
         </span>
       ) : null}
       {actions > 0 ? (
-        <div style={{ position: 'absolute', right: 8, bottom: 8, display: 'flex', gap: ACTION_GAP }}>
+        <div
+          style={{
+            position: 'absolute',
+            right: 8,
+            bottom: 8,
+            display: 'flex',
+            flexDirection: fxLit || !pinned ? 'row-reverse' : 'row',
+            gap: ACTION_GAP,
+          }}
+        >
           {fx ? (
             <HoverTip label={fxLabel}>
               <button
