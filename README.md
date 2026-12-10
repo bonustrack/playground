@@ -14,7 +14,10 @@ A serverless multiplayer dot-grid playground built as a static site with `@stage
 - Room chat in the style of StarCraft 2: `Enter` opens an input at the bottom, messages float for ten seconds, and reopening shows the history
 - Tooltips with key hints on every control, and shortcuts for tools, adding things, layering, chat and reactions
 - Shared webcam tiles with audio, and a chime when someone joins or leaves the room
-- Playing cards with a locked deck: every player's browser adds its own lock and shuffles, a card opens only when all the other players unlock it, and each unlock carries a proof, so hands stay hidden and each card exists once (`src/cardCrypto.ts`, `src/deckEngine.ts`)
+- Poker (no-limit Texas hold'em, 2 to 9 seats) with a locked deck: every player's browser adds its own lock and shuffles, and a card opens only when the other players unlock it, so hands stay hidden (`src/poker/`)
+- Chess with clocks, premoves, arrows, takebacks, a computer opponent and a game review; the Stockfish engine downloads only when it is needed (`src/chess/`)
+- Mister White, the word game where one player does not know the word, with secret cards and sealed votes (`src/misterwhite/`)
+- Camera backgrounds (two blurs, 12 photos or your own image) and photo filters that combine (hats, hair, glasses, beards, mustaches, a mask, a cigarette), run in the browser with MediaPipe (`src/effects/`)
 - Right click (long press on touch) menu for the canvas and everything on it
 - Dice, a coin and a spinner whose results come from every player's device (commit, then reveal), so nobody can pick the outcome (`src/rollEngine.ts`)
 - The die and the coin are thrown in 3D with Three.js and a physics simulation, loaded only when one is on the canvas; the simulated throw is relabelled so it lands on the fair result (`src/components/DiceLayer.tsx`)
