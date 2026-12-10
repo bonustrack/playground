@@ -14,7 +14,7 @@ export interface GenericActivityDefinition {
 export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefinition> = {
   poker: {
     name: 'Poker',
-    detail: "Texas hold'em at a real table",
+    detail: "Texas hold'em, nobody can peek",
     action: 'Play',
     tint: '#1f8a4c',
     Component: lazy(() => import('../poker/Poker')),
@@ -28,7 +28,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
   },
   misterwhite: {
     name: 'Mister White',
-    detail: 'Find who does not know the word',
+    detail: 'Spot who is bluffing about the secret word',
     action: 'Play',
     tint: '#5b5bd6',
     Component: lazy(() => import('../misterwhite/MisterWhite')),

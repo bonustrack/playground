@@ -1,4 +1,3 @@
-import { CARD_COUNT, isGroupValueHex, type UnlockProof } from './cardCrypto';
 import { isKnownEmoji } from './emoji';
 import { STROKE_SHAPES, type StrokeShape } from './strokes';
 
@@ -14,7 +13,7 @@ const MAX_TRANSCRIPT_LINES = 3000;
 export const MAX_TRANSCRIPT_TEXT_LENGTH = 1000;
 const MAX_STROKES = 3000;
 const MAX_ITEMS = 400;
-const MAX_LOCKERS = 16;
+const MAX_ROLL_PARTICIPANTS = 16;
 const MAX_QUEUED_VIDEOS = 50;
 const MAX_SPINNER_ENTRIES = 12;
 export const MAX_SPINNER_ENTRY_LENGTH = 24;
@@ -103,18 +102,7 @@ export type TimerItem = ItemFrame & {
   timeEditorId: string;
   remainingAt?: number;
 };
-export type DeckItem = ItemFrame & { kind: 'deck' };
-export type CardItem = ItemFrame & {
-  kind: 'card';
-  deckId: string;
-  card: number;
-  dealId: string;
-  holder: string;
-  opener: string;
-  faceUp: boolean;
-};
-export type CanvasItem =
-  ImageItem | StickerItem | TextItem | VideoItem | DeckItem | CardItem | DieItem | CoinItem | SpinnerItem | TimerItem;
+export type CanvasItem = ImageItem | StickerItem | TextItem | VideoItem | DieItem | CoinItem | SpinnerItem | TimerItem;
 
 export type RoomTheme = (typeof ROOM_THEMES)[number];
 
@@ -158,41 +146,6 @@ export interface Roll {
   reveals: Record<string, string>;
 }
 
-export interface Deal {
-  dealId: string;
-  deckId: string;
-  epoch: number;
-  lockers: string[];
-}
-
-export interface DeckKey {
-  dealId: string;
-  lockerId: string;
-  commit: string;
-}
-
-export interface DeckMix {
-  dealId: string;
-  pass: number;
-  values: string[];
-}
-
-export interface DeckUnlock {
-  dealId: string;
-  card: number;
-  opener: string;
-  step: number;
-  value: string;
-  proof: UnlockProof;
-}
-
-export interface DeckRecords {
-  deal: Deal | null;
-  commits: ReadonlyMap<string, string>;
-  mixes: ReadonlyMap<number, readonly string[]>;
-  unlocks: ReadonlyMap<string, DeckUnlock>;
-}
-
 export interface BoardDelta {
   messages?: ChatMessage[];
   strokes?: Stroke[];
@@ -205,10 +158,6 @@ export interface BoardDelta {
   raceFinishes?: RaceFinish[];
   transcript?: TranscriptLine[];
   transcriptState?: TranscriptState;
-  deal?: Deal;
-  deckKeys?: DeckKey[];
-  deckMixes?: DeckMix[];
-  deckUnlocks?: DeckUnlock[];
   apps?: AppRecord[];
 }
 
@@ -252,7 +201,6 @@ export interface Board {
   bottomZ: () => number;
   imageMimeByAssetId: () => Map<string, string>;
   items: () => CanvasItem[];
-  deckRecords: () => DeckRecords;
   rolls: () => Roll[];
   room: () => RoomLook | null;
   race: () => RaceRecord | null;
@@ -265,7 +213,6 @@ interface BoardListeners {
   onMessagesChange: (messages: ChatMessage[]) => void;
   onStrokesChange: (strokes: Stroke[]) => void;
   onItemsChange: (items: CanvasItem[]) => void;
-  onDeckRecordsChange: () => void;
   onRollsChange: () => void;
   onRoomChange: (room: RoomLook) => void;
   onTranscriptChange: (lines: TranscriptLine[], state: TranscriptState | null) => void;
@@ -310,7 +257,7 @@ function parseRoll(value: unknown): Roll | null {
   const { itemId, rollId, seq, by, sides, participants } = value as Record<string, unknown>;
   if (!isShortId(itemId) || !isShortId(rollId) || !isShortId(by) || !isFiniteNumber(seq)) return null;
   if (!isIndexBelow(sides, 65) || sides < 2 || !Array.isArray(participants)) return null;
-  if (participants.length === 0 || participants.length > MAX_LOCKERS || !participants.every(isShortId)) return null;
+  if (participants.length === 0 || participants.length > MAX_ROLL_PARTICIPANTS || !participants.every(isShortId)) return null;
   const commits = parseSecrets((value as Record<string, unknown>).commits, participants);
   const reveals = parseSecrets((value as Record<string, unknown>).reveals, participants);
   if (!commits || !reveals) return null;
@@ -347,47 +294,8 @@ function parseRoomLook(value: unknown): RoomLook | null {
   return { theme: knownTheme, party, banner, rev, editorId };
 }
 
-export function unlockKey(card: number, opener: string, step: number): string {
-  return `${card}:${opener}:${step}`;
-}
-
 function isIndexBelow(value: unknown, limit: number): value is number {
   return Number.isInteger(value) && (value as number) >= 0 && (value as number) < limit;
-}
-
-function parseDeal(value: unknown): Deal | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { dealId, deckId, epoch, lockers } = value as Record<string, unknown>;
-  if (!isShortId(dealId) || !isShortId(deckId) || !isFiniteNumber(epoch) || !Array.isArray(lockers)) return null;
-  if (lockers.length === 0 || lockers.length > MAX_LOCKERS || !lockers.every(isShortId)) return null;
-  if (new Set(lockers).size !== lockers.length) return null;
-  return { dealId, deckId, epoch, lockers };
-}
-
-function parseDeckKey(value: unknown, deal: Deal): DeckKey | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { dealId, lockerId, commit } = value as Record<string, unknown>;
-  if (dealId !== deal.dealId || typeof lockerId !== 'string' || !deal.lockers.includes(lockerId) || !isGroupValueHex(commit)) return null;
-  return { dealId, lockerId, commit };
-}
-
-function parseDeckMix(value: unknown, deal: Deal): DeckMix | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { dealId, pass, values } = value as Record<string, unknown>;
-  if (dealId !== deal.dealId || !isIndexBelow(pass, deal.lockers.length) || !Array.isArray(values)) return null;
-  if (values.length !== CARD_COUNT || !values.every(isGroupValueHex)) return null;
-  return { dealId, pass, values };
-}
-
-function parseDeckUnlock(value: unknown, deal: Deal): DeckUnlock | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { dealId, card, opener, step, value: unlocked, proof } = value as Record<string, unknown>;
-  if (dealId !== deal.dealId || !isIndexBelow(card, CARD_COUNT) || !isIndexBelow(step, deal.lockers.length)) return null;
-  if (typeof opener !== 'string' || !deal.lockers.includes(opener) || !isGroupValueHex(unlocked)) return null;
-  if (typeof proof !== 'object' || proof === null) return null;
-  const { c, r } = proof as Record<string, unknown>;
-  if (!isGroupValueHex(c) || !isGroupValueHex(r)) return null;
-  return { dealId, card, opener, step, value: unlocked, proof: { c, r } };
 }
 
 function isValidChatMessage(value: unknown): value is ChatMessage {
@@ -478,14 +386,6 @@ function parseItem(value: unknown): CanvasItem | null {
     if (typeof v.text !== 'string' || v.text.length > MAX_TEXT_ITEM_LENGTH) return null;
     if (typeof v.color !== 'string' || !HEX_COLOR.test(v.color)) return null;
     return { ...frame, kind: 'text', text: v.text, color: v.color };
-  }
-  if (v.kind === 'deck') return { ...frame, kind: 'deck' };
-  if (v.kind === 'card') {
-    const { deckId, card, dealId, holder, opener, faceUp } = v;
-    if (!isShortId(deckId) || !isIndexBelow(card, CARD_COUNT) || typeof faceUp !== 'boolean') return null;
-    if (typeof dealId !== 'string' || typeof holder !== 'string' || typeof opener !== 'string') return null;
-    if (![dealId, holder, opener].every((id) => id === '' || isShortId(id))) return null;
-    return { ...frame, kind: 'card', deckId, card, dealId, holder, opener, faceUp };
   }
   if (v.kind === 'video') {
     if (typeof v.videoId !== 'string' || !YOUTUBE_VIDEO_ID.test(v.videoId) || typeof v.playing !== 'boolean') return null;
@@ -672,49 +572,6 @@ export function createBoard(listeners: BoardListeners): Board {
     return true;
   };
 
-  let deal: Deal | null = null;
-  const commits = new Map<string, string>();
-  const mixes = new Map<number, string[]>();
-  const unlocks = new Map<string, DeckUnlock>();
-
-  const adoptDeal = (value: unknown): boolean => {
-    const incoming = parseDeal(value);
-    if (!incoming || incoming.dealId === deal?.dealId) return false;
-    const isNewerDeal = !deal || incoming.epoch > deal.epoch || (incoming.epoch === deal.epoch && incoming.dealId > deal.dealId);
-    if (!isNewerDeal) return false;
-    deal = incoming;
-    commits.clear();
-    mixes.clear();
-    unlocks.clear();
-    return true;
-  };
-
-  const keepSmaller = <K, V>(store: Map<K, V>, key: K, value: V): boolean => {
-    const known = store.get(key);
-    if (known !== undefined && JSON.stringify(known) <= JSON.stringify(value)) return false;
-    store.set(key, value);
-    return true;
-  };
-
-  const mergeDeckRecords = (d: Record<string, unknown>): boolean => {
-    let changed = adoptDeal(d.deal);
-    const current = deal;
-    if (!current) return changed;
-    for (const raw of Array.isArray(d.deckKeys) ? d.deckKeys : []) {
-      const key = parseDeckKey(raw, current);
-      if (key && keepSmaller(commits, key.lockerId, key.commit)) changed = true;
-    }
-    for (const raw of Array.isArray(d.deckMixes) ? d.deckMixes : []) {
-      const mix = parseDeckMix(raw, current);
-      if (mix && keepSmaller(mixes, mix.pass, mix.values)) changed = true;
-    }
-    for (const raw of Array.isArray(d.deckUnlocks) ? d.deckUnlocks : []) {
-      const unlock = parseDeckUnlock(raw, current);
-      if (unlock && keepSmaller(unlocks, unlockKey(unlock.card, unlock.opener, unlock.step), unlock)) changed = true;
-    }
-    return changed;
-  };
-
   const emitMessages = (): void => {
     const sorted = [...messages.values()].sort((a, b) => a.sentAt - b.sentAt);
     for (const dropped of sorted.splice(0, Math.max(0, sorted.length - MAX_CHAT_MESSAGES))) messages.delete(dropped.id);
@@ -791,9 +648,7 @@ export function createBoard(listeners: BoardListeners): Board {
       const placed = Array.isArray(d.items) && mergeItems(d.items);
       if (Array.isArray(d.messages) && mergeMessages(d.messages)) emitMessages();
       if (erased || drawn) listeners.onStrokesChange([...strokes.values()]);
-      const dealt = mergeDeckRecords(d);
       if (removed || placed) listeners.onItemsChange([...items.values()].sort((a, b) => a.z - b.z || a.id.localeCompare(b.id)));
-      if (removed || placed || dealt) listeners.onDeckRecordsChange();
       if (Array.isArray(d.rolls) && mergeRolls(d.rolls)) listeners.onRollsChange();
       if (adoptRoom(d.room) && room) listeners.onRoomChange(room);
       const raceChanged = adoptRace(d.race);
@@ -816,14 +671,6 @@ export function createBoard(listeners: BoardListeners): Board {
       transcript: [...transcript.values()],
       ...(transcriptState ? { transcriptState } : {}),
       apps: [...apps.values()],
-      ...(deal
-        ? {
-            deal,
-            deckKeys: [...commits].map(([lockerId, commit]) => ({ dealId: deal?.dealId ?? '', lockerId, commit })),
-            deckMixes: [...mixes].map(([pass, values]) => ({ dealId: deal?.dealId ?? '', pass, values })),
-            deckUnlocks: [...unlocks.values()],
-          }
-        : {}),
     }),
     isEmpty: () =>
       messages.size + strokes.size + erasedStrokeIds.size + items.size + removedItemIds.size + transcript.size + apps.size === 0 &&
@@ -845,7 +692,6 @@ export function createBoard(listeners: BoardListeners): Board {
     topZ: () => Math.max(0, ...[...items.values()].map((item) => item.z), ...[...strokes.values()].map((stroke) => stroke.z ?? 0)),
     bottomZ: () => Math.min(0, ...[...items.values()].map((item) => item.z), ...[...strokes.values()].map((stroke) => stroke.z ?? 0)),
     items: () => [...items.values()],
-    deckRecords: () => ({ deal, commits, mixes, unlocks }),
     rolls: () => [...rolls.values()],
     room: () => room,
     race: () => race,

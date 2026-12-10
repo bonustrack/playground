@@ -5,18 +5,12 @@ export const STICKER_SIZE = 128;
 export const TEXT_LINE_HEIGHT = 32;
 export const VIDEO_WIDTH = 480;
 export const VIDEO_HEIGHT = 270;
-export const CARD_WIDTH = 72;
-export const CARD_HEIGHT = 100;
 export const ROLLER_SIZE = 64;
 export const ROLL_3D_MS = 2400;
 export const SPINNER_SIZE = 240;
 export const TIMER_WIDTH = 200;
 export const TIMER_HEIGHT = 128;
 export const RADIO_VIDEO_WIDTH = 356;
-export const DECK_SLOT_MARGIN = 8;
-export const DECK_SLOT_WIDTH = CARD_WIDTH + DECK_SLOT_MARGIN * 2;
-export const DECK_SLOT_HEIGHT = CARD_HEIGHT + DECK_SLOT_MARGIN * 2;
-const PILE_REACH = 32;
 const IMAGE_INITIAL_MAX_SIDE = 320;
 const IMAGE_MAX_PIXELS_PER_SIDE = 1600;
 const KEEP_ORIGINAL_FILE_BELOW_BYTES = 600_000;
@@ -31,17 +25,11 @@ const SIZE_LIMITS: Record<CanvasItem['kind'], { min: number; max: number }> = {
   sticker: { min: 24, max: 512 },
   text: { min: 12, max: 400 },
   video: { min: 240, max: 1600 },
-  deck: { min: DECK_SLOT_WIDTH, max: DECK_SLOT_WIDTH },
   die: { min: 32, max: 256 },
   coin: { min: 32, max: 256 },
   spinner: { min: 128, max: 640 },
   timer: { min: TIMER_WIDTH, max: TIMER_WIDTH },
-  card: { min: CARD_WIDTH, max: CARD_WIDTH },
 };
-
-export function isOnPile(card: { x: number; y: number }, deck: { x: number; y: number }): boolean {
-  return Math.abs(card.x - deck.x - DECK_SLOT_MARGIN) <= PILE_REACH && Math.abs(card.y - deck.y - DECK_SLOT_MARGIN) <= PILE_REACH;
-}
 
 export interface ItemPatch {
   x?: number;
@@ -51,9 +39,6 @@ export interface ItemPatch {
   text?: string;
   color?: string;
   entries?: string[];
-  holder?: string;
-  opener?: string;
-  faceUp?: boolean;
 }
 
 export interface PreparedImage {

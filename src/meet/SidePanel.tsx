@@ -349,7 +349,7 @@ export function SidePanel({
   const inRace = participants.filter((person) => person.activity === 'race');
   const inWatch = participants.filter((person) => person.activity === 'watch');
   const inCity = participants.filter((person) => person.activity === 'city');
-  const playgroundDetail = inPlayground.length === 0 ? 'Draw, play cards and roll dice' : `${inPlayground.length} inside`;
+  const playgroundDetail = inPlayground.length === 0 ? 'Draw, add photos and roll dice' : `${inPlayground.length} inside`;
 
   return (
     <aside

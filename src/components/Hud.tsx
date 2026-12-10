@@ -6,14 +6,12 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { fontName, readableForeground } from '@stage-labs/kit/tokens';
 import { useEffect, useState } from 'react';
 import { Pressable } from 'react-native';
-import type { CardItem, RoomLook } from '../board';
-import type { CardFace } from '../deckEngine';
+import type { RoomLook } from '../board';
 import type { RemotePeer, UserProfile } from '../presence';
 import type { DrawTool, PenShape } from '../strokes';
 import { ICON_SIZE } from '../ui';
 import { AddMenu, type AddMenuView } from './AddMenu';
 import { BottomBar, DrawPanel, PenOptions, ZoomControl } from './BottomBar';
-import { HandTray } from './HandTray';
 import { PlaygroundLook } from './PlaygroundLook';
 import { PeerAvatars } from './PeerAvatars';
 
@@ -39,9 +37,6 @@ export interface HudProps {
   seeingPeers: RemotePeer[];
   followedPeer: RemotePeer | null;
   zoom: number;
-  hasDeck: boolean;
-  handCards: CardItem[];
-  cardFaces: Record<number, CardFace>;
   roomLook: Pick<RoomLook, 'theme' | 'party' | 'banner'>;
   onChangeRoomLook: (look: Partial<Pick<RoomLook, 'theme' | 'party' | 'banner'>>) => void;
   tool: DrawTool;
@@ -57,11 +52,8 @@ export interface HudProps {
   onAddText: () => void;
   onPickImages: () => void;
   onAddSticker: (emoji: string) => void;
-  onAddDeck: () => void;
   onAddRoller: (kind: 'die' | 'coin' | 'spinner') => void;
   onAddTimer: () => void;
-  onPlayCard: (itemId: string, faceUp: boolean) => void;
-  onDropCard: (itemId: string, left: number, top: number, faceUp: boolean) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
@@ -79,9 +71,6 @@ export function Hud({
   seeingPeers,
   followedPeer,
   zoom,
-  hasDeck,
-  handCards,
-  cardFaces,
   roomLook,
   onChangeRoomLook,
   tool,
@@ -97,11 +86,8 @@ export function Hud({
   onAddText,
   onPickImages,
   onAddSticker,
-  onAddDeck,
   onAddRoller,
   onAddTimer,
-  onPlayCard,
-  onDropCard,
   onZoomIn,
   onZoomOut,
   onResetZoom,
@@ -175,8 +161,6 @@ export function Hud({
     <AddMenu
       view={addMenuView}
       onChangeView={setAddMenuView}
-      hasDeck={hasDeck}
-      onAddDeck={onAddDeck}
       onAddRoller={onAddRoller}
       onAddTimer={onAddTimer}
       onAddText={onAddText}
@@ -227,7 +211,6 @@ export function Hud({
       <div style={{ ...HUD_STACK_STYLE, flex: '0 1 auto', minHeight: 0, alignItems: 'center' }}>
         {followPill}
         {tool !== 'move' && narrow ? <PenOptions {...drawOptions} /> : null}
-        <HandTray cards={handCards} faces={cardFaces} zoom={zoom} onPlayCard={onPlayCard} onDropCard={onDropCard} />
         <div
           style={{
             position: 'relative',

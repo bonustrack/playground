@@ -3,8 +3,6 @@ import { IconArrowRotateLeftRight } from '@central-icons-react-native/round-outl
 import { IconArrowUndoUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUndoUp';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconClipboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClipboard';
-import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
-import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
 import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconImages1';
 import { IconLayersBehind } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayersBehind';
 import { IconLayersTwo } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayersTwo';
@@ -72,13 +70,8 @@ import type { FaceInput } from './race/faces';
 import { ContextMenu, type MenuEntry } from './components/ContextMenu';
 import { TipHost } from './components/Tips';
 import type { ActiveReaction, MenuTarget } from './components/DotGridCanvas';
-import { cardInDeal, cardsOfDeck, type DeckView } from './deckEngine';
 import { REACTION_EMOJIS } from './emoji';
 import {
-  CARD_HEIGHT,
-  CARD_WIDTH,
-  DECK_SLOT_HEIGHT,
-  DECK_SLOT_WIDTH,
   initialImageSize,
   parseYouTubeLink,
   prepareAvatarImage,
@@ -153,7 +146,6 @@ const STACK_OFFSET = 24;
 const REACTION_SPREAD = 12;
 const CURSOR_NOTE_LIFETIME_MS = 6000;
 const NOTICE_LIFETIME_MS = 5000;
-const NO_FACES = {};
 const NO_APP_STATE: Readonly<Record<string, JsonValue>> = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
@@ -364,7 +356,6 @@ export function App(): React.ReactElement {
   const [notice, setNotice] = useState<string | null>(null);
   const [effects, setEffects] = useState<EffectSettings>(readEffects);
   const [peerAvatarImages, setPeerAvatarImages] = useState<Record<string, string>>({});
-  const [deckView, setDeckView] = useState<DeckView | null>(null);
   const [rollViews, setRollViews] = useState<Record<string, RollView>>({});
   const [roomLook, setRoomLook] = useState<RoomLook | null>(null);
   const [race, setRace] = useState<RaceRecord | null>(null);
@@ -713,7 +704,6 @@ export function App(): React.ReactElement {
     setEditingItemId(null);
     setReactions([]);
     setPeerAvatarImages({});
-    setDeckView(null);
     setRollViews({});
     rollViewsRef.current = {};
     peersRef.current = [];
@@ -752,7 +742,6 @@ export function App(): React.ReactElement {
       onAssetsChange: setAssetUrls,
       onReaction: handleReaction,
       onAvatarImagesChange: setPeerAvatarImages,
-      onDeckChange: setDeckView,
       onRollsChange: handleRollViews,
       onRoomLookChange: setRoomLook,
       onRaceChange: handleRaceChange,
@@ -1412,10 +1401,6 @@ export function App(): React.ReactElement {
     sessionRef.current?.updateItem(itemId, patch);
   }, []);
 
-  const handleRaiseItem = useCallback((itemId: string): void => {
-    sessionRef.current?.raiseItem(itemId);
-  }, []);
-
   const handleRemoveItem = useCallback((itemId: string): void => {
     sessionRef.current?.removeItem(itemId);
     setSelectedItemId((current) => (current === itemId ? null : current));
@@ -1436,72 +1421,11 @@ export function App(): React.ReactElement {
 
   const activeEditingItemId = items.some((item) => item.id === editingItemId) ? editingItemId : null;
 
-  const deckItem = useMemo(() => items.find((item) => item.kind === 'deck') ?? null, [items]);
-
   const table = useMemo(() => {
     const people = Object.fromEntries(peers.map((peer) => [peer.id, { name: peer.name, color: peer.color, avatar: peer.avatar }]));
     if (mySessionId) people[mySessionId] = { name: profile.name, color: profile.color, avatar: profile.avatar };
-    return { view: deckView, rolls: rollViews, people, mySessionId: mySessionId ?? '' };
-  }, [deckView, mySessionId, peers, profile.avatar, profile.color, profile.name, rollViews]);
-
-  const handCards = useMemo(
-    () => (deckView ? cardsOfDeck(items, deckView.deckId, deckView.dealId).filter((card) => card.holder === mySessionId) : []),
-    [deckView, items, mySessionId],
-  );
-
-  const handleAddDeck = useCallback((): void => {
-    const center = viewCenterWorld();
-    if (deckItem) {
-      setFollowedPeerId(null);
-      setCamera((prev) =>
-        focusWorldPoint(
-          deckItem.x + deckItem.width / 2,
-          deckItem.y + deckItem.height / 2,
-          viewportSizeRef.current.width,
-          viewportSizeRef.current.height,
-          prev.zoom,
-        ),
-      );
-      setSelectedItemId(deckItem.id);
-      return;
-    }
-    const deckId = sessionRef.current?.addDeck(Math.round(center.x - DECK_SLOT_WIDTH / 2), Math.round(center.y - DECK_SLOT_HEIGHT / 2));
-    setTool('move');
-    setSelectedItemId(deckId ?? null);
-  }, [deckItem, viewCenterWorld]);
-
-  const handleShuffleDeck = useCallback((deckId: string): void => {
-    sessionRef.current?.shuffleDeck(deckId);
-    setSelectedItemId(deckId);
-  }, []);
-
-  const handleDealRound = useCallback((deckId: string): void => {
-    sessionRef.current?.dealRound(deckId);
-  }, []);
-
-  const handleMoveDeck = useCallback((deckId: string, x: number, y: number): void => {
-    sessionRef.current?.moveDeck(deckId, x, y);
-  }, []);
-
-  const handleRemoveDeck = useCallback((deckId: string): void => {
-    sessionRef.current?.removeDeck(deckId);
-  }, []);
-
-  const handleDropCard = useCallback((itemId: string, left: number, top: number, faceUp: boolean): void => {
-    const origin = stageElementRef.current?.getBoundingClientRect();
-    const drop = screenToWorld(left - (origin?.left ?? 0), top - (origin?.top ?? 0), effectiveCameraRef.current);
-    sessionRef.current?.updateItem(itemId, { x: Math.round(drop.x), y: Math.round(drop.y), holder: '', faceUp });
-    sessionRef.current?.raiseItem(itemId);
-  }, []);
-
-  const handlePlayCard = useCallback(
-    (itemId: string, faceUp: boolean): void => {
-      const { x, y } = placeAround(viewCenterWorld(), CARD_WIDTH, CARD_HEIGHT);
-      sessionRef.current?.updateItem(itemId, { x, y, holder: '', faceUp });
-      sessionRef.current?.raiseItem(itemId);
-    },
-    [placeAround, viewCenterWorld],
-  );
+    return { rolls: rollViews, people, mySessionId: mySessionId ?? '' };
+  }, [mySessionId, peers, profile.avatar, profile.color, profile.name, rollViews]);
 
   useEffect(() => {
     sessionRef.current?.updateCursorNote(cursorNote);
@@ -1625,8 +1549,7 @@ export function App(): React.ReactElement {
         setSelectedItemId(sessionRef.current?.duplicateItem(selectedItemId) ?? selectedItemId);
       } else if ((key === 'delete' || key === 'backspace') && selectedItemId) {
         event.preventDefault();
-        const selectedKind = itemsRef.current.find((item) => item.id === selectedItemId)?.kind;
-        if (selectedKind !== 'card' && selectedKind !== 'deck') handleRemoveItem(selectedItemId);
+        handleRemoveItem(selectedItemId);
       } else if (key === 'escape') {
         setSelectedItemId(null);
       } else if (!plain) {
@@ -2062,7 +1985,6 @@ export function App(): React.ReactElement {
             handlePasteFromClipboard(at);
           },
         },
-        { label: deckItem ? 'Jump to the cards' : 'Add a deck of cards', icon: IconFlashcards, onPress: handleAddDeck },
         'separator',
       ];
       if (strokes.some((stroke) => stroke.authorId === mySessionId)) {
@@ -2145,59 +2067,6 @@ export function App(): React.ReactElement {
         },
       ];
     }
-    if (placed.kind === 'deck') {
-      return [
-        {
-          label: 'Collect and shuffle',
-          icon: IconShuffle,
-          onPress: () => {
-            handleShuffleDeck(id);
-          },
-        },
-        {
-          label: 'Deal one card to everyone',
-          icon: IconHand5Finger,
-          onPress: () => {
-            handleDealRound(id);
-          },
-        },
-        'separator',
-        {
-          label: 'Remove the cards',
-          icon: IconTrashCan,
-          danger: true,
-          onPress: () => {
-            handleRemoveDeck(id);
-          },
-        },
-      ];
-    }
-    if (placed.kind === 'card') {
-      const card = cardInDeal(placed, deckView?.dealId ?? '');
-      const ready = deckView?.ready === true && deckView.deckId === card.deckId;
-      const entries: MenuEntry[] = [];
-      if (ready && mySessionId && deckView.lockers.includes(mySessionId)) {
-        entries.push({
-          label: 'Take into my hand',
-          icon: IconHand5Finger,
-          onPress: () => {
-            sessionRef.current?.updateItem(id, { holder: mySessionId, opener: mySessionId, faceUp: false });
-            setSelectedItemId(null);
-          },
-        });
-      }
-      if (ready) {
-        entries.push({
-          label: card.faceUp ? 'Turn face down' : 'Turn face up',
-          icon: IconArrowRotateLeftRight,
-          onPress: () => {
-            sessionRef.current?.updateItem(id, { faceUp: !card.faceUp });
-          },
-        });
-      }
-      return [...entries, ...(entries.length > 0 ? (['separator'] as const) : []), ...layering];
-    }
-
     const entries: MenuEntry[] = [];
     if (placed.kind === 'die' || placed.kind === 'coin' || placed.kind === 'spinner') {
       entries.push({
@@ -2414,13 +2283,8 @@ export function App(): React.ReactElement {
                             onEditItem={handleEditItem}
                             onFinishEditingItem={handleFinishEditingItem}
                             onUpdateItem={handleUpdateItem}
-                            onRaiseItem={handleRaiseItem}
                             onRemoveItem={handleRemoveItem}
                             onVideoPlayback={handleVideoPlayback}
-                            onShuffleDeck={handleShuffleDeck}
-                            onDealRound={handleDealRound}
-                            onRemoveDeck={handleRemoveDeck}
-                            onMoveDeck={handleMoveDeck}
                             onRollItem={handleRollItem}
                             onSetTimer={handleSetTimer}
                             onFinishEditingChoices={handleFinishEditingChoices}
@@ -2446,9 +2310,6 @@ export function App(): React.ReactElement {
                             seeingPeers={seeingPeers}
                             followedPeer={followedPeer}
                             zoom={effectiveCamera.zoom}
-                            hasDeck={deckItem !== null}
-                            handCards={handCards}
-                            cardFaces={deckView?.faces ?? NO_FACES}
                             roomLook={roomLook ?? NO_ROOM_LOOK}
                             onChangeRoomLook={handleChangeRoomLook}
                             tool={tool}
@@ -2464,11 +2325,8 @@ export function App(): React.ReactElement {
                             onAddText={handleAddText}
                             onPickImages={handlePickImages}
                             onAddSticker={handleAddSticker}
-                            onAddDeck={handleAddDeck}
                             onAddRoller={handleAddRoller}
                             onAddTimer={handleAddTimer}
-                            onPlayCard={handlePlayCard}
-                            onDropCard={handleDropCard}
                             onZoomIn={handleZoomIn}
                             onZoomOut={handleZoomOut}
                             onResetZoom={handleResetZoom}
@@ -2615,7 +2473,7 @@ export function App(): React.ReactElement {
                   showTranscriptTab={transcriptOn || transcriptLines.length > 0}
                   effects={
                     <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                      <Suspense fallback={<TilesLoading />}>
+                      <Suspense fallback={<TilesLoading panel />}>
                         <EffectsPicker settings={effects} onChange={handleChangeEffects} />
                       </Suspense>
                     </div>

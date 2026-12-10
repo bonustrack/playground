@@ -13,9 +13,7 @@ import {
   type AppRecord,
   type BoardDelta,
   type CanvasItem,
-  type CardItem,
   type ChatMessage,
-  type Deal,
   type RaceFinish,
   type RaceRecord,
   type RoomLook,
@@ -27,23 +25,11 @@ import {
   videoPositionNow,
 } from './board';
 import type { WorldRect } from './camera';
-import { CARD_COUNT } from './cardCrypto';
-import { cardsOfDeck, createDeckEngine, type DeckView } from './deckEngine';
 import { isCityPacket, type CityPacket } from './city/packets';
 import { isBeanPacket, type BeanPacket } from './race/bean';
 import { createRollEngine, type RollView } from './rollEngine';
 import { isKnownEmoji } from './emoji';
-import {
-  CARD_HEIGHT,
-  CARD_WIDTH,
-  DECK_SLOT_HEIGHT,
-  DECK_SLOT_MARGIN,
-  DECK_SLOT_WIDTH,
-  isOnPile,
-  MAX_ASSET_BYTES,
-  type ItemPatch,
-  type PreparedImage,
-} from './items';
+import { MAX_ASSET_BYTES, type ItemPatch, type PreparedImage } from './items';
 
 export const CURSOR_COLORS = ['#EB6834', '#7F3BF5', '#2E8540', '#1D64E8', '#DB2777', '#D97706', '#0891B2', '#4F46E5'] as const;
 
@@ -62,12 +48,11 @@ export const MAX_CURSOR_NOTE_LENGTH = 80;
 const AVATAR_IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_AVATAR_IMAGE_LENGTH = 80000;
 const MAX_KNOWN_AVATAR_IMAGES = 64;
-const MAX_LOCKERS = 16;
+const MAX_ROLL_PARTICIPANTS = 16;
 const DUPLICATE_OFFSET = 24;
 const ROLL_COMMIT_PATIENCE_MS = 2500;
 const RACE_COUNTDOWN_MS = 3500;
 const SCREEN_TILE_SUFFIX = '-screen';
-const PILE_SPREAD = 0.25;
 const HEARTBEAT_INTERVAL_MS = 3500;
 const PEER_STALE_MS = 14000;
 const SWEEP_INTERVAL_MS = 3000;
@@ -426,11 +411,6 @@ export interface PresenceSession {
   removeItem: (itemId: string) => void;
   duplicateItem: (itemId: string) => string | null;
   sendItemToBack: (itemId: string) => void;
-  addDeck: (x: number, y: number) => string;
-  shuffleDeck: (deckId: string) => void;
-  dealRound: (deckId: string) => void;
-  removeDeck: (deckId: string) => void;
-  moveDeck: (deckId: string, x: number, y: number) => void;
   drawStroke: (stroke: Omit<Stroke, 'authorId'>) => void;
   eraseStrokes: (strokeIds: string[]) => void;
   undoMyLastStroke: () => void;
@@ -454,7 +434,6 @@ interface PresenceOptions {
   onAssetsChange: (assetUrls: Record<string, string | null>) => void;
   onReaction: (reaction: Reaction) => void;
   onAvatarImagesChange: (images: Record<string, string>) => void;
-  onDeckChange: (view: DeckView | null) => void;
   onRollsChange: (views: Record<string, RollView>) => void;
   onRoomLookChange: (look: RoomLook) => void;
   onRaceChange: (race: RaceRecord | null, finishes: RaceFinish[]) => void;
@@ -825,9 +804,6 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       options.onItemsChange(items);
       syncAssets();
     },
-    onDeckRecordsChange: () => {
-      deckEngine.poke();
-    },
     onRollsChange: () => {
       rollEngine.poke();
     },
@@ -872,17 +848,6 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     }, ROLL_COMMIT_PATIENCE_MS);
     peerTimers.add(retryTimer);
   };
-  const deckEngine = createDeckEngine({
-    sessionId,
-    records: () => board.deckRecords(),
-    items: () => board.items(),
-    publish: (delta) => {
-      changeBoard(delta);
-    },
-    onViewChange: (view) => {
-      if (!destroyed) options.onDeckChange(view);
-    },
-  });
   const strokesAwaitingBroadcast = new Map<string, Stroke>();
   const itemIdsAwaitingBroadcast = new Set<string>();
   let boardBroadcastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -953,25 +918,6 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     board.apply(delta);
     broadcastBoard(delta);
   }
-
-  const pileCards = (deckId: string, deal: Deal): CardItem[] => {
-    const deck = board.item(deckId);
-    if (!deck) return [];
-    const topZ = board.topZ();
-    return cardsOfDeck(board.items(), deckId, deal.dealId)
-      .sort((a, b) => a.card - b.card)
-      .map((card, index) => ({
-        ...card,
-        x: deck.x + DECK_SLOT_MARGIN + index * PILE_SPREAD,
-        y: deck.y + DECK_SLOT_MARGIN - index * PILE_SPREAD,
-        z: topZ + 1 + index,
-        rev: card.rev + 1,
-        editorId: sessionId,
-        holder: '',
-        opener: '',
-        faceUp: false,
-      }));
-  };
 
   const broadcastAwaitingChanges = (): void => {
     boardBroadcastTimer = null;
@@ -1484,7 +1430,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     rollItem(itemId) {
       const members = [...peers.values()].filter((peer) => !peer.lobby).map((peer) => peer.id);
-      startRoll(itemId, [sessionId, ...members.slice(0, MAX_LOCKERS - 1)].sort());
+      startRoll(itemId, [sessionId, ...members.slice(0, MAX_ROLL_PARTICIPANTS - 1)].sort());
     },
     setTimer(itemId, time) {
       editItem(itemId, (item) => {
@@ -1648,14 +1594,11 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     updateItem(itemId, patch) {
       editItem(itemId, (item) => {
-        const { text, color, entries, holder, opener, faceUp, ...frame } = patch;
+        const { text, color, entries, ...frame } = patch;
         const moved = { ...item, ...frame, rev: item.rev + 1, editorId: sessionId };
         if (moved.kind === 'text') return { ...moved, text: text ?? moved.text, color: color ?? moved.color };
         if (moved.kind === 'spinner') return { ...moved, entries: entries ?? moved.entries };
-        if (moved.kind !== 'card') return moved;
-        const dealId = board.deckRecords().deal?.dealId ?? '';
-        const card = moved.dealId === dealId ? moved : { ...moved, dealId, holder: '', opener: '', faceUp: false };
-        return { ...card, holder: holder ?? card.holder, opener: opener ?? card.opener, faceUp: faceUp ?? card.faceUp };
+        return moved;
       });
     },
     raiseItem(itemId) {
@@ -1675,7 +1618,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     duplicateItem(itemId) {
       const original = board.wireItem(itemId);
-      if (!original || original.kind === 'card' || original.kind === 'deck') return null;
+      if (!original) return null;
       const copy: CanvasItem = {
         ...original,
         id: createId(),
@@ -1691,64 +1634,6 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     sendItemToBack(itemId) {
       const bottomZ = board.bottomZ();
       editItem(itemId, (item) => (item.z === bottomZ ? item : { ...item, z: bottomZ - 1, rev: item.rev + 1, editorId: sessionId }));
-    },
-    addDeck(x, y) {
-      const frame = { x, y, z: board.topZ() + 1, rev: 1, editorId: sessionId };
-      const deckId = createId();
-      const cards: CanvasItem[] = Array.from({ length: CARD_COUNT }, (_, card) => ({
-        ...frame,
-        id: `${deckId}-c${card}`,
-        width: CARD_WIDTH,
-        height: CARD_HEIGHT,
-        kind: 'card',
-        deckId,
-        card,
-        dealId: '',
-        holder: '',
-        opener: '',
-        faceUp: false,
-      }));
-      changeBoard({ items: [{ ...frame, id: deckId, width: DECK_SLOT_WIDTH, height: DECK_SLOT_HEIGHT, kind: 'deck' }, ...cards] });
-      this.shuffleDeck(deckId);
-      return deckId;
-    },
-    shuffleDeck(deckId) {
-      const lockers = [sessionId, ...peers.keys()].sort().slice(0, MAX_LOCKERS);
-      const deal: Deal = { dealId: createId(), deckId, epoch: (board.deckRecords().deal?.epoch ?? 0) + 1, lockers };
-      changeBoard({ deal, items: pileCards(deckId, deal) });
-    },
-    dealRound(deckId) {
-      const deal = board.deckRecords().deal;
-      if (deal?.deckId !== deckId) return;
-      const pile = cardsOfDeck(board.items(), deckId, deal.dealId)
-        .filter((card) => !card.holder && !card.faceUp)
-        .sort((a, b) => b.z - a.z);
-      const players = deal.lockers.filter((locker) => locker === sessionId || peers.has(locker));
-      const dealt = players.flatMap((player, index) => {
-        const card = pile[index];
-        return card ? [{ ...card, holder: player, opener: player, rev: card.rev + 1, editorId: sessionId }] : [];
-      });
-      if (dealt.length > 0) changeBoard({ items: dealt });
-    },
-    moveDeck(deckId, x, y) {
-      const deck = board.item(deckId);
-      if (!deck) return;
-      const moved: CanvasItem[] = board
-        .items()
-        .filter((item) => item.kind === 'card' && item.deckId === deckId)
-        .filter((card) => isOnPile(card, deck))
-        .map((card) => ({ ...card, x: card.x + x - deck.x, y: card.y + y - deck.y, rev: card.rev + 1, editorId: sessionId }));
-      moved.push({ ...deck, x, y, rev: deck.rev + 1, editorId: sessionId });
-      board.apply({ items: moved });
-      for (const item of moved) itemIdsAwaitingBroadcast.add(item.id);
-      boardBroadcastTimer ??= setTimeout(broadcastAwaitingChanges, BOARD_BROADCAST_THROTTLE_MS);
-    },
-    removeDeck(deckId) {
-      const cardIds = board
-        .items()
-        .filter((item) => item.kind === 'card' && item.deckId === deckId)
-        .map((item) => item.id);
-      changeBoard({ removedItemIds: [deckId, ...cardIds] });
     },
     drawStroke(stroke) {
       const mine: Stroke = { ...stroke, authorId: sessionId };
@@ -1768,7 +1653,6 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     destroy() {
       destroyed = true;
-      deckEngine.stop();
       rollEngine.stop();
       if (pendingScreenTimer !== null) clearTimeout(pendingScreenTimer);
       if (screenStream && room) room.removeStream(screenStream);

@@ -18,7 +18,7 @@ import { createId, type LocalCameraInput, type Reaction, type RemoteCameraTile, 
 import { constrainedShapeEnd, strokeIsNear, type DrawTool, type PenShape } from '../strokes';
 import { Avatar } from './Avatar';
 import { CameraTile } from './CameraTile';
-import { CanvasItems, type CanvasItemHandlers, type DeckTable } from './CanvasItems';
+import { CanvasItems, type CanvasItemHandlers, type RollTable } from './CanvasItems';
 import type { Roller3D } from './DiceLayer';
 import { Confetti, CursorTrails } from './Effects';
 import { PeerCursor, type CursorNoteEditor } from './PeerCursor';
@@ -48,7 +48,7 @@ export interface DotGridCanvasProps extends CanvasItemHandlers {
   penShape: PenShape;
   strokes: Stroke[];
   items: CanvasItem[];
-  table: Omit<DeckTable, 'rollersDrawnIn3d'>;
+  table: Omit<RollTable, 'rollersDrawnIn3d'>;
   assetUrls: Record<string, string | null>;
   selectedItemId: string | null;
   editingItemId: string | null;

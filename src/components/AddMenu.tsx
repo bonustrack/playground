@@ -4,7 +4,6 @@ import { IconCoin1 } from '@central-icons-react-native/round-outlined-radius-1-s
 import { IconDice5 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDice5';
 import { IconPieChart3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPieChart3';
 import { IconStopwatch } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconStopwatch';
-import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
 import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconImages1';
 import { IconSticker } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSticker';
 import { IconText1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconText1';
@@ -23,8 +22,6 @@ export type AddMenuView = 'menu' | 'stickers';
 export interface AddMenuProps {
   view: AddMenuView;
   onChangeView: (view: AddMenuView) => void;
-  hasDeck: boolean;
-  onAddDeck: () => void;
   onAddRoller: (kind: 'die' | 'coin' | 'spinner') => void;
   onAddTimer: () => void;
   onAddText: () => void;
@@ -58,8 +55,6 @@ function MenuRow({ icon, title, detail, danger = false, disabled = false, onPres
 export function AddMenu({
   view,
   onChangeView,
-  hasDeck,
-  onAddDeck,
   onAddRoller,
   onAddTimer,
   onAddText,
@@ -151,12 +146,6 @@ export function AddMenu({
             onPress={() => {
               onChangeView('stickers');
             }}
-          />
-          <MenuRow
-            icon={IconFlashcards}
-            title={hasDeck ? 'Jump to the cards' : 'Deck of cards'}
-            detail={hasDeck ? undefined : 'Play any card game with hidden hands'}
-            onPress={closeAfter(onAddDeck)}
           />
           <MenuRow
             icon={IconDice5}
