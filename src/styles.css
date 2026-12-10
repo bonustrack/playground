@@ -360,19 +360,19 @@ svg {
   transform: translateZ(0);
 }
 
-.pg-tile-pin {
+.pg-tile-action {
   opacity: 0;
   transition: opacity 120ms ease;
 }
 
-.pg-tile:hover .pg-tile-pin,
-.pg-tile-pin:focus-visible,
-.pg-tile-pin-on {
+.pg-tile:hover .pg-tile-action,
+.pg-tile-action:focus-visible,
+.pg-tile-action-on {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .pg-tile-pin {
+  .pg-tile-action {
     opacity: 1;
   }
 }

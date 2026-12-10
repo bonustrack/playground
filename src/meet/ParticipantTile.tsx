@@ -1,14 +1,31 @@
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPin';
+import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { Avatar } from '../components/Avatar';
+import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
 import { StreamVideo } from './media';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare } from './types';
 
 const TILE_RADIUS = 14;
+const ACTION_SIZE = 40;
+const ACTION_GAP = 8;
+
+const actionStyle = (backgroundColor: string): React.CSSProperties => ({
+  width: ACTION_SIZE,
+  height: ACTION_SIZE,
+  borderRadius: 999,
+  border: 'none',
+  padding: 0,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  backgroundColor,
+});
 
 export function tileColors(scheme: 'light' | 'dark'): { tile: string; label: string; labelText: string } {
   return scheme === 'dark'
@@ -39,12 +56,19 @@ function Label({ text, colors }: { text: string; colors: ReturnType<typeof tileC
   );
 }
 
+export interface TileEffects {
+  on: boolean;
+  open: boolean;
+  onToggle: () => void;
+}
+
 export interface ParticipantTileProps {
   participant: Participant;
   speaking: boolean;
   compact?: boolean;
   pinned?: boolean;
   onTogglePin?: (id: string) => void;
+  effects?: TileEffects;
 }
 
 export function ParticipantTile({
@@ -53,12 +77,18 @@ export function ParticipantTile({
   compact = false,
   pinned = false,
   onTogglePin,
+  effects,
 }: ParticipantTileProps): React.ReactElement {
   const scheme = useKitScheme();
   const colors = tileColors(scheme);
   const { name, isMe, stream, camOn, micOn, hand, color, avatar, activity } = participant;
   const showVideo = camOn && stream !== null && stream.getVideoTracks().length > 0;
   const title = isMe ? `${name} (You)` : name;
+  const fx = isMe ? effects : undefined;
+  const fxLit = fx !== undefined && (fx.on || fx.open);
+  const fxLabel = fx?.open ? 'Close visual effects' : 'Apply visual effects';
+  const pinLabel = pinned ? `Unpin ${isMe ? 'yourself' : name}` : `Pin ${isMe ? 'yourself' : name}`;
+  const actions = (fx ? 1 : 0) + (onTogglePin ? 1 : 0);
 
   return (
     <div
@@ -132,35 +162,51 @@ export function ParticipantTile({
           <Glyph icon={IconMicrophoneOff} size={ICON_SIZE} color="#ffffff" />
         </span>
       ) : null}
-      {onTogglePin ? (
-        <button
-          type="button"
-          className={pinned ? 'pg-tile-pin pg-tile-pin-on' : 'pg-tile-pin'}
-          aria-label={pinned ? `Unpin ${isMe ? 'yourself' : name}` : `Pin ${isMe ? 'yourself' : name}`}
-          aria-pressed={pinned}
-          onClick={() => {
-            onTogglePin(participant.id);
-          }}
-          style={{
-            position: 'absolute',
-            right: 8,
-            bottom: 8,
-            width: 40,
-            height: 40,
-            borderRadius: 999,
-            border: 'none',
-            padding: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            backgroundColor: pinned ? '#ffffff' : colors.label,
-          }}
-        >
-          <Glyph icon={IconPin} size={ICON_SIZE} color={pinned ? '#000000' : '#ffffff'} />
-        </button>
+      {actions > 0 ? (
+        <div style={{ position: 'absolute', right: 8, bottom: 8, display: 'flex', gap: ACTION_GAP }}>
+          {fx ? (
+            <HoverTip label={fxLabel}>
+              <button
+                type="button"
+                className={fxLit ? 'pg-tile-action pg-tile-action-on' : 'pg-tile-action'}
+                aria-label={fxLabel}
+                aria-pressed={fx.open}
+                onClick={fx.onToggle}
+                style={actionStyle(fxLit ? '#ffffff' : colors.label)}
+              >
+                <Glyph icon={IconSparkle} size={ICON_SIZE} color={fxLit ? '#000000' : '#ffffff'} />
+              </button>
+            </HoverTip>
+          ) : null}
+          {onTogglePin ? (
+            <HoverTip label={pinLabel}>
+              <button
+                type="button"
+                className={pinned ? 'pg-tile-action pg-tile-action-on' : 'pg-tile-action'}
+                aria-label={pinLabel}
+                aria-pressed={pinned}
+                onClick={() => {
+                  onTogglePin(participant.id);
+                }}
+                style={actionStyle(pinned ? '#ffffff' : colors.label)}
+              >
+                <Glyph icon={IconPin} size={ICON_SIZE} color={pinned ? '#000000' : '#ffffff'} />
+              </button>
+            </HoverTip>
+          ) : null}
+        </div>
       ) : null}
-      <div style={{ position: 'absolute', left: 8, right: 56, bottom: 8, display: 'flex', gap: 6, alignItems: 'center' }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: 8,
+          right: 8 + Math.max(1, actions) * (ACTION_SIZE + ACTION_GAP),
+          bottom: 8,
+          display: 'flex',
+          gap: 6,
+          alignItems: 'center',
+        }}
+      >
         <Label text={title} colors={colors} />
         {activity && !compact ? <Label text={`In ${ACTIVITY_NAMES[activity]}`} colors={colors} /> : null}
       </div>

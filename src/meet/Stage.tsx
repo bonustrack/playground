@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ParticipantTile, ScreenTile } from './ParticipantTile';
+import { ParticipantTile, ScreenTile, type TileEffects } from './ParticipantTile';
 import type { Participant, ScreenShare } from './types';
 
 const GAP = 10;
@@ -55,6 +55,7 @@ interface TilesProps {
   participants: Participant[];
   screens: ScreenShare[];
   speaking: ReadonlySet<string>;
+  effects?: TileEffects;
 }
 
 export type LayoutMode = 'auto' | 'tiled' | 'spotlight' | 'sidebar';
@@ -82,6 +83,7 @@ export function ConferenceGrid({
   featuredId,
   pinnedId,
   onTogglePin,
+  effects,
 }: ConferenceGridProps): React.ReactElement {
   const [ref, size] = useElementSize<HTMLDivElement>();
   const shown = layout.hideNoVideo ? participants.filter((person) => person.isMe || person.camOn) : participants;
@@ -97,6 +99,7 @@ export function ConferenceGrid({
       compact={compact}
       pinned={pinnedId === person.id}
       onTogglePin={onTogglePin}
+      effects={effects}
     />
   );
 
@@ -152,6 +155,7 @@ export function ConferenceGrid({
             vertical={wide}
             pinnedId={pinnedId}
             onTogglePin={onTogglePin}
+            effects={effects}
           />
         ) : null}
       </div>
@@ -180,6 +184,7 @@ export function Filmstrip({
   pinnedId,
   onPickScreen,
   onTogglePin,
+  effects,
 }: FilmstripProps): React.ReactElement {
   const tileStyle = vertical
     ? { width: '100%', aspectRatio: '16 / 9', flex: 'none' }
@@ -217,6 +222,7 @@ export function Filmstrip({
             compact
             pinned={pinnedId === participant.id}
             onTogglePin={onTogglePin}
+            effects={effects}
           />
         </div>
       ))}

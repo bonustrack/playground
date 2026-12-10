@@ -59,6 +59,7 @@ import { GENERIC_ACTIVITIES, isGenericActivity } from './activities/registry';
 import { useCameraEffects } from './effects/useCameraEffects';
 import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
+import type { TileEffects } from './meet/ParticipantTile';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
 import { Captions, TranscriptView, type DeviceTranscription, type LiveCaption } from './meet/Transcript';
@@ -1695,6 +1696,17 @@ export function App(): React.ReactElement {
     [panel, showPanel],
   );
 
+  const tileEffects = useMemo<TileEffects>(
+    () => ({
+      on: hasEffects(effects),
+      open: panel === 'effects',
+      onToggle: () => {
+        handleTogglePanel('effects');
+      },
+    }),
+    [effects, panel, handleTogglePanel],
+  );
+
   const transcriptOn = transcriptState?.on === true;
   const myMicOn = localCamera?.active === true && localCamera.micEnabled;
   const myMicTrack = localStream?.getAudioTracks().find((track) => track.readyState === 'live') ?? null;
@@ -2233,6 +2245,7 @@ export function App(): React.ReactElement {
                         vertical={false}
                         pinnedId={pinned}
                         onPickScreen={handleCloseActivity}
+                        effects={tileEffects}
                       />
                     )}
                     <section
@@ -2406,6 +2419,7 @@ export function App(): React.ReactElement {
                         vertical
                         pinnedId={pinned}
                         onPickScreen={handleCloseActivity}
+                        effects={tileEffects}
                       />
                     ) : null}
                   </>
@@ -2419,6 +2433,7 @@ export function App(): React.ReactElement {
                       featuredId={lastSpeaker}
                       pinnedId={pinned}
                       onTogglePin={handleTogglePin}
+                      effects={tileEffects}
                     />
                   </div>
                 )}
