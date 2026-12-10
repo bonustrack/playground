@@ -1,0 +1,144 @@
+@keyframes pg-chess-captured {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.pg-chess-captured {
+  animation: pg-chess-captured 170ms ease forwards;
+}
+
+.pg-chess-press {
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+
+.pg-chess-press:active {
+  transform: scale(0.97);
+}
+
+.pg-chess-row:hover,
+.pg-chess-move:hover {
+  background-color: rgba(127, 127, 127, 0.12) !important;
+}
+
+.pg-chess-chip:hover {
+  filter: brightness(0.96);
+}
+
+.pg-chess-promo:hover {
+  background-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+.pg-chess-scroll,
+.pg-chess-scroll-x {
+  scrollbar-width: thin;
+}
+
+.pg-chess-scroll-x {
+  scrollbar-width: none;
+}
+
+.pg-chess-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes pg-chess-dots {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.pg-chess-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: #8a929d;
+  animation: pg-chess-dots 1s ease-in-out infinite;
+}
+
+.pg-chess-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.pg-chess-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes pg-chess-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.pg-chess-live-dot {
+  animation: pg-chess-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pg-chess-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.pg-chess-modal {
+  animation: pg-chess-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pg-chess-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pg-chess-rise {
+  animation: pg-chess-rise 180ms ease forwards;
+}
+
+@keyframes pg-chess-progress {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 28px 0;
+  }
+}
+
+.pg-chess-progress {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.18) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0.18) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 28px 28px;
+  animation: pg-chess-progress 0.8s linear infinite;
+}
