@@ -61,6 +61,7 @@ import { useCameraEffects } from './effects/useCameraEffects';
 import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
 import type { TileEffects } from './meet/ParticipantTile';
+import { useTabBadge } from './meet/useTabBadge';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
 import { Captions, TranscriptView, type DeviceTranscription, type LiveCaption } from './meet/Transcript';
@@ -1677,6 +1678,8 @@ export function App(): React.ReactElement {
       }, COPIED_FEEDBACK_MS);
     });
   }, [roomId]);
+
+  useTabBadge({ people: peers, inCall: phase === 'joined', active: phase !== 'left' });
 
   const support = checkSupport();
   const connection = useConnectionStatus({ session: status, roomId, lobbyPeople: lobbyPeers });
