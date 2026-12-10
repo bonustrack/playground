@@ -19,7 +19,7 @@ import { COURT_ART } from './cardArt';
 import { bestHand, drawNote, handName, handPhrase, shortHandName, startingHandName } from './cards';
 import { ActionPanel, PreActions } from './Controls';
 import { sceneLayout, seatSlots, type Point, type SceneLayout } from './layout';
-import { asset, Bet, ChipStack, chipUnit, DealerButton, PlayingCard } from './Pieces';
+import { asset, Bet, ChipStack, chipUnit, DealerButton, PlayingCard, WinChance, type Chance } from './Pieces';
 import { labelFor, SeatView } from './Seat';
 import { BuyInSheet, ConfirmSheet, HistorySheet, potLines, SettingsSheet } from './Sheets';
 import {
@@ -38,9 +38,11 @@ import {
 } from './sounds';
 import { blindsFor, formatChips, SEAT_COUNT, type TableConfig } from './state';
 import type { HandState } from './rules';
+import { useOdds } from './useOdds';
 import { usePokerTable, type PokerTable } from './usePokerTable';
 
 const FOUR_COLOR_KEY = 'poker.fourColor';
+const ODDS_KEY = 'poker.odds';
 const COLLECT_MS = 900;
 const RESULT_SHOWN_MS = 9000;
 const PAYOUT_MS = 1400;
@@ -60,6 +62,7 @@ const POKER_CSS = `
 @keyframes pk-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes pk-bar-color { 0% { background-color: #45d483; } 55% { background-color: #f2c94c; } 82% { background-color: #ff5b4f; } 100% { background-color: #ff5b4f; } }
 @keyframes pk-sheet { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pk-odds-in { from { opacity: 0; } to { opacity: 1; } }
 .pk-deal-in { animation: pk-fly 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both; }
 .pk-pop-in { animation: pk-pop-in 300ms cubic-bezier(0.3, 1.3, 0.5, 1) both; }
 .pk-pop { animation: pk-pop 220ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
@@ -84,6 +87,14 @@ function readFourColor(): boolean {
     return localStorage.getItem(FOUR_COLOR_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+function readShowOdds(): boolean {
+  try {
+    return localStorage.getItem(ODDS_KEY) !== '0';
+  } catch {
+    return true;
   }
 }
 
@@ -158,12 +169,13 @@ interface SceneProps {
   layout: SceneLayout;
   slots: readonly number[];
   fourColor: boolean;
+  chances: ReadonlyMap<number, Chance | null>;
   tableLoaded: boolean;
   onTableLoaded: () => void;
   onSit: (seat: number) => void;
 }
 
-function Scene({ table, layout, slots, fourColor, tableLoaded, onTableLoaded, onSit }: SceneProps): React.ReactElement {
+function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableLoaded, onSit }: SceneProps): React.ReactElement {
   const { view, game, mySeat, board, shown, clock, now, stage } = table;
   const hand = view.hand;
   const unit = chipUnit(hand?.bb ?? view.cfg.bb);
@@ -528,6 +540,7 @@ function Scene({ table, layout, slots, fourColor, tableLoaded, onTableLoaded, on
                 fourColor={fourColor}
                 winAmount={done && game?.phase === 'complete' ? winAmount : 0}
                 dimCards={showdownDim}
+                chance={chances.has(seat) ? (chances.get(seat) ?? null) : undefined}
               />
             );
           })}
@@ -591,6 +604,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   const { view, game, mySeat, myHole, board, stage } = table;
   const [frameRef, size] = useElementSize<HTMLDivElement>();
   const [fourColor, setFourColor] = useState(readFourColor);
+  const [showOdds, setShowOddsState] = useState(readShowOdds);
   const [muted, setMutedState] = useState(isMuted);
   const [sheet, setSheet] = useState<'history' | 'settings' | 'menu' | 'leave' | null>(null);
   const [buyIn, setBuyIn] = useState<{ seat: number } | { topUp: true } | null>(null);
@@ -617,6 +631,41 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   const myStack = mySeat === null ? 0 : table.stackOf(mySeat);
   const done = game?.phase === 'complete' || game?.phase === 'aborted';
   const secondsLeft = table.myTurn && table.clock ? Math.max(0, Math.ceil((table.clock.start + (table.clock.timer + table.clock.bank) * 1000 - table.now) / 1000)) : null;
+
+  const oddsPlan = useMemo(() => {
+    if (!showOdds || !game || done || stage !== 'playing' || table.iLeftHand) return null;
+    const seats: number[] = [];
+    const hands: (readonly [number, number])[] = [];
+    let unknown = 0;
+    for (const player of game.players) {
+      if (player.folded || player.mucked) continue;
+      const cards = player.seat === handSeat ? myHole : table.shown.get(player.seat);
+      if (cards) {
+        seats.push(player.seat);
+        hands.push(cards);
+      } else unknown += 1;
+    }
+    if (hands.length === 0 || hands.length + unknown < 2) return null;
+    return { seats, input: { hands, unknown, board: board.filter((card): card is number => card !== null) } };
+  }, [board, done, game, handSeat, myHole, showOdds, stage, table.iLeftHand, table.shown]);
+  const odds = useOdds(oddsPlan?.input ?? null);
+  const chances = useMemo(() => {
+    const result = new Map<number, Chance | null>();
+    if (!oddsPlan) return result;
+    const revealed = oddsPlan.seats.some((seat) => seat !== handSeat);
+    const wins = odds && odds !== 'loading' ? odds.win : [];
+    const top = Math.max(...wins);
+    const lead = revealed && wins.filter((win) => win === top).length === 1 ? wins.indexOf(top) : -1;
+    oddsPlan.seats.forEach((seat, index) => {
+      result.set(seat, odds && odds !== 'loading' ? { win: odds.win[index] ?? 0, tie: odds.tie[index] ?? 0, lead: index === lead } : null);
+    });
+    return result;
+  }, [handSeat, odds, oddsPlan]);
+  const heroChance = handSeat !== null && chances.has(handSeat) ? (chances.get(handSeat) ?? null) : undefined;
+  const seatChances = useMemo(
+    () => new Map(game?.phase === 'showdown' ? [...chances].filter(([seat]) => seat !== handSeat) : []),
+    [chances, game?.phase, handSeat],
+  );
 
   const sounds = useRef({ log: 0, h: '', board: 0, stage: '', turn: false, done: '', tick: -1 });
   useEffect(() => {
@@ -681,6 +730,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
       pot: game?.pot ?? 0,
       committed: game && !done ? game.players.reduce((sum, player) => sum + player.total, 0) : 0,
       shown: [...table.shown.entries()],
+      chances: [...chances].map(([seat, chance]) => [seat, chance ? { win: chance.win, tie: chance.tie, lead: chance.lead } : 'loading']),
       stacks: view.seats.map((record, seat) => (record ? table.stackOf(seat) : null)),
       result: game?.result ? { final: game.result.final, pots: game.result.pots.map((pot) => ({ amount: pot.amount, winners: pot.winners, hand: pot.hand })) } : null,
       abort: view.abort,
@@ -735,6 +785,15 @@ export default function Poker(props: ActivityProps): React.ReactElement {
     }
   }, []);
 
+  const setShowOdds = useCallback((value: boolean): void => {
+    setShowOddsState(value);
+    try {
+      localStorage.setItem(ODDS_KEY, value ? '1' : '0');
+    } catch {
+      return;
+    }
+  }, []);
+
   const heroHint = useMemo(() => {
     if (!myHole) return null;
     const known = board.filter((card): card is number => card !== null);
@@ -743,7 +802,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
     return value ? { main: known.length === 5 ? handName(value) : shortHandName(value), extra: drawNote(myHole, known) } : null;
   }, [board, myHole]);
 
-  const status = statusText(table, seatedCount, mySeat !== null);
+  const status = layout.mode === 'short' && seatChances.size > 0 ? null : statusText(table, seatedCount, mySeat !== null);
   const blinds = blindsFor(view.cfg, table.now);
   const unseatedPrompt = mySeat === null && seatedCount < SEAT_COUNT;
   const freeSeats = Array.from({ length: SEAT_COUNT }, (_, seat) => seat).filter(table.isFree);
@@ -848,6 +907,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
             layout={layout}
             slots={slots}
             fourColor={fourColor}
+            chances={seatChances}
             tableLoaded={tableLoaded}
             onTableLoaded={() => setTableLoaded(true)}
             onSit={(seat) => setBuyIn({ seat })}
@@ -893,17 +953,20 @@ export default function Poker(props: ActivityProps): React.ReactElement {
 
           {tableLoaded && heroCards && heroHint ? (
             <div
-              className="pk-rise"
               style={{
                 position: 'absolute',
                 left: layout.heroHint.x,
                 top: layout.heroHint.y,
                 transform: 'translate(-50%, -50%)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
                 zIndex: 9,
                 pointerEvents: 'none',
               }}
             >
               <div
+                className="pk-rise"
                 style={{
                   padding: layout.mode === 'short' ? '1px 9px' : '3px 12px',
                   borderRadius: 999,
@@ -918,6 +981,11 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                 {heroHint.main}
                 {heroHint.extra ? <span style={{ color: 'rgba(255,255,255,0.65)', fontFamily: fontName.sans }}>{`  ·  ${heroHint.extra}`}</span> : null}
               </div>
+              {heroChance !== undefined ? (
+                <div style={layout.mode === 'short' ? undefined : { position: 'absolute', left: '50%', bottom: '100%', marginBottom: 5, transform: 'translateX(-50%)' }}>
+                  <WinChance chance={heroChance} words size={layout.small ? 13 : 14} label="Your hand" tag="hero" />
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -1188,9 +1256,11 @@ export default function Poker(props: ActivityProps): React.ReactElement {
               config={view.cfg}
               canEdit={mySeat !== null}
               fourColor={fourColor}
+              showOdds={showOdds}
               muted={muted}
               side={layout.portrait ? 'bottom' : 'right'}
               onFourColor={setFour}
+              onShowOdds={setShowOdds}
               onMuted={(value) => {
                 setMuted(value);
                 setMutedState(value);

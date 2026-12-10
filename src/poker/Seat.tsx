@@ -4,7 +4,7 @@ import { Avatar } from '../components/Avatar';
 import { StreamVideo } from '../meet/media';
 import type { Participant } from '../meet/types';
 import type { Point } from './layout';
-import { PlayingCard } from './Pieces';
+import { PlayingCard, WinChance, type Chance } from './Pieces';
 import type { LastKind } from './rules';
 import { formatChips, type SeatRecord } from './state';
 import type { Clock } from './usePokerTable';
@@ -117,6 +117,7 @@ export interface SeatViewProps {
   waiting: boolean;
   left: boolean;
   secondsLeft: number | null;
+  chance?: Chance | null;
 }
 
 export const SeatView = memo(function SeatView({
@@ -154,6 +155,7 @@ export const SeatView = memo(function SeatView({
   waiting,
   left,
   secondsLeft,
+  chance,
 }: SeatViewProps): React.ReactElement {
   const plateWidth = plate.width;
   const video = person?.stream && person.camOn ? person.stream : null;
@@ -256,7 +258,11 @@ export const SeatView = memo(function SeatView({
             </div>
             {video ? <StreamVideo stream={video} mirrored={isMe} label={`${record.nm} camera`} /> : null}
           </div>
-          {label ? (
+          {chance !== undefined ? (
+            <div style={{ position: 'absolute', left: '50%', top: -10, transform: 'translate(-50%, -50%)', animation: 'pk-odds-in 240ms ease-out 700ms both' }}>
+              <WinChance chance={chance} words={false} size={tiny ? 11 : small ? 12 : 13} label={record.nm} tag={`seat-${seat}`} />
+            </div>
+          ) : label ? (
             <div
               className="pk-pop"
               key={label.text}

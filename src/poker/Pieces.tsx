@@ -193,3 +193,71 @@ export function DealerButton({ size }: { size: number }): React.ReactElement {
     />
   );
 }
+
+export interface Chance {
+  win: number;
+  tie: number;
+  lead: boolean;
+}
+
+const SPLIT_SHOWN = 0.05;
+
+function chanceText(value: number): string {
+  if (value <= 0) return '0%';
+  if (value >= 1) return '100%';
+  return `${Math.min(99, Math.max(1, Math.round(value * 100)))}%`;
+}
+
+function chanceLabel(chance: Chance): string {
+  const split = chance.tie >= SPLIT_SHOWN ? `, ${chanceText(chance.tie)} chance to split` : '';
+  return `${chanceText(chance.win)} chance to win${split}`;
+}
+
+export interface WinChanceProps {
+  chance: Chance | null;
+  words: boolean;
+  size: number;
+  label: string;
+  tag: string;
+}
+
+export function WinChance({ chance, words, size, label, tag }: WinChanceProps): React.ReactElement {
+  const line = Math.round(size * 1.4);
+  const split = chance !== null && chance.tie >= SPLIT_SHOWN;
+  return (
+    <div
+      role="img"
+      aria-label={chance ? `${label}: ${chanceLabel(chance)}` : `${label}: working out the chance to win`}
+      data-odds={tag}
+      data-state={chance ? 'ready' : 'loading'}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 5,
+        padding: `1px ${Math.round(size * 0.65)}px`,
+        borderRadius: 999,
+        boxSizing: 'border-box',
+        backgroundColor: 'rgba(8,10,12,0.82)',
+        border: `1px solid ${chance?.lead ? 'rgba(244,201,93,0.85)' : 'rgba(255,255,255,0.12)'}`,
+        color: '#ffffff',
+        fontFamily: fontName.head,
+        fontSize: size,
+        lineHeight: `${line}px`,
+        whiteSpace: 'nowrap',
+        transition: 'border-color 240ms ease',
+      }}
+    >
+      {chance ? (
+        <span key={`${chance.win}:${chance.tie}`} style={{ display: 'flex', gap: 5, animation: 'pk-odds-in 220ms ease-out both' }}>
+          <span style={{ color: chance.lead ? '#f4c95d' : '#ffffff', fontVariantNumeric: 'tabular-nums' }}>{chanceText(chance.win)}</span>
+          {words ? <span style={{ fontFamily: fontName.sans, color: 'rgba(255,255,255,0.72)' }}>to win</span> : null}
+          {split ? <span style={{ fontFamily: fontName.sans, color: 'rgba(255,255,255,0.72)' }}>{`· Split ${chanceText(chance.tie)}`}</span> : null}
+        </span>
+      ) : (
+        <span style={{ display: 'flex', alignItems: 'center', height: line, width: Math.round(size * (words ? 4.6 : 2.2)) }}>
+          <span className="pg-skeleton" style={{ display: 'block', width: '100%', height: Math.round(size * 0.62), borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.3)' }} />
+        </span>
+      )}
+    </div>
+  );
+}

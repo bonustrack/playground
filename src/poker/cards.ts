@@ -84,6 +84,119 @@ export function bestHand(cards: readonly number[]): HandValue | null {
   return best;
 }
 
+interface ScoreTables {
+  count: Uint8Array;
+  high: Int8Array;
+  straight: Int8Array;
+  top2: Int32Array;
+  top3: Int32Array;
+  top5: Int32Array;
+}
+
+let scoreTables: ScoreTables | null = null;
+
+function buildScoreTables(): ScoreTables {
+  const size = 1 << 13;
+  const tables: ScoreTables = {
+    count: new Uint8Array(size),
+    high: new Int8Array(size),
+    straight: new Int8Array(size),
+    top2: new Int32Array(size),
+    top3: new Int32Array(size),
+    top5: new Int32Array(size),
+  };
+  for (let mask = 0; mask < size; mask++) {
+    const ranks: number[] = [];
+    for (let rank = ACE; rank >= 0; rank--) if (mask & (1 << rank)) ranks.push(rank);
+    const digits = (take: number): number => {
+      let value = 0;
+      for (let i = 0; i < take; i++) value = value * 13 + (ranks[i] ?? 0);
+      return value;
+    };
+    tables.count[mask] = ranks.length;
+    tables.high[mask] = ranks[0] ?? -1;
+    tables.straight[mask] = straightHigh(ranks);
+    tables.top2[mask] = digits(2);
+    tables.top3[mask] = digits(3);
+    tables.top5[mask] = digits(5);
+  }
+  return tables;
+}
+
+const at = (table: Int8Array | Int32Array | Uint8Array, mask: number): number => table[mask] ?? -1;
+const B1 = 13;
+const B2 = 13 ** 2;
+const B3 = 13 ** 3;
+const B4 = 13 ** 4;
+const B5 = 13 ** 5;
+
+export const MASKS = 8;
+
+export function addCard(masks: Int32Array, card: number): void {
+  const bit = 1 << card % 13;
+  const suit = (card / 13) | 0;
+  masks[suit] = (masks[suit] ?? 0) | bit;
+  const layer = !((masks[4] ?? 0) & bit) ? 4 : !((masks[5] ?? 0) & bit) ? 5 : !((masks[6] ?? 0) & bit) ? 6 : 7;
+  masks[layer] = (masks[layer] ?? 0) | bit;
+}
+
+function classify(s0: number, s1: number, s2: number, s3: number, m1: number, m2: number, m3: number, m4: number): number {
+  const { count, high, straight, top2, top3, top5 } = scoreTables ?? (scoreTables = buildScoreTables());
+  const flush = at(count, s0) >= 5 ? s0 : at(count, s1) >= 5 ? s1 : at(count, s2) >= 5 ? s2 : at(count, s3) >= 5 ? s3 : 0;
+  if (flush) {
+    const top = at(straight, flush);
+    if (top >= 0) return 8 * B5 + top * B4;
+  }
+  if (m4) {
+    const quad = at(high, m4);
+    return 7 * B5 + quad * B4 + at(high, m1 & ~(1 << quad)) * B3;
+  }
+  const trips = at(high, m3);
+  if (trips >= 0) {
+    const pair = at(high, m2 & ~(1 << trips));
+    if (pair >= 0) return 6 * B5 + trips * B4 + pair * B3;
+  }
+  if (flush) return 5 * B5 + at(top5, flush);
+  const run = at(straight, m1);
+  if (run >= 0) return 4 * B5 + run * B4;
+  if (trips >= 0) return 3 * B5 + trips * B4 + at(top2, m1 & ~(1 << trips)) * B2;
+  const pair = at(high, m2);
+  if (pair < 0) return at(top5, m1);
+  const second = at(high, m2 & ~(1 << pair));
+  if (second >= 0) return 2 * B5 + pair * B4 + second * B3 + at(high, m1 & ~(1 << pair) & ~(1 << second)) * B2;
+  return B5 + pair * B4 + at(top3, m1 & ~(1 << pair)) * B1;
+}
+
+export function scoreWith(base: Int32Array, first: number, second: number): number {
+  let s0 = base[0] ?? 0;
+  let s1 = base[1] ?? 0;
+  let s2 = base[2] ?? 0;
+  let s3 = base[3] ?? 0;
+  let m1 = base[4] ?? 0;
+  let m2 = base[5] ?? 0;
+  let m3 = base[6] ?? 0;
+  let m4 = base[7] ?? 0;
+  for (let i = 0; i < 2; i++) {
+    const card = i === 0 ? first : second;
+    const bit = 1 << card % 13;
+    if (card < 13) s0 |= bit;
+    else if (card < 26) s1 |= bit;
+    else if (card < 39) s2 |= bit;
+    else s3 |= bit;
+    if (!(m1 & bit)) m1 |= bit;
+    else if (!(m2 & bit)) m2 |= bit;
+    else if (!(m3 & bit)) m3 |= bit;
+    else m4 |= bit;
+  }
+  return classify(s0, s1, s2, s3, m1, m2, m3, m4);
+}
+
+export function handScore(cards: Int32Array, length = cards.length): number {
+  const masks = new Int32Array(MASKS);
+  for (let i = 0; i < length - 2; i++) addCard(masks, cards[i] ?? 0);
+  return scoreWith(masks, cards[length - 2] ?? 0, cards[length - 1] ?? 0);
+}
+
 export function handName(value: HandValue): string {
   const [a = 0, b = 0] = value.ranks;
   switch (value.category) {

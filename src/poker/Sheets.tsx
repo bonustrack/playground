@@ -383,15 +383,17 @@ export interface SettingsSheetProps {
   config: TableConfig;
   canEdit: boolean;
   fourColor: boolean;
+  showOdds: boolean;
   muted: boolean;
   side: 'right' | 'bottom';
   onFourColor: (value: boolean) => void;
+  onShowOdds: (value: boolean) => void;
   onMuted: (value: boolean) => void;
   onSave: (config: Omit<TableConfig, 'since' | 'by'>) => void;
   onClose: () => void;
 }
 
-export function SettingsSheet({ config, canEdit, fourColor, muted, side, onFourColor, onMuted, onSave, onClose }: SettingsSheetProps): React.ReactElement {
+export function SettingsSheet({ config, canEdit, fourColor, showOdds, muted, side, onFourColor, onShowOdds, onMuted, onSave, onClose }: SettingsSheetProps): React.ReactElement {
   const [draft, setDraft] = useState({ sb: config.sb, bb: config.bb, ante: config.ante, buyIn: config.buyIn, timer: config.timer, bank: config.bank, rise: config.rise });
   const valid = draft.bb >= 2 && draft.sb >= 1 && draft.sb <= draft.bb && draft.ante <= draft.bb;
   const update = (patch: Partial<typeof draft>): void => {
@@ -461,6 +463,7 @@ export function SettingsSheet({ config, canEdit, fourColor, muted, side, onFourC
         ) : null}
         <div style={{ height: 1, backgroundColor: 'rgba(127,127,127,0.2)' }} />
         <Toggle label="Four-color deck" value={fourColor} onChange={onFourColor} />
+        <Toggle label="Show win chances" value={showOdds} onChange={onShowOdds} />
         <Toggle label="Sounds" value={!muted} onChange={(on) => onMuted(!on)} />
         <Text
           text="Keys on your turn: F fold, C check or call, R bet or raise, A all-in, arrows size your bet. Before your turn, F and C tick the boxes."
