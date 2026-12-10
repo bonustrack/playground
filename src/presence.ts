@@ -104,9 +104,9 @@ export interface CursorPacket {
   prev?: string[];
 }
 
-export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess';
+export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess' | 'bataille';
 
-const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess']);
+const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille']);
 
 export interface AppMessage {
   ns: string;

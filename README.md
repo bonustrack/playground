@@ -17,6 +17,7 @@ A serverless multiplayer dot-grid playground built as a static site with `@stage
 - Poker (no-limit Texas hold'em, 2 to 9 seats) with a locked deck: every player's browser adds its own lock and shuffles, and a card opens only when the other players unlock it, so hands stay hidden (`src/poker/`)
 - Chess with clocks, premoves, arrows, takebacks, a computer opponent and a game review; the Stockfish engine downloads only when it is needed (`src/chess/`)
 - Mister White, the word game where one player does not know the word, with secret cards and sealed votes (`src/misterwhite/`)
+- Bataille corse, the French slap card game for 2 to 8 players with optional bots and variants: slaps go to the fastest reaction timed on each screen, not the fastest connection, and the deck is shuffled from every player's sealed secret number, though a modified browser could still cheat (`src/bataille/`)
 - Camera backgrounds (two blurs, 12 photos or your own image) and photo filters that combine (hats, hair, glasses, 12 beards, 9 mustaches, a mask, a cigarette, with hair and beard colors), run in the browser with MediaPipe (`src/effects/`)
 - Right click (long press on touch) menu for the canvas and everything on it
 - Dice, a coin and a spinner whose results come from every player's device (commit, then reveal), so nobody can pick the outcome (`src/rollEngine.ts`)

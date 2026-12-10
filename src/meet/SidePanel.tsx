@@ -6,6 +6,7 @@ import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-s
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
 import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
 import { IconGamepad } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGamepad';
+import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
 import { IconYoutube } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconYoutube';
@@ -28,6 +29,7 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
   poker: IconFlashcards,
   chess: IconCrown,
   misterwhite: IconAnonymous,
+  bataille: IconHand5Finger,
 };
 
 const COMPOSER_MAX_HEIGHT = 210;

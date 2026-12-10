@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { ActivityProps } from './types';
 
-export type GenericActivity = 'poker' | 'misterwhite' | 'chess';
+export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'bataille';
 
 export interface GenericActivityDefinition {
   name: string;
@@ -32,6 +32,13 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     tint: '#5b5bd6',
     Component: lazy(() => import('../misterwhite/MisterWhite')),
+  },
+  bataille: {
+    name: 'Bataille corse',
+    detail: 'Flip, spot the double, slap first',
+    action: 'Play',
+    tint: '#c2412d',
+    Component: lazy(() => import('../bataille/Bataille')),
   },
 };
 
