@@ -195,7 +195,7 @@ export function bodyAnchor(pose: Pose): [number, number] {
   return [at(point, 0) - pose.scale * HEAD_CENTER[0], at(point, 1) - pose.scale * HEAD_CENTER[1]];
 }
 
-export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array): void {
+export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen = 1): void {
   const { spec, count, base, links, weights, screen, hangs, drops } = mesh;
   const controls = spec.controls;
   for (let link = 0; link < controls.length; link++) {
@@ -241,7 +241,7 @@ export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array): void
       px += fallX * drop;
       py += fallY * drop;
     } else if (hang > 0) {
-      px += (hx + s * x - px) * hang;
+      px += (hx + s * x * widen - px) * hang;
       py += (hy + s * y - py) * hang;
     }
     const follow = drape ? 1 : 1 - hang;

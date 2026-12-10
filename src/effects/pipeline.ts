@@ -439,7 +439,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     return pose;
   };
 
-  const decorate = (frame: HTMLCanvasElement, w: number, h: number, now: number, specs: readonly AssetSpec[], mask: HTMLCanvasElement | null): void => {
+  const decorate = (frame: HTMLCanvasElement, w: number, h: number, now: number, specs: readonly AssetSpec[], mask: ImageData | null): void => {
     const model = tracker.value;
     const target = overlay;
     if (specs.length === 0 || !model || !target) {
@@ -504,11 +504,11 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
 
     if (background === 'none') {
       out.drawImage(frame, 0, 0, w, h);
-      decorate(frame, w, h, now, specs, masked ? maskCanvas : null);
+      decorate(frame, w, h, now, specs, masked ? maskImage : null);
     } else if (masked) {
       backdrop(frame, w, h);
       cutOut(frame, w, h);
-      decorate(frame, w, h, now, specs, maskCanvas);
+      decorate(frame, w, h, now, specs, maskImage);
     } else {
       out.drawImage(blurred(frame, w, h, true), 0, 0, w, h);
       hide();

@@ -23,7 +23,7 @@ export interface AssetSpec {
   tint?: 'hair' | 'beard';
   shadow?: { offset: number; opacity: number; blur: number };
   fade?: { top?: number; bottom?: number; left?: number; right?: number };
-  body?: { from: number; to: number; drape?: boolean };
+  body?: { from: number; to: number; drape?: boolean; fit?: readonly Vec2[] };
   clip?: { from: number; to: number };
   underlay?: { patch: readonly [number, number, number, number]; neck: number; side: number; chest: number };
   ember?: Vec2;
@@ -97,10 +97,18 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
     controls: [...HEAD, 234, 454, 152],
     reach: 0.6,
     grid: [18, 26],
-    fade: { bottom: 0.04, left: 0.03, right: 0.03 },
-    body: { from: 1.9, to: 3.2 },
-    clip: { from: 2.3, to: 3 },
-    underlay: { patch: [430, 700, 130, 180], neck: 2.2, side: 1.25, chest: 2.95 },
+    fade: { bottom: 0.04 },
+    body: {
+      from: 1.9,
+      to: 3.2,
+      fit: [
+        [3.5, 3.5],
+        [4, 3.87],
+        [4.5, 4.04],
+      ],
+    },
+    clip: { from: 6, to: 6.5 },
+    underlay: { patch: [430, 700, 130, 180], neck: 1.7, side: 1.25, chest: 2.95 },
   },
   cap: {
     id: 'cap',

@@ -1,4 +1,4 @@
-import { BEHIND_FACE, LAYERS, type AssetSpec } from './assets';
+import { BEHIND_FACE, LAYERS, type AssetSpec, type Vec2 } from './assets';
 import type { Pose } from './face';
 import { bodyAnchor, buildMesh, placeMesh, residualBuffer, type Mesh } from './mesh';
 import { rampOf, slotOf, TINT_CONTRAST, type HairColor } from './settings';
@@ -131,6 +131,29 @@ const GUARD = [127, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 40
 
 const at = (values: ArrayLike<number>, index: number): number => values[index] ?? 0;
 
+const FIT_RANGE = [0.65, 1.05] as const;
+const FIT_GUESS = 0.85;
+const FIT_RATE = 0.15;
+
+function shoulders(pose: Pose, person: ImageData, width: number, height: number, rows: readonly Vec2[]): number | null {
+  const [hx, hy] = bodyAnchor(pose);
+  const sx = person.width / width;
+  const sy = person.height / height;
+  const column = Math.round(hx * sx);
+  const solid = (x: number, y: number): boolean => at(person.data, (y * person.width + x) * 4 + 3) >= 128;
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const [row, half] = rows[index] ?? [0, 1];
+    const y = Math.round((hy + pose.scale * row) * sy);
+    if (y < 0 || y >= person.height - 1 || column < 0 || column >= person.width || !solid(column, y)) continue;
+    let left = column;
+    let right = column;
+    while (left > 0 && solid(left - 1, y)) left--;
+    while (right < person.width - 1 && solid(right + 1, y)) right++;
+    return (right - left + 1) / sx / (2 * pose.scale * half);
+  }
+  return null;
+}
+
 interface Loaded {
   mesh: Mesh;
   texture: WebGLTexture;
@@ -139,6 +162,7 @@ interface Loaded {
   buffers: WebGLBuffer[];
   range: [number, number];
   ember: [number, number] | null;
+  fit: number;
   usedAt: number;
 }
 
@@ -149,7 +173,7 @@ export interface DrawOptions {
   beardColor: HairColor;
   opacity: number;
   light: readonly [number, number, number];
-  person: TexImageSource | null;
+  person: ImageData | null;
 }
 
 export interface Overlay {
@@ -398,9 +422,18 @@ export function createOverlay(): Overlay {
     gl.useProgram(program);
   };
 
+  const fitBody = (item: Loaded, pose: Pose, person: ImageData | null): number => {
+    const rows = item.mesh.spec.body?.fit;
+    if (!rows) return 1;
+    const measured = person ? shoulders(pose, person, canvas.width, canvas.height, rows) : null;
+    const target = measured === null ? null : Math.min(FIT_RANGE[1], Math.max(FIT_RANGE[0], measured));
+    item.fit = item.fit === 0 ? (target ?? FIT_GUESS) : target === null ? item.fit : item.fit + (target - item.fit) * FIT_RATE;
+    return item.fit;
+  };
+
   const drawAsset = (item: Loaded, pose: Pose, options: DrawOptions): void => {
     const { mesh } = item;
-    placeMesh(mesh, pose, residuals);
+    placeMesh(mesh, pose, residuals, fitBody(item, pose, options.person));
     gl.bindVertexArray(item.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, item.positions);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, mesh.screen);
@@ -483,6 +516,7 @@ export function createOverlay(): Overlay {
         buffers: [positions, coords, fades, clips, indices],
         range,
         ember: spec.ember ? [spec.ember[0] / width, spec.ember[1] / height] : null,
+        fit: 0,
         usedAt: performance.now(),
       });
       if (loaded.size > KEEP) {
