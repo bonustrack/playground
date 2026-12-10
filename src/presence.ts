@@ -1,5 +1,4 @@
 import { faker } from '@faker-js/faker/locale/en';
-import { getRelaySockets, joinRoom, type MessageAction, type RequestAction, type Room } from 'trystero';
 import {
   AVATAR_SEED,
   createBoard,
@@ -30,6 +29,10 @@ import { isBeanPacket, type BeanPacket } from './race/bean';
 import { createRollEngine, type RollView } from './rollEngine';
 import { isKnownEmoji } from './emoji';
 import { MAX_ASSET_BYTES, type ItemPatch, type PreparedImage } from './items';
+import { prepareNetwork, type SessionDetails, type SessionSignals } from './net/connection';
+import { describeConnection, getIceState, loadIceServers, netStore, requestIceRetry, trackedPeerConnection } from './net/ice';
+import { attachMesh, joinRoom, reconnectSignaling, type MessageAction, type RequestAction, type Room, type RoomError } from './net/signaling';
+import { checkSupport, type PeerReport } from './net/support';
 
 export const CURSOR_COLORS = ['#EB6834', '#7F3BF5', '#2E8540', '#1D64E8', '#DB2777', '#D97706', '#0891B2', '#4F46E5'] as const;
 
@@ -55,13 +58,17 @@ const RACE_COUNTDOWN_MS = 3500;
 const SCREEN_TILE_SUFFIX = '-screen';
 const HEARTBEAT_INTERVAL_MS = 3500;
 const PEER_STALE_MS = 14000;
+const RECONNECT_GRACE_MS = 45000;
 const SWEEP_INTERVAL_MS = 3000;
-
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-];
+const FAILURE_TTL_MS = 75000;
+const MAX_ERROR_LINES = 20;
+const STREAM_RETRIES = 4;
+const STREAM_RETRY_MS = 1000;
+const MAX_VIDEO_BITRATE = 1_500_000;
+const MIN_VIDEO_BITRATE = 250_000;
+const SESSION_ICE_WAIT_MS = 1500;
+const MAX_PREVIOUS_PEER_IDS = 4;
+const MAX_ALIAS_PEER_IDS = 256;
 
 export interface UserProfile {
   id: string;
@@ -94,6 +101,7 @@ export interface CursorPacket {
   stt?: boolean;
   nostt?: boolean;
   lobby?: boolean;
+  prev?: string[];
 }
 
 export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess';
@@ -209,11 +217,7 @@ export interface RemoteCameraTile extends CameraTileState {
   lastSeen: number;
 }
 
-export interface PresenceStatus {
-  phase: 'connecting' | 'ready';
-  webrtcPeers: number;
-  openRelays: number;
-}
+export type PresenceStatus = SessionSignals;
 
 interface LocalChannelMessage {
   type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'city' | 'app' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
@@ -237,10 +241,7 @@ interface StoredAsset {
   url: string;
 }
 
-interface StreamMetadata {
-  sessionId?: string;
-  screen?: boolean;
-}
+type StreamMetadata = { sessionId?: string; screen?: boolean };
 
 function randomColor(): string {
   const index = Math.floor(Math.random() * CURSOR_COLORS.length);
@@ -414,6 +415,7 @@ export interface PresenceSession {
   drawStroke: (stroke: Omit<Stroke, 'authorId'>) => void;
   eraseStrokes: (strokeIds: string[]) => void;
   undoMyLastStroke: () => void;
+  describe: () => SessionDetails;
   destroy: () => void;
 }
 
@@ -491,7 +493,9 @@ function isValidCursorPacket(value: unknown): value is CursorPacket {
     (p.activity === undefined || (typeof p.activity === 'string' && ACTIVITIES.has(p.activity))) &&
     (p.stt === undefined || typeof p.stt === 'boolean') &&
     (p.nostt === undefined || typeof p.nostt === 'boolean') &&
-    (p.lobby === undefined || typeof p.lobby === 'boolean')
+    (p.lobby === undefined || typeof p.lobby === 'boolean') &&
+    (p.prev === undefined ||
+      (Array.isArray(p.prev) && p.prev.length <= MAX_PREVIOUS_PEER_IDS && p.prev.every((id) => typeof id === 'string' && id.length <= 64)))
   );
 }
 
@@ -542,13 +546,25 @@ function isValidCameraPacket(value: unknown): value is CameraTileState {
   );
 }
 
-function countOpenRelays(): number {
-  try {
-    const sockets = getRelaySockets();
-    return Object.values(sockets).filter((socket) => socket.readyState === WebSocket.OPEN).length;
-  } catch {
-    return 0;
-  }
+function errorLine(error: RoomError): string {
+  const peer = 'peerId' in error && typeof error.peerId === 'string' ? ` peer=${error.peerId.slice(0, 8)}` : '';
+  const turn = error.code === 'peer-connect-failed' ? ` turn=${error.turnConfigured ? 'on' : 'off'}` : '';
+  return `${error.code}${turn}${peer}`;
+}
+
+function firstLiveTracks(stream: MediaStream | null): MediaStreamTrack[] {
+  if (!stream) return [];
+  return (['audio', 'video'] as const).flatMap((kind) => {
+    const track = stream.getTracks().find((candidate) => candidate.kind === kind && candidate.readyState === 'live');
+    return track ? [track] : [];
+  });
+}
+
+function routeOf(pc: RTCPeerConnection | null): string | undefined {
+  const pair = describeConnection(pc)?.pair;
+  if (!pair) return undefined;
+  const local = `${pair.local}/${pair.relayProtocol ?? pair.protocol ?? '?'}`;
+  return pair.remote ? `${local} to ${pair.remote}` : local;
 }
 
 export function createPresenceSession(options: PresenceOptions): PresenceSession {
@@ -584,6 +600,21 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingCameraTimer: ReturnType<typeof setTimeout> | null = null;
   let phase: PresenceStatus['phase'] = 'connecting';
+  const since = Date.now();
+  let joinedAt = 0;
+  const errorLog: string[] = [];
+  const failures = new Map<string, number>();
+  const previousPeerIds: string[] = [];
+  const aliasPeerIds = new Set<string>();
+  let selfPeerId = '';
+  let turnAtJoin = false;
+  const joinedPeersAt = new Map<string, number>();
+  const reconnecting = new Map<string, number>();
+  const peerWatchers = new Map<string, { pc: RTCPeerConnection; off: () => void }>();
+  let lastStatus: PresenceStatus | null = null;
+  let outgoing: MediaStream | null = null;
+  let outgoingShared = false;
+  const watchedStreams = new WeakSet<MediaStream>();
 
   const peers = new Map<string, RemotePeer>();
   const remoteCameras = new Map<string, RemoteCameraTile>();
@@ -619,12 +650,53 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     options.onRemoteStreamsChange(next);
   };
 
-  const emitStatus = (): void => {
-    if (destroyed) return;
-    options.onStatusChange({ phase, webrtcPeers: webrtcPeerIds.size, openRelays: countOpenRelays() });
+  const activeFailures = (): number => {
+    const now = Date.now();
+    for (const [peerId, at] of failures) if (now - at > FAILURE_TTL_MS || webrtcPeerIds.has(peerId)) failures.delete(peerId);
+    return failures.size;
   };
 
-  const makePacket = (): CursorPacket => {
+  const reconnectingPeople = (): PresenceStatus['reconnecting'] =>
+    [...reconnecting.keys()].flatMap((id) => {
+      const peer = peers.get(id);
+      return peer ? [{ id, name: peer.name, color: peer.color, avatar: peer.avatar }] : [];
+    });
+
+  const emitStatus = (): void => {
+    if (destroyed) return;
+    const next: PresenceStatus = {
+      phase,
+      since,
+      joinedAt,
+      webrtcPeers: webrtcPeerIds.size,
+      failedPeers: activeFailures(),
+      reconnecting: reconnectingPeople(),
+      errors: errorLog,
+    };
+    if (
+      lastStatus &&
+      lastStatus.phase === next.phase &&
+      lastStatus.joinedAt === next.joinedAt &&
+      lastStatus.webrtcPeers === next.webrtcPeers &&
+      lastStatus.failedPeers === next.failedPeers &&
+      lastStatus.reconnecting.map((person) => `${person.id} ${person.name}`).join() ===
+        next.reconnecting.map((person) => `${person.id} ${person.name}`).join() &&
+      lastStatus.errors.length === next.errors.length &&
+      lastStatus.errors.at(-1) === next.errors.at(-1)
+    ) {
+      return;
+    }
+    lastStatus = { ...next, errors: [...errorLog] };
+    options.onStatusChange(lastStatus);
+  };
+
+  const recordError = (line: string): void => {
+    console.warn(`[playground] ${line}`);
+    errorLog.push(line);
+    if (errorLog.length > MAX_ERROR_LINES) errorLog.splice(0, errorLog.length - MAX_ERROR_LINES);
+  };
+
+  const makePacket = (introduce = false): CursorPacket => {
     seq += 1;
     return {
       id: sessionId,
@@ -644,6 +716,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       stt: canTranscribe || undefined,
       nostt: !transcribeMe || undefined,
       lobby: inLobby || undefined,
+      prev: introduce && previousPeerIds.length > 0 ? [...previousPeerIds] : undefined,
     };
   };
 
@@ -728,14 +801,83 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(`${APP_ID}:${options.roomId}`) : null;
 
   let room: Room | null = null;
+  const currentRoom = (): Room | null => room;
+  function shareStream(stream: MediaStream, peerId: string, metadata: StreamMetadata, attempt = 0): void {
+    if (destroyed || inLobby || !room || !memberPeerIds.has(peerId)) return;
+    room.addStream(stream, { target: peerId, metadata }).catch(() => {
+      if (attempt >= STREAM_RETRIES) {
+        recordError(`share-stream-failed peer=${peerId.slice(0, 8)}`);
+        return;
+      }
+      const retryTimer = setTimeout(
+        () => {
+          peerTimers.delete(retryTimer);
+          if (stream === outgoing || stream === screenStream) shareStream(stream, peerId, metadata, attempt + 1);
+        },
+        STREAM_RETRY_MS * 2 ** attempt,
+      );
+      peerTimers.add(retryTimer);
+    });
+  }
+  function shareOutgoing(peerIds: Iterable<string>): void {
+    if (!outgoing || outgoing.getTracks().length === 0) return;
+    outgoingShared = true;
+    for (const peerId of peerIds) shareStream(outgoing, peerId, { sessionId });
+  }
+  function syncOutgoing(): void {
+    const next = firstLiveTracks(localStream);
+    if (next.length === 0) {
+      if (outgoing && outgoingShared && room) room.removeStream(outgoing);
+      outgoing = null;
+      outgoingShared = false;
+      return;
+    }
+    if (!outgoing) {
+      outgoing = new MediaStream(next);
+      if (!inLobby) shareOutgoing(memberPeerIds);
+      return;
+    }
+    let renegotiate = false;
+    for (const kind of ['audio', 'video'] as const) {
+      const before = outgoing.getTracks().find((track) => track.kind === kind);
+      const after = next.find((track) => track.kind === kind);
+      if (before === after) continue;
+      if (before) outgoing.removeTrack(before);
+      if (after) outgoing.addTrack(after);
+      if (before && after && outgoingShared && room) void room.replaceTrack(before, after).catch(() => undefined);
+      else renegotiate = true;
+    }
+    if (renegotiate && !inLobby) shareOutgoing(memberPeerIds);
+  }
+  function capVideoBitrate(): void {
+    if (destroyed || inLobby || !room || memberPeerIds.size === 0) return;
+    const cap = Math.max(MIN_VIDEO_BITRATE, Math.round(MAX_VIDEO_BITRATE / Math.sqrt(memberPeerIds.size)));
+    const screenTracks = new Set(screenStream?.getTracks() ?? []);
+    const roomPeers = room.getPeers();
+    for (const peerId of memberPeerIds) {
+      for (const sender of roomPeers[peerId]?.connection?.getSenders() ?? []) {
+        if (sender.track?.kind !== 'video' || screenTracks.has(sender.track)) continue;
+        try {
+          const params = sender.getParameters();
+          const [encoding] = params.encodings;
+          if (!encoding || encoding.maxBitrate === cap) continue;
+          encoding.maxBitrate = cap;
+          void sender.setParameters(params).catch(() => undefined);
+        } catch {
+          continue;
+        }
+      }
+    }
+  }
   function welcome(peerId: string): void {
     if (destroyed || inLobby || !room) return;
     if (localCamera?.active) sendCameraNow(peerId);
     if (!board.isEmpty()) broadcastBoard(board.snapshot(), peerId);
     syncAssets();
-    if (localStream) void room.addStream(localStream, { target: peerId, metadata: { sessionId } }).catch(() => undefined);
+    if (outgoing) shareOutgoing([peerId]);
     sendScreenNow(peerId);
-    if (screenStream) void room.addStream(screenStream, { target: peerId, metadata: { sessionId, screen: true } }).catch(() => undefined);
+    if (screenStream) shareStream(screenStream, peerId, { sessionId, screen: true });
+    capVideoBitrate();
   }
   let cursorAction: MessageAction<CursorPacket> | null = null;
   let cameraAction: MessageAction<CameraTileState> | null = null;
@@ -944,7 +1086,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
   const sendCursorNow = (targetPeerId?: string, everyone = false): void => {
     if (destroyed) return;
-    const packet = makePacket();
+    const packet = makePacket(targetPeerId !== undefined || everyone);
     lastBroadcastAt = performance.now();
     if (targetPeerId) {
       if (cursorAction) {
@@ -1088,16 +1230,130 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     localChannel.postMessage({ type: 'cursor', packet: makePacket() } satisfies LocalChannelMessage);
   }
 
-  try {
-    room = joinRoom(
-      {
-        appId: APP_ID,
-        identity: 'none',
-        relayConfig: { redundancy: 8, warnOnRelayFailure: false },
-        rtcConfig: { iceServers: ICE_SERVERS },
+  const connect = (): void => {
+    if (destroyed) return;
+    if (checkSupport().details.webrtc !== 'ok') {
+      phase = 'failed';
+      recordError(`join-skipped peer-connections=${checkSupport().details.webrtc}`);
+      emitStatus();
+      return;
+    }
+    turnAtJoin = getIceState().turn;
+    let joined: Room;
+    try {
+      joined = joinRoom(
+        { appId: APP_ID, identity: 'none', rtcConfig: { iceServers: getIceState().iceServers }, rtcPolyfill: trackedPeerConnection() },
+        options.roomId,
+      );
+    } catch (error) {
+      phase = 'failed';
+      recordError(`join-failed ${error instanceof Error ? error.message.slice(0, 120) : 'unknown'}`);
+      emitStatus();
+      return;
+    }
+    room = joined;
+    setUpRoom(joined);
+    phase = 'ready';
+    joinedAt = Date.now();
+    sendCursorNow();
+    emitStatus();
+  };
+
+  const detachRoom = (): Room | null => {
+    for (const off of unsubscribes.splice(0)) off();
+    const previous = room;
+    room = null;
+    cursorAction = null;
+    cameraAction = null;
+    boardAction = null;
+    reactionAction = null;
+    captionAction = null;
+    appAction = null;
+    cityAction = null;
+    beanAction = null;
+    avatarAction = null;
+    assetAction = null;
+    for (const peerId of [...peerWatchers.keys()]) unwatchPeer(peerId);
+    webrtcPeerIds.clear();
+    memberPeerIds.clear();
+    webrtcPeerToClient.clear();
+    joinedPeersAt.clear();
+    failures.clear();
+    outgoingShared = false;
+    if (selfPeerId) previousPeerIds.push(selfPeerId);
+    previousPeerIds.splice(0, Math.max(0, previousPeerIds.length - MAX_PREVIOUS_PEER_IDS));
+    selfPeerId = '';
+    return previous;
+  };
+
+  const connectedClientIds = (): Set<string> => {
+    const ids = new Set<string>();
+    for (const [peerId, clientId] of webrtcPeerToClient) if (webrtcPeerIds.has(peerId)) ids.add(clientId);
+    return ids;
+  };
+
+  const interrupted = (pc: RTCPeerConnection): boolean =>
+    pc.connectionState === 'disconnected' ||
+    pc.connectionState === 'failed' ||
+    pc.iceConnectionState === 'disconnected' ||
+    pc.iceConnectionState === 'failed';
+
+  const setReconnecting = (clientId: string, on: boolean): void => {
+    if (on === reconnecting.has(clientId)) return;
+    if (on) reconnecting.set(clientId, Date.now());
+    else reconnecting.delete(clientId);
+    emitStatus();
+  };
+
+  const unwatchPeer = (peerId: string): RTCPeerConnection | undefined => {
+    const watcher = peerWatchers.get(peerId);
+    watcher?.off();
+    peerWatchers.delete(peerId);
+    return watcher?.pc;
+  };
+
+  const watchPeer = (peerId: string, pc: RTCPeerConnection | null | undefined): void => {
+    unwatchPeer(peerId);
+    if (!pc) return;
+    const onState = (): void => {
+      const clientId = webrtcPeerToClient.get(peerId);
+      if (!clientId || !memberPeerIds.has(peerId)) return;
+      if (interrupted(pc)) setReconnecting(clientId, true);
+      else if (pc.connectionState === 'connected') setReconnecting(clientId, false);
+    };
+    pc.addEventListener('connectionstatechange', onState);
+    pc.addEventListener('iceconnectionstatechange', onState);
+    peerWatchers.set(peerId, {
+      pc,
+      off: () => {
+        pc.removeEventListener('connectionstatechange', onState);
+        pc.removeEventListener('iceconnectionstatechange', onState);
       },
-      options.roomId,
-    );
+    });
+  };
+
+  const rememberAliases = (ids: readonly string[] | undefined): void => {
+    if (!ids) return;
+    let cleared = false;
+    for (const id of ids) {
+      aliasPeerIds.add(id);
+      if (failures.delete(id)) cleared = true;
+    }
+    for (const id of aliasPeerIds) {
+      if (aliasPeerIds.size <= MAX_ALIAS_PEER_IDS) break;
+      aliasPeerIds.delete(id);
+    }
+    if (cleared) emitStatus();
+  };
+
+  const setUpRoom = (room: Room): void => {
+    unsubscribes.push(attachMesh(room));
+    void room
+      .getSelf()
+      .then((self) => {
+        if (!destroyed && currentRoom() === room) selfPeerId = self.peerId;
+      })
+      .catch(() => undefined);
 
     const cAction = room.makeAction<CursorPacket>('cursor');
     cursorAction = cAction;
@@ -1168,8 +1424,10 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     unsubscribes.push(
       cAction.onMessage((data, context) => {
         if (!isValidCursorPacket(data)) return;
+        rememberAliases(data.prev);
         webrtcPeerToClient.set(context.peerId, data.id);
         upsertPeer(data, 'webrtc');
+        if (webrtcPeerIds.has(context.peerId)) setReconnecting(data.id, false);
         if (data.lobby === true || memberPeerIds.has(context.peerId)) return;
         memberPeerIds.add(context.peerId);
         welcome(context.peerId);
@@ -1194,6 +1452,11 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         if (ownerId === sessionId) return;
         webrtcPeerToClient.set(context.peerId, ownerId);
         remoteStreams.set(meta?.screen === true ? `${ownerId}${SCREEN_TILE_SUFFIX}` : ownerId, stream);
+        if (!watchedStreams.has(stream)) {
+          watchedStreams.add(stream);
+          stream.addEventListener('addtrack', emitStreams);
+          stream.addEventListener('removetrack', emitStreams);
+        }
         emitStreams();
       }),
     );
@@ -1201,7 +1464,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     unsubscribes.push(
       room.onPeerJoin(({ peerId }) => {
         webrtcPeerIds.add(peerId);
-        phase = 'ready';
+        watchPeer(peerId, room.getPeers()[peerId]?.connection);
+        joinedPeersAt.set(peerId, Date.now());
+        failures.delete(peerId);
         emitStatus();
         sendCursorNow(peerId);
         sendAvatarImageNow(peerId);
@@ -1218,37 +1483,56 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
     unsubscribes.push(
       room.onPeerLeave(({ peerId }) => {
+        const wasMember = memberPeerIds.has(peerId);
+        const pc = unwatchPeer(peerId);
         webrtcPeerIds.delete(peerId);
+        joinedPeersAt.delete(peerId);
         const clientId = webrtcPeerToClient.get(peerId);
         webrtcPeerToClient.delete(peerId);
         memberPeerIds.delete(peerId);
-        if (clientId) {
-          if (dropPeer(clientId)) emitPeers();
-          forgetTilesOf(clientId);
+        if (clientId && !connectedClientIds().has(clientId)) {
+          if (wasMember && (reconnecting.has(clientId) || (pc && interrupted(pc)))) {
+            setReconnecting(clientId, true);
+          } else {
+            reconnecting.delete(clientId);
+            if (dropPeer(clientId)) emitPeers();
+            forgetTilesOf(clientId);
+          }
         }
         emitStatus();
       }),
     );
 
     unsubscribes.push(
-      room.onError(() => {
+      room.onError((error) => {
+        recordError(errorLine(error));
+        if (error.code === 'peer-connect-failed' && !error.turnConfigured) requestIceRetry();
+        if (
+          (error.code === 'peer-connect-failed' || error.code === 'handshake-failed') &&
+          !webrtcPeerIds.has(error.peerId) &&
+          !aliasPeerIds.has(error.peerId)
+        ) {
+          failures.set(error.peerId, Date.now());
+        }
         emitStatus();
       }),
     );
+  };
 
-    void room.ready
-      .then(() => {
-        phase = 'ready';
-        emitStatus();
-      })
-      .catch(() => {
-        phase = 'ready';
-        emitStatus();
-      });
-  } catch {
-    phase = 'ready';
-    emitStatus();
-  }
+  void prepareNetwork()
+    .then(() => loadIceServers({ timeoutMs: SESSION_ICE_WAIT_MS }))
+    .catch(() => undefined)
+    .then(connect);
+
+  const offNet = netStore.subscribe(() => {
+    if (destroyed || !room || turnAtJoin || !netStore.getSnapshot().turn) return;
+    turnAtJoin = true;
+    if (webrtcPeerIds.size > 0) return;
+    recordError('rejoin turn=on');
+    const previous = detachRoom();
+    connect();
+    void previous?.leave().catch(() => undefined);
+  });
 
   const announceTimer = setTimeout(() => {
     if (destroyed) return;
@@ -1263,28 +1547,53 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   };
   window.addEventListener('pagehide', handlePageHide);
 
-  const heartbeatTimer = setInterval(() => {
+  const heartbeat = (): void => {
     sendCursorNow(undefined, true);
     if (localCamera?.active) sendCameraNow();
     sendScreenNow();
     emitStatus();
     syncAssets();
-  }, HEARTBEAT_INTERVAL_MS);
+    capVideoBitrate();
+  };
+  const heartbeatTimer = setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
+
+  const handleWake = (): void => {
+    if (destroyed || document.visibilityState === 'hidden') return;
+    heartbeat();
+    requestIceRetry();
+    if (room && (webrtcPeerIds.size === 0 || failures.size > 0)) reconnectSignaling();
+  };
+  const networkInfo = (navigator as Navigator & { connection?: EventTarget }).connection;
+  document.addEventListener('visibilitychange', handleWake);
+  window.addEventListener('pageshow', handleWake);
+  window.addEventListener('online', handleWake);
+  networkInfo?.addEventListener('change', handleWake);
 
   const sweepTimer = setInterval(() => {
     const now = Date.now();
+    const connected = connectedClientIds();
+    for (const [id, at] of reconnecting) {
+      if (connected.has(id) || !peers.has(id) || now - at < RECONNECT_GRACE_MS) continue;
+      reconnecting.delete(id);
+      forgetTilesOf(id);
+      emitStatus();
+    }
+    const kept = (id: string): boolean => connected.has(id) || reconnecting.has(id);
     let peersChanged = false;
     let camerasChanged = false;
     for (const [id, peer] of peers) {
-      if (now - peer.lastSeen > PEER_STALE_MS && dropPeer(id)) peersChanged = true;
+      if (!kept(id) && now - peer.lastSeen > PEER_STALE_MS && dropPeer(id)) peersChanged = true;
     }
     for (const [id, cam] of remoteCameras) {
-      if (now - cam.lastSeen > PEER_STALE_MS) {
+      if (!kept(id.endsWith(SCREEN_TILE_SUFFIX) ? id.slice(0, -SCREEN_TILE_SUFFIX.length) : id) && now - cam.lastSeen > PEER_STALE_MS) {
         remoteCameras.delete(id);
         camerasChanged = true;
       }
     }
-    if (peersChanged) emitPeers();
+    if (peersChanged) {
+      emitPeers();
+      emitStatus();
+    }
     if (camerasChanged) emitCameras();
   }, SWEEP_INTERVAL_MS);
 
@@ -1351,14 +1660,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     setLocalStream(stream) {
       if (localStream === stream) return;
-      if (localStream && room) {
-        room.removeStream(localStream);
-      }
       localStream = stream;
-      const target = memberTarget();
-      if (localStream && room && target) {
-        void room.addStream(localStream, { target, metadata: { sessionId } }).catch(() => undefined);
-      }
+      syncOutgoing();
     },
     updateCursorNote(note) {
       const nextNote = note.slice(0, MAX_CURSOR_NOTE_LENGTH);
@@ -1423,10 +1726,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (screenStream === stream) return;
       if (screenStream && room) room.removeStream(screenStream);
       screenStream = stream;
-      const target = memberTarget();
-      if (screenStream && room && target) {
-        void room.addStream(screenStream, { target, metadata: { sessionId, screen: true } }).catch(() => undefined);
-      }
+      if (screenStream && !inLobby) for (const peerId of memberPeerIds) shareStream(screenStream, peerId, { sessionId, screen: true });
     },
     rollItem(itemId) {
       const members = [...peers.values()].filter((peer) => !peer.lobby).map((peer) => peer.id);
@@ -1651,6 +1951,25 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       strokesAwaitingBroadcast.delete(lastId);
       changeBoard({ erasedStrokeIds: [lastId] });
     },
+    describe() {
+      const now = Date.now();
+      const roomPeers = room?.getPeers() ?? {};
+      const list: PeerReport[] = Object.entries(roomPeers).map(([peerId, info]) => {
+        const clientId = webrtcPeerToClient.get(peerId);
+        const peer = clientId ? peers.get(clientId) : undefined;
+        const at = joinedPeersAt.get(peerId);
+        return {
+          id: clientId ?? peerId,
+          name: peer?.name,
+          state: `${info.connection?.connectionState ?? 'unknown'}${peer?.lobby ? ', in the lobby' : ''}`,
+          route: routeOf(info.connection),
+          seconds: at === undefined ? undefined : (now - at) / 1000,
+        };
+      });
+      activeFailures();
+      for (const [peerId, at] of failures) list.push({ id: peerId, state: 'could not connect', seconds: (now - at) / 1000 });
+      return { peers: list, errors: [...errorLog] };
+    },
     destroy() {
       destroyed = true;
       rollEngine.stop();
@@ -1665,10 +1984,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (pendingCameraTimer !== null) clearTimeout(pendingCameraTimer);
       clearInterval(heartbeatTimer);
       clearInterval(sweepTimer);
+      for (const peerId of [...peerWatchers.keys()]) unwatchPeer(peerId);
+      offNet();
       window.removeEventListener('pagehide', handlePageHide);
-      if (localStream && room) {
-        room.removeStream(localStream);
-      }
+      if (outgoing && room) room.removeStream(outgoing);
+      document.removeEventListener('visibilitychange', handleWake);
+      window.removeEventListener('pageshow', handleWake);
+      window.removeEventListener('online', handleWake);
+      networkInfo?.removeEventListener('change', handleWake);
       localChannel?.postMessage({ type: 'bye', id: sessionId } satisfies LocalChannelMessage);
       localChannel?.close();
       for (const off of unsubscribes) off();

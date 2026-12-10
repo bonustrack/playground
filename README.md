@@ -43,4 +43,11 @@ bun run lint
 bun run fmt
 ```
 
-Deploy the static `dist/` directory to any static host (GitHub Pages, Cloudflare Pages, Netlify, Vercel, or S3).
+Deploy on Netlify: `netlify.toml` builds `dist/` and ships the `GET /api/ice` function from `netlify/functions/`. The static `dist/` also runs on any other host, without the relay server below.
+
+## Connections
+
+- People find each other through 12 public nostr relays (`src/net/signaling/`). People already in a call also pass introductions along, so a newcomer only needs one working path to someone in the room. A device clock that is off by 10 s or more is corrected from the server time (the page itself or `/api/ice`); if neither can be read and relays reject the time, the app asks you to fix the clock.
+- A relay server (TURN) is configured from the start for browsers and networks that block direct connections (`src/net/ice.ts`). Credentials come from `/api/ice` (`netlify/functions/ice.mts`): set `CF_TURN_KEY_ID` and `CF_TURN_KEY_API_TOKEN` (Cloudflare Realtime TURN) or `METERED_DOMAIN` and `METERED_API_KEY` in the Netlify environment, then redeploy. Without them, calls use direct connections only. Cloudflare credentials expire after 24 hours and the app renews them before that. Metered returns the account's static credentials, so they only stop working when you rotate them in the Metered dashboard. A failed request is retried after 5 s, 30 s and then every 2 minutes, and if the credentials arrive after you joined while nobody is connected yet, the app joins again with them. Under `bun run dev` and `vite preview`, `/api/ice` answers with an empty list.
+- `VITE_SIGNAL_URL` (build time, comma separated `wss://` URLs) adds a self-hosted signaling relay that speaks the trystero ws-relay protocol.
+- The lobby and the call say when the meeting network can't be reached or when someone is here but can't connect. When a working connection drops, the person's tile stays with "Reconnecting to <name>…" for up to 45 s. More > Copy connection details copies a report to share. Errors are also logged in the console as `[playground] <code>`.

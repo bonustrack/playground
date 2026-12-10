@@ -1,5 +1,6 @@
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
+import { IconClipboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClipboard';
 import { IconClosedCaptioning } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClosedCaptioning';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconMoon } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMoon';
@@ -26,6 +27,7 @@ import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
 import { CURSOR_COLORS, generateAvatar, generateRandomName, type UserProfile } from '../presence';
 import { ICON_SIZE } from '../ui';
+import { useCopied } from './ConnectionStatus';
 
 export interface MoreMenuProps {
   copied: boolean;
@@ -40,6 +42,7 @@ export interface MoreMenuProps {
   onChangeLayout: () => void;
   onOpenEffects: () => void;
   onCopyLink: () => void;
+  onCopyDetails?: () => Promise<boolean>;
   onToggleScheme: () => void;
 }
 
@@ -56,10 +59,12 @@ export function MoreMenu({
   onChangeLayout,
   onOpenEffects,
   onCopyLink,
+  onCopyDetails,
   onToggleScheme,
 }: MoreMenuProps): React.ReactElement {
   const palette = useKitPalette();
   const scheme = useKitScheme();
+  const details = useCopied(onCopyDetails);
   const row = (icon: Parameters<typeof Glyph>[0]['icon'], label: string, onPress: () => void): React.ReactElement => (
     <DropdownMenuItem
       key={label}
@@ -84,6 +89,7 @@ export function MoreMenu({
         {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
         {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}
         {row(IconChainLink3, copied ? 'Invite link copied' : 'Copy the invite link', onCopyLink)}
+        {details.onCopy ? row(IconClipboard, details.copied ? 'Connection details copied' : 'Copy connection details', details.onCopy) : null}
         {row(scheme === 'dark' ? IconSun : IconMoon, scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', onToggleScheme)}
       </DropdownMenu>
     </div>

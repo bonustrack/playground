@@ -48,6 +48,7 @@ import {
 import { AvatarImagesContext, avatarSource } from './components/Avatar';
 import { ChatOverlay } from './components/ChatOverlay';
 import { ReactionPicker } from './components/BottomBar';
+import { ConnectionPill, type PillPlacement } from './meet/ConnectionStatus';
 import { ControlBar } from './meet/ControlBar';
 import { FloatingReactions } from './meet/FloatingReactions';
 import { RemoteAudio, useSpeaking, useVisibleViewport } from './meet/media';
@@ -108,6 +109,8 @@ import {
   type RemotePeer,
   type UserProfile,
 } from './presence';
+import { copyConnectionDetails, INITIAL_SESSION_SIGNALS, useConnectionStatus } from './net/connection';
+import { checkSupport, copyText } from './net/support';
 import { roomBackground } from './roomLook';
 import type { RollView } from './rollEngine';
 import { playHighFiveSound, playJoinSound, playLeaveSound } from './sound';
@@ -328,7 +331,7 @@ export function App(): React.ReactElement {
   const [lobbyPeers, setLobbyPeers] = useState<RemotePeer[]>([]);
   const [remoteCameras, setRemoteCameras] = useState<RemoteCameraTile[]>([]);
   const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
-  const [status, setStatus] = useState<PresenceStatus>({ phase: 'connecting', webrtcPeers: 0, openRelays: 0 });
+  const [status, setStatus] = useState<PresenceStatus>(INITIAL_SESSION_SIGNALS);
   const [viewportSize, setViewportSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [camera, setCamera] = useState<CameraState>(() => centerCamera(window.innerWidth, window.innerHeight, DEFAULT_ZOOM));
   const [followedPeerId, setFollowedPeerId] = useState<string | null>(null);
@@ -766,6 +769,7 @@ export function App(): React.ReactElement {
     return () => {
       session.destroy();
       if (sessionRef.current === session) sessionRef.current = null;
+      setStatus(INITIAL_SESSION_SIGNALS);
     };
   }, [
     handleApp,
@@ -1665,13 +1669,22 @@ export function App(): React.ReactElement {
   const remoteAudio = useMemo(() => Object.entries(remoteStreams).map(([id, stream]) => ({ id, stream })), [remoteStreams]);
 
   const handleCopyLink = useCallback((): void => {
-    void navigator.clipboard?.writeText(buildRoomUrl(roomId)).then(() => {
+    void copyText(buildRoomUrl(roomId)).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       setTimeout(() => {
         setCopied(false);
       }, COPIED_FEEDBACK_MS);
     });
   }, [roomId]);
+
+  const support = checkSupport();
+  const connection = useConnectionStatus({ session: status, roomId, lobbyPeople: lobbyPeers });
+  const roomConnecting = connection.phase === 'starting' || connection.phase === 'looking';
+  const copyDetails = useCallback(
+    (): Promise<boolean> => copyConnectionDetails(connection, sessionRef.current?.describe() ?? null),
+    [connection],
+  );
 
   const lastReadIndex = messages.findIndex((message) => message.id === lastReadMessageId);
   const unreadChat = panel !== 'chat' && messages.slice(lastReadIndex + 1).some((message) => message.authorId !== mySessionId);
@@ -2162,6 +2175,20 @@ export function App(): React.ReactElement {
     ];
   };
 
+  const panelOverlay = panel !== null && !panelBeside;
+  const connectionPill = (top: number, placement?: PillPlacement): React.ReactElement => (
+    <ConnectionPill
+      status={connection}
+      support={support}
+      others={participants.length - 1}
+      top={top}
+      placement={placement}
+      linkCopied={copied}
+      onCopyLink={handleCopyLink}
+      onCopyDetails={copyDetails}
+    />
+  );
+
   const handleOpenMenu = (point: Point, target: MenuTarget): void => {
     if (target.kind === 'item') setSelectedItemId(target.itemId);
     const entries = menuEntries(target);
@@ -2192,7 +2219,9 @@ export function App(): React.ReactElement {
             chosenMicrophone={chosenDevices.audio}
             chosenCamera={chosenDevices.video}
             people={peers}
-            ready={status.phase === 'ready'}
+            connection={connection}
+            support={support}
+            onCopyDetails={copyDetails}
             onToggleMic={handleToggleLocalMic}
             onToggleCam={handleToggleLocalCam}
             onChooseDevice={handleChooseDevice}
@@ -2409,7 +2438,12 @@ export function App(): React.ReactElement {
                       ) : (
                         <ActivityLoading label="Loading the race" />
                       )}
-                      <ActivityHeader name={ACTIVITY_NAMES[activity]} onClose={handleCloseActivity} />
+                      <ActivityHeader
+                        name={ACTIVITY_NAMES[activity]}
+                        onClose={handleCloseActivity}
+                        extra={compact && !panelOverlay ? connectionPill(16, 'contents') : null}
+                      />
+                      {compact || panelOverlay ? null : connectionPill(64)}
                     </section>
                     {filmstripBeside && showStrip ? (
                       <Filmstrip
@@ -2435,6 +2469,7 @@ export function App(): React.ReactElement {
                       onTogglePin={handleTogglePin}
                       effects={tileEffects}
                     />
+                    {panelOverlay ? null : connectionPill(16)}
                   </div>
                 )}
                 {activity === 'playground' ? null : <FloatingReactions reactions={floating} />}
@@ -2456,7 +2491,7 @@ export function App(): React.ReactElement {
                       events={tableEvents}
                       mySessionId={mySessionId}
                       open={false}
-                      connecting={status.phase === 'connecting'}
+                      connecting={roomConnecting}
                       onSend={handleSendChat}
                       onClose={() => undefined}
                     />
@@ -2468,6 +2503,7 @@ export function App(): React.ReactElement {
                 <SidePanel
                   view={panel}
                   overlay={!panelBeside}
+                  notice={panelOverlay ? connectionPill(0, 'row') : null}
                   participants={participants}
                   lobby={lobbyPeers}
                   activity={activity}
@@ -2475,7 +2511,7 @@ export function App(): React.ReactElement {
                   watch={watchSummary}
                   messages={messages}
                   mySessionId={mySessionId}
-                  connecting={status.phase === 'connecting'}
+                  connecting={roomConnecting}
                   copied={copied}
                   onChangeView={showPanel}
                   onClose={() => {
@@ -2567,6 +2603,7 @@ export function App(): React.ReactElement {
                   ) : (
                     <MoreMenu
                       copied={copied}
+                      onCopyDetails={copyDetails}
                       transcriptOn={transcriptOn}
                       onToggleTranscript={() => {
                         setMoreView(null);

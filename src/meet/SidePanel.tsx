@@ -320,6 +320,7 @@ export interface SidePanelProps {
   transcript: React.ReactNode;
   effects: React.ReactNode;
   showTranscriptTab: boolean;
+  notice?: React.ReactNode;
 }
 
 export function SidePanel({
@@ -343,6 +344,7 @@ export function SidePanel({
   transcript,
   effects,
   showTranscriptTab,
+  notice,
 }: SidePanelProps): React.ReactElement {
   const palette = useKitPalette();
   const inPlayground = participants.filter((person) => person.activity === 'playground');
@@ -405,6 +407,7 @@ export function SidePanel({
           </Button>
         </HoverTip>
       </div>
+      {notice}
 
       {view === 'activities' ? (
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>

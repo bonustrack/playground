@@ -9,9 +9,67 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 4.5C4.5 3.6 5.5 2.7 6.4 3.1L26.5 11.4C27.5 11.8 27.4 13.3 26.3 13.5L17.2 15.6L13.6 24.4C13.2 25.4 11.7 25.3 11.4 24.2L5 4.5Z' fill='%23EB6834'/%3E%3C/svg%3E"
     />
+    <style>
+      @font-face {
+        font-family: 'pg-boot';
+        src: url('/node_modules/@stage-labs/kit/src/fonts/Calibre-Medium-Custom.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'pg-boot-head';
+        src: url('/node_modules/@stage-labs/kit/src/fonts/Calibre-Semibold-Custom.ttf') format('truetype');
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var ready =
+          typeof Object.hasOwn === 'function' &&
+          typeof Array.prototype.at === 'function' &&
+          typeof Array.prototype.findLast === 'function' &&
+          typeof window.structuredClone === 'function' &&
+          'noModule' in document.createElement('script');
+        function dark() {
+          try {
+            return (localStorage.getItem('playground.scheme') || localStorage.getItem('keta.scheme.v1')) === 'dark';
+          } catch (error) {
+            return false;
+          }
+        }
+        function show() {
+          var root = document.getElementById('root');
+          if (!root || root.childNodes.length > 0 || (ready && window.pgBooted)) return;
+          var night = dark();
+          var card = document.createElement('div');
+          card.setAttribute('role', 'alert');
+          card.style.cssText =
+            'box-sizing:border-box;width:calc(100% - 32px);max-width:420px;margin:15vh auto 0;padding:24px;border-radius:16px;font-family:pg-boot,system-ui,sans-serif;' +
+            (night ? 'background:#0e0f10;color:#7a7a7e;border:1px solid #282a2d;' : 'background:#fff;color:#8a929d;border:1px solid #e4e4e5;');
+          var title = document.createElement('div');
+          title.style.cssText = 'font-family:pg-boot-head,system-ui,sans-serif;font-size:17px;line-height:24px;margin-bottom:4px;color:' + (night ? '#fff' : '#000');
+          title.textContent = ready ? 'Something went wrong loading the call' : 'Your browser needs an update';
+          var body = document.createElement('div');
+          body.style.cssText = 'font-size:15px;line-height:22px;';
+          body.textContent = ready
+            ? 'Reload the page. If it keeps happening, try another browser.'
+            : /iPhone|iPad|iPod/.test(navigator.userAgent)
+              ? 'Calls need a newer version of iOS. Update your iPhone or iPad in Settings, then open the link again.'
+              : 'This browser is too old for calls. Update it, or open the link in another browser.';
+          card.appendChild(title);
+          card.appendChild(body);
+          document.body.style.overflow = 'auto';
+          document.body.style.background = night ? '#111113' : '#eef0f3';
+          root.appendChild(card);
+        }
+        window.addEventListener('error', function () {
+          if (!ready) setTimeout(show, 0);
+        });
+        window.addEventListener('load', function () {
+          if (!ready || !window.pgBooted) setTimeout(show, ready ? 0 : 3000);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

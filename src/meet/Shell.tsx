@@ -14,7 +14,7 @@ import { BACKGROUNDS, FILTER_SLOTS, FILTERS } from '../effects/settings';
 import { ICON_SIZE } from '../ui';
 import { downloadTranscript } from './Transcript';
 
-export function ActivityHeader({ name, onClose }: { name: string; onClose: () => void }): React.ReactElement {
+export function ActivityHeader({ name, onClose, extra }: { name: string; onClose: () => void; extra?: React.ReactNode }): React.ReactElement {
   const palette = useKitPalette();
   return (
     <div
@@ -22,22 +22,35 @@ export function ActivityHeader({ name, onClose }: { name: string; onClose: () =>
         position: 'absolute',
         top: 16,
         left: 16,
+        right: 16,
         zIndex: 35,
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
-        gap: 4,
-        padding: '4px 4px 4px 14px',
-        borderRadius: 999,
-        backgroundColor: palette.bg,
-        border: `1px solid ${palette.border}`,
+        gap: 8,
+        pointerEvents: 'none',
       }}
     >
-      <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.link, whiteSpace: 'nowrap' }}>{name}</span>
-      <HoverTip label={`Close ${name}`} placement="below">
-        <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: `Close ${name}` }} onPress={onClose}>
-          <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
-        </Button>
-      </HoverTip>
+      <div
+        style={{
+          pointerEvents: 'auto',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 4,
+          padding: '4px 4px 4px 14px',
+          borderRadius: 999,
+          backgroundColor: palette.bg,
+          border: `1px solid ${palette.border}`,
+        }}
+      >
+        <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.link, whiteSpace: 'nowrap' }}>{name}</span>
+        <HoverTip label={`Close ${name}`} placement="below">
+          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: `Close ${name}` }} onPress={onClose}>
+            <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
+          </Button>
+        </HoverTip>
+      </div>
+      {extra}
     </div>
   );
 }
