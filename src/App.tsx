@@ -62,12 +62,14 @@ import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
 import type { TileEffects } from './meet/ParticipantTile';
 import { useTabBadge } from './meet/useTabBadge';
+import { ActivityInvite } from './meet/ActivityInvite';
+import { useActivityInvites } from './meet/useActivityInvites';
+import { useFloatingPlayer } from './meet/useFloatingPlayer';
 import { useDismiss } from './components/useDismiss';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
 import { Captions, TranscriptView, type DeviceTranscription, type LiveCaption } from './meet/Transcript';
 import { defaultTranscriptLanguage, installOnDevice, onDeviceStatus, startTranscriber } from './meet/transcriber';
-import { RaceInvite } from './race/RaceInvite';
 import type { BeanPacket } from './race/bean';
 import type { CityPacket } from './city/packets';
 import type { FaceInput } from './race/faces';
@@ -117,7 +119,7 @@ import { roomBackground } from './roomLook';
 import type { RollView } from './rollEngine';
 import { playHighFiveSound, playJoinSound, playLeaveSound } from './sound';
 import { DEFAULT_PEN_WIDTH, nearestPenColor, type DrawTool, type PenShape } from './strokes';
-import { MOD_KEY } from './ui';
+import { MOD_KEY, NARROW_LAYOUT_BELOW_WIDTH } from './ui';
 
 const SCHEME_STORAGE_KEY = 'playground.scheme';
 const OLD_SCHEME_STORAGE_KEY = 'keta.scheme.v1';
@@ -1222,10 +1224,6 @@ export function App(): React.ReactElement {
     };
   }, []);
 
-  const handleJoinRace = useCallback((): void => {
-    changeActivity('race');
-  }, [changeActivity]);
-
   const handleCloseActivity = useCallback((): void => {
     changeActivity(null);
   }, [changeActivity]);
@@ -1683,6 +1681,7 @@ export function App(): React.ReactElement {
   }, [roomId]);
 
   useTabBadge({ people: peers, inCall: phase === 'joined', active: phase !== 'left' });
+  const invites = useActivityInvites(peers, phase === 'joined', activity, panel === 'activities');
 
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const closePopover = useCallback((): void => {
@@ -1911,6 +1910,32 @@ export function App(): React.ReactElement {
     [handleUpdateProfile],
   );
 
+  const handleFloatingFailed = useCallback((): void => {
+    setNotice('The floating window could not open. Try again from More.');
+  }, []);
+  const floatingPlayer = useFloatingPlayer(
+    phase === 'joined'
+      ? {
+          scheme,
+          people: participants,
+          screens,
+          speaking,
+          featuredId: pinned ?? lastSpeaker,
+          activity: activity ? ACTIVITY_NAMES[activity] : null,
+          avatarImages,
+          onToggleMic: handleToggleLocalMic,
+          onToggleCam: handleToggleLocalCam,
+          onLeave: handleLeave,
+        }
+      : null,
+    localStream?.getTracks().some((track) => track.readyState === 'live') === true,
+    handleFloatingFailed,
+  );
+  const warmFloating = floatingPlayer.warm;
+  const moreMenuOpen = moreView === 'menu';
+
+  useEffect(() => (moreMenuOpen ? warmFloating() : undefined), [moreMenuOpen, warmFloating]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (phase !== 'joined' || isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1986,6 +2011,7 @@ export function App(): React.ReactElement {
   );
 
   const short = windowHeight < SHORT_BELOW_HEIGHT;
+  const narrow = windowWidth < NARROW_LAYOUT_BELOW_WIDTH;
   const compact = windowWidth < COMPACT_BELOW_WIDTH || short;
   const myParticipant = participants.find((person) => person.isMe) ?? null;
   const GenericActivityComponent = isGenericActivity(activity) ? GENERIC_ACTIVITIES[activity].Component : null;
@@ -2510,7 +2536,29 @@ export function App(): React.ReactElement {
                     />
                   </div>
                 )}
-                {race && activity !== 'race' ? <RaceInvite race={race} hostName={raceHostName} onJoin={handleJoinRace} /> : null}
+                <div
+                  aria-live="polite"
+                  style={{
+                    position: 'absolute',
+                    top: narrow ? 8 : 16,
+                    left: narrow ? 8 : 16,
+                    right: narrow ? 8 : 16,
+                    zIndex: 38,
+                    display: 'flex',
+                    justifyContent: 'center',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  {invites.invite ? (
+                    <ActivityInvite
+                      invite={invites.invite}
+                      narrow={narrow}
+                      onJoin={handleSelectActivity}
+                      onDismiss={invites.dismiss}
+                      onHold={invites.hold}
+                    />
+                  ) : null}
+                </div>
               </main>
               {panel ? (
                 <SidePanel
@@ -2617,6 +2665,17 @@ export function App(): React.ReactElement {
                   ) : (
                     <MoreMenu
                       copied={copied}
+                      floating={
+                        floatingPlayer.supported
+                          ? {
+                              on: floatingPlayer.floating,
+                              onToggle: () => {
+                                floatingPlayer.toggle();
+                                setMoreView(null);
+                              },
+                            }
+                          : undefined
+                      }
                       onCopyDetails={copyDetails}
                       transcriptOn={transcriptOn}
                       onToggleTranscript={() => {
@@ -2678,6 +2737,7 @@ export function App(): React.ReactElement {
                 moreOpen={moreView !== null}
                 panel={panel}
                 unreadChat={unreadChat}
+                unreadInvite={invites.unread}
                 peopleCount={participants.length}
                 lobby={lobbyPeers}
                 onToggleMic={handleToggleLocalMic}
@@ -2702,7 +2762,7 @@ export function App(): React.ReactElement {
                 }}
               />
             </div>
-            <RemoteAudio streams={remoteAudio} onBlockedChange={setAudioBlocked} />
+            <RemoteAudio streams={remoteAudio} muted={floatingPlayer.carriesAudio} onBlockedChange={setAudioBlocked} />
           </div>
         )}
         <TipHost />

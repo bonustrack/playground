@@ -6,6 +6,7 @@ import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radiu
 import { IconMoon } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMoon';
 import { IconLayoutDashboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLayoutDashboard';
 import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPencil';
+import { IconPictureInPicture } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPictureInPicture';
 import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
 import { IconShareScreen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShareScreen';
 import { IconShuffle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShuffle';
@@ -35,6 +36,7 @@ export interface MoreMenuProps {
   lobbyCount?: number;
   presenting?: boolean;
   transcriptOn: boolean;
+  floating?: { on: boolean; onToggle: () => void };
   onToggleTranscript: () => void;
   onShowPeople?: () => void;
   onTogglePresent?: () => void;
@@ -52,6 +54,7 @@ export function MoreMenu({
   lobbyCount = 0,
   presenting = false,
   transcriptOn,
+  floating,
   onToggleTranscript,
   onShowPeople,
   onTogglePresent,
@@ -84,6 +87,7 @@ export function MoreMenu({
             )
           : null}
         {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
+        {floating ? row(IconPictureInPicture, floating.on ? 'Close the floating window' : 'Floating window', floating.onToggle) : null}
         {row(IconPencil, 'Your name and avatar', onEditProfile)}
         {row(IconSparkle, 'Visual effects', onOpenEffects)}
         {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}

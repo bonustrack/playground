@@ -14,6 +14,8 @@ A serverless multiplayer dot-grid playground built as a static site with `@stage
 - Room chat in the style of StarCraft 2: `Enter` opens an input at the bottom, messages float for ten seconds, and reopening shows the history
 - Tooltips with key hints on every control, and shortcuts for tools, adding things, layering, chat and reactions
 - Shared webcam tiles with audio, and a chime when someone joins or leaves the room
+- Activity invites: when someone starts or joins an activity you are not in, a small invite says so with a one-click Join; several players are grouped into one invite, it hides by itself and leaves a dot on Activities until you look (`src/meet/useActivityInvites.ts`)
+- A floating window that keeps the call in view while you are in another tab or app: on desktop Chrome and Edge it opens by itself when you switch tabs, with the tiles and mute, camera and leave buttons; on phones and other browsers, More > Floating window shows a live picture of the call in picture-in-picture (loaded only when used, `src/floating/`)
 - Poker (no-limit Texas hold'em, 2 to 9 seats) with a locked deck: every player's browser adds its own lock and shuffles, and a card opens only when the other players unlock it, so hands stay hidden (`src/poker/`)
 - Chess with clocks, premoves, arrows, takebacks, a computer opponent and a game review; the Stockfish engine downloads only when it is needed (`src/chess/`)
 - Mister White, the word game where one player does not know the word, with secret cards and sealed votes (`src/misterwhite/`)

@@ -50,7 +50,7 @@ export function StreamVideo({ stream, mirrored = false, fit = 'cover', label }: 
   );
 }
 
-function RemoteAudioTrack({ stream, onBlocked }: { stream: MediaStream; onBlocked: () => void }): React.ReactElement {
+function RemoteAudioTrack({ stream, muted, onBlocked }: { stream: MediaStream; muted: boolean; onBlocked: () => void }): React.ReactElement {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     const audio = audioRef.current;
@@ -63,15 +63,16 @@ function RemoteAudioTrack({ stream, onBlocked }: { stream: MediaStream; onBlocke
       audio.srcObject = null;
     };
   }, [onBlocked, stream]);
-  return <audio ref={audioRef} autoPlay data-remote-audio />;
+  return <audio ref={audioRef} autoPlay muted={muted} data-remote-audio />;
 }
 
 export interface RemoteAudioProps {
   streams: { id: string; stream: MediaStream }[];
+  muted?: boolean;
   onBlockedChange: (blocked: boolean) => void;
 }
 
-export function RemoteAudio({ streams, onBlockedChange }: RemoteAudioProps): React.ReactElement {
+export function RemoteAudio({ streams, muted = false, onBlockedChange }: RemoteAudioProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const blockedRef = useRef(onBlockedChange);
 
@@ -104,7 +105,7 @@ export function RemoteAudio({ streams, onBlockedChange }: RemoteAudioProps): Rea
   return (
     <div ref={containerRef} hidden>
       {streams.map(({ id, stream }) => (
-        <RemoteAudioTrack key={id} stream={stream} onBlocked={handleBlocked} />
+        <RemoteAudioTrack key={id} stream={stream} muted={muted} onBlocked={handleBlocked} />
       ))}
     </div>
   );

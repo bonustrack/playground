@@ -240,6 +240,7 @@ export interface ControlBarProps {
   moreOpen: boolean;
   panel: SidePanelView | null;
   unreadChat: boolean;
+  unreadInvite: boolean;
   peopleCount: number;
   lobby: readonly LobbyPerson[];
   onToggleMic: () => void;
@@ -269,6 +270,7 @@ export function ControlBar({
   moreOpen,
   panel,
   unreadChat,
+  unreadInvite,
   peopleCount,
   lobby,
   onToggleMic,
@@ -284,6 +286,7 @@ export function ControlBar({
   onOpenTranscript,
   onInvite,
 }: ControlBarProps): React.ReactElement {
+  const activitiesLabel = panel === 'activities' ? 'Close activities' : unreadInvite ? 'Open activities, new invitation' : 'Open activities';
   const center = (
     <div role="toolbar" aria-label="Call controls" style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
       <ControlButton
@@ -352,9 +355,10 @@ export function ControlBar({
       />
       <ControlButton
         icon={IconApps}
-        label={panel === 'activities' ? 'Close activities' : 'Open activities'}
+        label={activitiesLabel}
         tip="Activities"
         tone={panel === 'activities' ? 'active' : 'plain'}
+        dot={unreadInvite}
         onPress={() => {
           onTogglePanel('activities');
         }}
@@ -430,9 +434,10 @@ export function ControlBar({
           small
           tiny={tight}
           icon={IconApps}
-          label={panel === 'activities' ? 'Close activities' : 'Open activities'}
+          label={activitiesLabel}
           tip="Activities"
           tone={panel === 'activities' ? 'active' : 'plain'}
+          dot={unreadInvite}
           onPress={() => {
             onTogglePanel('activities');
           }}
