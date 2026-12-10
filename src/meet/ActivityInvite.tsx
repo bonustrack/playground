@@ -13,12 +13,14 @@ import { ACTIVITY_NAMES } from './types';
 const STARTED: Partial<Record<Activity, string>> = {
   playground: 'opened the Playground',
   race: 'opened an obstacle race',
+  files: 'opened the File explorer',
 };
 
 const TOGETHER: Partial<Record<Activity, string>> = {
   playground: 'are in the Playground',
   watch: 'are watching together',
   race: 'are racing',
+  files: 'are in the File explorer',
 };
 
 function inviteText(invite: ShownInvite): string {

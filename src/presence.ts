@@ -7,6 +7,7 @@ import {
   isAppNamespace,
   isAppRecord,
   isAvatarRef,
+  MAX_CHAT_FILES,
   MAX_CHAT_TEXT_LENGTH,
   MAX_TRANSCRIPT_TEXT_LENGTH,
   type AppRecord,
@@ -46,6 +47,7 @@ const CAMERA_THROTTLE_MS = 32;
 const BOARD_BROADCAST_THROTTLE_MS = 60;
 const ASSET_REQUEST_TIMEOUT_MS = 30000;
 const ASSET_UNAVAILABLE_GRACE_MS = 1500;
+const MAX_ASSET_KEY_LENGTH = 128;
 const MAX_PROFILE_NAME_LENGTH = 24;
 export const MAX_CURSOR_NOTE_LENGTH = 80;
 const AVATAR_IMAGE_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -97,16 +99,22 @@ export interface CursorPacket {
   avatar?: string;
   note?: string;
   hand?: boolean;
-  activity?: Activity;
+  activity?: string;
+  act?: string;
   stt?: boolean;
   nostt?: boolean;
   lobby?: boolean;
   prev?: string[];
 }
 
-export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess' | 'bataille';
+export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'files';
 
-const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille']);
+const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille', 'files']);
+const WIRE_ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille']);
+
+function knownActivity(value: string | undefined): Activity | null {
+  return value !== undefined && ACTIVITIES.has(value) ? (value as Activity) : null;
+}
 
 export interface AppMessage {
   ns: string;
@@ -403,9 +411,11 @@ export interface PresenceSession {
   finishRace: (timeMs: number, color: string) => void;
   sendBean: (packet: BeanPacket) => void;
   sendCity: (packet: CityPacket) => void;
-  sendChatMessage: (text: string) => void;
+  sendChatMessage: (text: string, files?: ChatFiles) => void;
+  requestAsset: (clientId: string, key: string, options?: AssetRequestOptions) => Promise<ArrayBuffer | null>;
+  restoreAppRecords: (records: AppRecord[]) => void;
   addItem: (content: ItemContent, placement: ItemPlacement) => string;
-  addImage: (image: PreparedImage, placement: ItemPlacement) => string;
+  addImage: (image: PreparedImage, placement: ItemPlacement, assetId?: string) => string;
   updateItem: (itemId: string, patch: ItemPatch) => void;
   raiseItem: (itemId: string) => void;
   setVideoPlayback: (itemId: string, playing: boolean, position: number) => void;
@@ -417,6 +427,17 @@ export interface PresenceSession {
   undoMyLastStroke: () => void;
   describe: () => SessionDetails;
   destroy: () => void;
+}
+
+export interface ChatFiles {
+  keys: string[];
+  summary: string;
+}
+
+export interface AssetRequestOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  onProgress?: (progress: number) => void;
 }
 
 interface PresenceOptions {
@@ -434,6 +455,7 @@ interface PresenceOptions {
   onStrokesChange: (strokes: Stroke[]) => void;
   onItemsChange: (items: CanvasItem[]) => void;
   onAssetsChange: (assetUrls: Record<string, string | null>) => void;
+  onAssetRequest?: (key: string, from: string | null) => Promise<ArrayBuffer | null> | null;
   onReaction: (reaction: Reaction) => void;
   onAvatarImagesChange: (images: Record<string, string>) => void;
   onRollsChange: (views: Record<string, RollView>) => void;
@@ -490,7 +512,8 @@ function isValidCursorPacket(value: unknown): value is CursorPacket {
     (p.avatar === undefined || typeof p.avatar === 'string') &&
     (p.note === undefined || typeof p.note === 'string') &&
     (p.hand === undefined || typeof p.hand === 'boolean') &&
-    (p.activity === undefined || (typeof p.activity === 'string' && ACTIVITIES.has(p.activity))) &&
+    (p.activity === undefined || (typeof p.activity === 'string' && p.activity.length <= 24)) &&
+    (p.act === undefined || (typeof p.act === 'string' && p.act.length <= 24)) &&
     (p.stt === undefined || typeof p.stt === 'boolean') &&
     (p.nostt === undefined || typeof p.nostt === 'boolean') &&
     (p.lobby === undefined || typeof p.lobby === 'boolean') &&
@@ -712,7 +735,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       avatar: profile.avatar,
       note: cursorNote || undefined,
       hand: handRaised || undefined,
-      activity: activity ?? undefined,
+      activity: activity !== null && WIRE_ACTIVITIES.has(activity) ? activity : undefined,
+      act: activity !== null && !WIRE_ACTIVITIES.has(activity) ? activity : undefined,
       stt: canTranscribe || undefined,
       nostt: !transcribeMe || undefined,
       lobby: inLobby || undefined,
@@ -755,7 +779,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       avatar: isAvatarRef(packet.avatar) ? packet.avatar : '',
       note: (packet.note ?? '').slice(0, MAX_CURSOR_NOTE_LENGTH),
       hand: packet.hand === true,
-      activity: packet.activity ?? null,
+      activity: knownActivity(packet.act) ?? knownActivity(packet.activity),
       canTranscribe: packet.stt === true,
       transcribeMe: packet.nostt !== true,
       lobby: packet.lobby === true,
@@ -1417,7 +1441,12 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     const aAction = room.makeAction<string, ArrayBuffer | null>('asset', { kind: 'request' });
     assetAction = aAction;
     unsubscribes.push(
-      aAction.onRequest((assetId) => (typeof assetId === 'string' ? (assets.get(assetId)?.bytes ?? null) : null)),
+      aAction.onRequest((assetId, context) => {
+        if (typeof assetId !== 'string' || assetId.length > MAX_ASSET_KEY_LENGTH) return null;
+        const legacy = assets.get(assetId)?.bytes;
+        if (legacy) return legacy;
+        return options.onAssetRequest?.(assetId, webrtcPeerToClient.get(context.peerId) ?? null) ?? null;
+      }),
       aAction.onReceive(({ byteLength }) => byteLength <= MAX_ASSET_BYTES),
     );
 
@@ -1847,9 +1876,11 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       options.onReaction(reaction);
       broadcastReaction(reaction);
     },
-    sendChatMessage(text) {
+    sendChatMessage(text, files) {
       const trimmed = text.trim().slice(0, MAX_CHAT_TEXT_LENGTH);
-      if (!trimmed) return;
+      const keys = files?.keys.slice(0, MAX_CHAT_FILES) ?? [];
+      const summary = files?.summary.trim().slice(0, MAX_CHAT_TEXT_LENGTH) ?? '';
+      if (!trimmed && (keys.length === 0 || !summary)) return;
       changeBoard({
         messages: [
           {
@@ -1858,11 +1889,28 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
             name: profile.name,
             color: profile.color,
             avatar: profile.avatar,
-            text: trimmed,
+            text: trimmed || summary,
             sentAt: Date.now(),
+            ...(keys.length > 0 ? { files: keys } : {}),
+            ...(keys.length > 0 && !trimmed ? { bare: true } : {}),
           },
         ],
       });
+    },
+    async requestAsset(clientId, key, request = {}) {
+      const peerId = [...memberPeerIds].find((id) => webrtcPeerToClient.get(id) === clientId);
+      if (destroyed || inLobby || !assetAction || !peerId) return null;
+      const bytes = await assetAction.request(key, {
+        target: peerId,
+        timeoutMs: request.timeoutMs ?? ASSET_REQUEST_TIMEOUT_MS,
+        signal: request.signal,
+        onProgress: request.onProgress,
+      });
+      return toArrayBuffer(bytes);
+    },
+    restoreAppRecords(records) {
+      const valid = records.filter(isAppRecord);
+      if (!destroyed && !inLobby && valid.length > 0) changeBoard({ apps: valid });
     },
     addItem(content, placement) {
       const frame = { id: createId(), ...placement, z: board.topZ() + 1, rev: 1, editorId: sessionId };
@@ -1875,8 +1923,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       changeBoard({ items: [item] });
       return item.id;
     },
-    addImage(image, placement) {
-      const assetId = createId();
+    addImage(image, placement, requestedAssetId) {
+      const assetId = requestedAssetId ?? createId();
       assets.set(assetId, { bytes: image.bytes, url: URL.createObjectURL(new Blob([image.bytes], { type: image.mime })) });
       emitAssets();
       const item: CanvasItem = {

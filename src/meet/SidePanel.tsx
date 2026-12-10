@@ -5,17 +5,20 @@ import { IconAnonymous } from '@central-icons-react-native/round-outlined-radius
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
 import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
+import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
 import { IconGamepad } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGamepad';
 import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
+import { IconPaperclip1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaperclip1';
 import { IconYoutube } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconYoutube';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { withAlpha } from '@stage-labs/kit/badge';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_CHAT_TEXT_LENGTH, type ChatMessage } from '../board';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
@@ -24,12 +27,37 @@ import { ICON_SIZE } from '../ui';
 import { ACTIVITY_NAMES, type Participant, type SidePanelView } from './types';
 import type { LobbyPerson } from './Shell';
 import { GENERIC_ACTIVITIES, GENERIC_ACTIVITY_IDS, type GenericActivity } from '../activities/registry';
+import { useFilesValue, useRoomFilesContext } from '../files/useRoomFiles';
+
+const ChatAttachments = lazy(() => import('../files/ChatFiles').then((module) => ({ default: module.Attachments })));
+const ChatDraft = lazy(() => import('../files/ChatFiles').then((module) => ({ default: module.Draft })));
+const ChatOutbox = lazy(() => import('../files/ChatFiles').then((module) => ({ default: module.Outbox })));
+
+function carriesFiles(event: React.DragEvent): boolean {
+  return event.dataTransfer.types.includes('Files');
+}
+
+function AttachmentsLoading({ count }: { count: number }): React.ReactElement {
+  const palette = useKitPalette();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+      {Array.from({ length: Math.min(count, 3) }, (_, index) => (
+        <div
+          key={index}
+          className="pg-skeleton"
+          style={{ width: 240, maxWidth: '100%', height: 64, borderRadius: 12, backgroundColor: palette.border }}
+        />
+      ))}
+    </div>
+  );
+}
 
 const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']> = {
   poker: IconFlashcards,
   chess: IconCrown,
   misterwhite: IconAnonymous,
   bataille: IconHand5Finger,
+  files: IconFolder1,
 };
 
 const COMPOSER_MAX_HEIGHT = 210;
@@ -146,11 +174,49 @@ function ChatView({
   const [draft, setDraft] = useState('');
   const historyRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const pickerRef = useRef<HTMLInputElement | null>(null);
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const [attaching, setAttaching] = useState(0);
+  const [attachErrors, setAttachErrors] = useState<string[]>([]);
+  const roomFiles = useRoomFilesContext();
+  const attached = useFilesValue(roomFiles.engine, (snapshot) => snapshot.draft.length) + attaching;
+  const outgoing = useFilesValue(roomFiles.engine, (snapshot) => snapshot.outbox.length);
 
   useEffect(() => {
     const history = historyRef.current;
     if (history) history.scrollTop = history.scrollHeight;
-  }, [messages]);
+  }, [messages, outgoing]);
+
+  useEffect(() => {
+    if (attachErrors.length === 0) return;
+    const timer = setTimeout(() => {
+      setAttachErrors([]);
+    }, 8000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [attachErrors]);
+
+  const attach = (files: File[]): void => {
+    if (files.length === 0) return;
+    setAttachErrors([]);
+    setAttaching((count) => count + files.length);
+    void roomFiles
+      .ensure()
+      .then(
+        (engine) => {
+          setAttachErrors(engine.addDraft(files));
+        },
+        (error: unknown) => {
+          setAttachErrors([error instanceof Error ? error.message : 'Files cannot be shared right now.']);
+        },
+      )
+      .finally(() => {
+        setAttaching((count) => count - files.length);
+      });
+    inputRef.current?.focus();
+  };
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -164,12 +230,40 @@ function ChatView({
   }, [draft]);
 
   const submit = (): void => {
-    if (draft.trim()) onSend(draft);
+    if (attaching > 0) return;
+    if (roomFiles.engine?.sendDraft(draft)) setAttachErrors([]);
+    else if (draft.trim()) onSend(draft);
     setDraft('');
   };
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div
+      style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}
+      onDragEnter={(event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={(event) => {
+        if (!carriesFiles(event)) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!carriesFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dragDepth.current = 0;
+        setDragging(false);
+        attach([...event.dataTransfer.files]);
+      }}
+    >
       <div
         ref={historyRef}
         role="log"
@@ -195,14 +289,49 @@ function ChatView({
                   {new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                 </span>
               </div>
-              <span style={{ fontFamily: fontName.sans, fontSize: 17, lineHeight: '25px', color: palette.link, overflowWrap: 'anywhere' }}>
-                {message.text}
-              </span>
+              {message.bare ? null : (
+                <span
+                  style={{ fontFamily: fontName.sans, fontSize: 17, lineHeight: '25px', color: palette.link, overflowWrap: 'anywhere' }}
+                >
+                  {message.text}
+                </span>
+              )}
+              {message.files && message.files.length > 0 ? (
+                <Suspense fallback={<AttachmentsLoading count={message.files.length} />}>
+                  <ChatAttachments keys={message.files} />
+                </Suspense>
+              ) : null}
             </div>
           </div>
         ))}
+        {outgoing > 0 ? (
+          <Suspense fallback={null}>
+            <ChatOutbox />
+          </Suspense>
+        ) : null}
       </div>
       <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', padding: '10px 11px', borderRadius: 8, backgroundColor: palette.border }}>
+        {attached > 0 ? (
+          <Suspense
+            fallback={
+              <div
+                className="pg-skeleton"
+                style={{ width: 196, height: 56, marginBottom: 8, borderRadius: 12, backgroundColor: palette.bg }}
+              />
+            }
+          >
+            <ChatDraft pending={attaching} />
+          </Suspense>
+        ) : null}
+        {attachErrors.map((error) => (
+          <span
+            key={error}
+            role="alert"
+            style={{ fontFamily: fontName.sans, fontSize: 14, lineHeight: '20px', color: palette.danger, paddingBottom: 6 }}
+          >
+            {error}
+          </span>
+        ))}
         <textarea
           ref={inputRef}
           className="pg-chat-input"
@@ -216,6 +345,13 @@ function ChatView({
           onChange={(event) => {
             setDraft(event.target.value);
           }}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files];
+            if (files.length === 0) return;
+            event.preventDefault();
+            event.stopPropagation();
+            attach(files);
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
@@ -224,14 +360,29 @@ function ChatView({
           }}
           style={{ color: palette.link, fontFamily: fontName.sans, ['--pg-placeholder' as string]: palette.sub }}
         />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', height: 40 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 40 }}>
+          <HoverTip label="Attach files">
+            <Button
+              size="md"
+              variant="ghost"
+              color="secondary"
+              uniform
+              pill
+              accessibility={{ label: 'Attach files' }}
+              onPress={() => {
+                pickerRef.current?.click();
+              }}
+            >
+              <Glyph icon={IconPaperclip1} size={ICON_SIZE} color={palette.sub} />
+            </Button>
+          </HoverTip>
           <HoverTip label="Send" shortcut="Enter">
             <Button
               size="md"
               variant="primary"
               uniform
               pill
-              disabled={!draft.trim()}
+              disabled={attaching > 0 || (!draft.trim() && attached === 0)}
               accessibility={{ label: 'Send message' }}
               onPress={submit}
             >
@@ -239,7 +390,41 @@ function ChatView({
             </Button>
           </HoverTip>
         </div>
+        <input
+          ref={pickerRef}
+          type="file"
+          multiple
+          hidden
+          aria-label="Choose files to share"
+          onChange={(event) => {
+            attach([...(event.target.files ?? [])]);
+            event.target.value = '';
+          }}
+        />
       </div>
+      {dragging ? (
+        <div
+          aria-hidden
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 5,
+            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            borderRadius: 12,
+            border: `2px dashed ${palette.link}`,
+            backgroundColor: withAlpha(palette.bg, 0.94),
+          }}
+        >
+          <Glyph icon={IconPaperclip1} size={ICON_SIZE} color={palette.link} />
+          <span style={{ fontFamily: fontName.head, fontSize: 18, color: palette.link }}>Drop files to share them</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>Up to 10 at once, 50 MB each</span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -489,7 +674,7 @@ export function SidePanel({
                 activity={id}
                 icon={GENERIC_ICONS[id]}
                 tint={definition.tint}
-                detail={playing.length === 0 ? definition.detail : `${playing.length} playing`}
+                detail={playing.length === 0 ? definition.detail : `${playing.length} ${definition.busy ?? 'playing'}`}
                 action={definition.action}
                 players={definition.players}
                 open={activity === id}

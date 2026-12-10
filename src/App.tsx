@@ -65,6 +65,8 @@ import { useTabBadge } from './meet/useTabBadge';
 import { ActivityInvite } from './meet/ActivityInvite';
 import { useActivityInvites } from './meet/useActivityInvites';
 import { useFloatingPlayer } from './meet/useFloatingPlayer';
+import { FILES_NS, RoomFilesContext, useRoomFiles, type RoomFiles } from './files/useRoomFiles';
+import type { PlaygroundImage } from './files/engine';
 import { useDismiss } from './components/useDismiss';
 import { ConferenceGrid, DEFAULT_LAYOUT, Filmstrip, type LayoutSettings } from './meet/Stage';
 import { ACTIVITY_NAMES, type Participant, type ScreenShare, type SidePanelView } from './meet/types';
@@ -329,6 +331,22 @@ function stopStreamTracks(stream: MediaStream | null): void {
   }
 }
 
+function RoomContexts({
+  avatars,
+  files,
+  children,
+}: {
+  avatars: Record<string, string>;
+  files: RoomFiles;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <AvatarImagesContext value={avatars}>
+      <RoomFilesContext value={files}>{children}</RoomFilesContext>
+    </AvatarImagesContext>
+  );
+}
+
 export function App(): React.ReactElement {
   const [scheme, setScheme] = useState<Scheme>(readInitialScheme);
   const [roomId, setRoomId] = useState<string>(readRoomFromUrl);
@@ -405,6 +423,7 @@ export function App(): React.ReactElement {
   const cityListenersRef = useRef(new Set<(packet: CityPacket) => void>());
   const appListenersRef = useRef(new Map<string, Set<(body: JsonValue, from: string) => void>>());
   const [appStates, setAppStates] = useState<Record<string, Readonly<Record<string, JsonValue>>>>({});
+  const [fileRecords, setFileRecords] = useState<AppRecord[]>([]);
   const [handRaised, setHandRaised] = useState(false);
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
   const [tableEvents, setTableEvents] = useState<{ id: string; text: string }[]>([]);
@@ -672,7 +691,23 @@ export function App(): React.ReactElement {
     for (const listener of appListenersRef.current.get(message.ns) ?? []) listener(message.body, message.from);
   }, []);
 
+  const filesServeRef = useRef<(key: string, from: string | null) => Promise<ArrayBuffer | null> | null>(() => null);
+  const handleAssetRequest = useCallback((key: string, from: string | null) => filesServeRef.current(key, from), []);
+
+  const subscribeFiles = useCallback((listener: (body: JsonValue, from: string) => void): (() => void) => {
+    const listeners = appListenersRef.current.get(FILES_NS) ?? new Set();
+    appListenersRef.current.set(FILES_NS, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
   const handleAppsChange = useCallback((records: AppRecord[]): void => {
+    setFileRecords((previous) => {
+      const next = records.filter((record) => record.ns === FILES_NS);
+      return next.length === previous.length && next.every((record, index) => record === previous[index]) ? previous : next;
+    });
     setAppStates((previous) => {
       const grouped: Record<string, Record<string, JsonValue>> = {};
       for (const record of records) {
@@ -700,6 +735,7 @@ export function App(): React.ReactElement {
 
   const resetRoomState = useCallback((): void => {
     setAppStates({});
+    setFileRecords([]);
     setPeers([]);
     setLobbyPeers([]);
     setRemoteCameras([]);
@@ -750,6 +786,7 @@ export function App(): React.ReactElement {
       onStrokesChange: setStrokes,
       onItemsChange: setItems,
       onAssetsChange: setAssetUrls,
+      onAssetRequest: handleAssetRequest,
       onReaction: handleReaction,
       onAvatarImagesChange: setPeerAvatarImages,
       onRollsChange: handleRollViews,
@@ -780,6 +817,7 @@ export function App(): React.ReactElement {
   }, [
     handleApp,
     handleAppsChange,
+    handleAssetRequest,
     handleBean,
     handleCaption,
     handleCity,
@@ -1089,6 +1127,55 @@ export function App(): React.ReactElement {
     [announce, changeActivity],
   );
 
+  const handleRemoveAsset = useCallback((assetId: string): void => {
+    const item = itemsRef.current.find((candidate) => candidate.kind === 'image' && candidate.assetId === assetId);
+    if (!item) return;
+    sessionRef.current?.removeItem(item.id);
+    setSelectedItemId((current) => (current === item.id ? null : current));
+  }, []);
+
+  const playgroundSignature = useMemo(
+    () =>
+      JSON.stringify(
+        items.flatMap((item) =>
+          item.kind === 'image' ? [[item.assetId, item.mime, item.assetId in assetUrls ? (assetUrls[item.assetId] ?? null) : 0]] : [],
+        ),
+      ),
+    [items, assetUrls],
+  );
+  const playgroundImages = useMemo<PlaygroundImage[]>(
+    () =>
+      (JSON.parse(playgroundSignature) as [string, string, string | null | 0][]).map(([assetId, mime, url]) => ({
+        assetId,
+        mime,
+        url: url === 0 ? undefined : url,
+      })),
+    [playgroundSignature],
+  );
+  const unreachable = new Set(status.reconnecting.map((person) => person.id));
+  const peerSignature = peers
+    .filter((peer) => !unreachable.has(peer.id))
+    .map((peer) => peer.id)
+    .join(' ');
+  const peerIds = useMemo(() => (peerSignature ? peerSignature.split(' ') : []), [peerSignature]);
+  const roomFiles = useRoomFiles({
+    sessionRef,
+    sessionId: mySessionId,
+    joined: phase === 'joined',
+    roomId,
+    profile,
+    peerIds,
+    records: fileRecords,
+    playground: playgroundImages,
+    subscribe: subscribeFiles,
+    removeAsset: handleRemoveAsset,
+  });
+  const ensureFiles = roomFiles.ensure;
+
+  useEffect(() => {
+    filesServeRef.current = roomFiles.serve;
+  }, [roomFiles.serve]);
+
   const handleAddImages = useCallback(
     (files: readonly Blob[], at?: Point): void => {
       const center = at ?? viewCenterWorld();
@@ -1099,8 +1186,15 @@ export function App(): React.ReactElement {
             const image = await prepareImage(file);
             const { width, height } = initialImageSize(image);
             const stackedCenter = { x: center.x + placed * STACK_OFFSET, y: center.y + placed * STACK_OFFSET };
-            const itemId = sessionRef.current?.addImage(image, placeAround(stackedCenter, width, height));
+            const assetId = createId();
+            const itemId = sessionRef.current?.addImage(image, placeAround(stackedCenter, width, height), assetId);
             if (!itemId) continue;
+            const name = file instanceof File && file.name ? file.name : 'Pasted photo';
+            void ensureFiles()
+              .then((engine) => {
+                engine.notePlaygroundPhoto(assetId, name, image.bytes.byteLength, image.mime);
+              })
+              .catch(() => undefined);
             placed += 1;
             setTool('move');
             setSelectedItemId(itemId);
@@ -1110,7 +1204,7 @@ export function App(): React.ReactElement {
         }
       })();
     },
-    [placeAround, viewCenterWorld],
+    [ensureFiles, placeAround, viewCenterWorld],
   );
 
   const handlePickImages = useCallback((at?: Point): void => {
@@ -1472,7 +1566,7 @@ export function App(): React.ReactElement {
   useEffect(() => {
     const handlePaste = (event: ClipboardEvent): void => {
       const clipboard = event.clipboardData;
-      if (!clipboard || activityRef.current !== 'playground') return;
+      if (!clipboard || event.defaultPrevented || activityRef.current !== 'playground') return;
       const typing = isTypingTarget(event.target);
       const text = clipboard.getData('text/plain').trim();
       const images = [...clipboard.files].filter((file) => file.type.startsWith('image/'));
@@ -1485,15 +1579,28 @@ export function App(): React.ReactElement {
     };
 
     const handleDragOver = (event: DragEvent): void => {
-      if (activityRef.current !== 'playground') return;
-      const types = event.dataTransfer?.types ?? [];
+      const transfer = event.dataTransfer;
+      const types = transfer?.types ?? [];
+      if (event.defaultPrevented || !transfer) return;
+      if (activityRef.current !== 'playground') {
+        if (types.includes('Files')) {
+          event.preventDefault();
+          transfer.dropEffect = 'none';
+        }
+        return;
+      }
       if (types.includes('Files') || types.includes('text/uri-list')) event.preventDefault();
     };
 
     const handleDrop = (event: DragEvent): void => {
       const files = [...(event.dataTransfer?.files ?? [])];
       const link = (event.dataTransfer?.getData('text/uri-list') ?? '').split('\n')[0]?.trim() ?? '';
-      if ((files.length === 0 && !link) || activityRef.current !== 'playground') return;
+      if (event.defaultPrevented) return;
+      if (activityRef.current !== 'playground') {
+        if (files.length > 0) event.preventDefault();
+        return;
+      }
+      if (files.length === 0 && !link) return;
       event.preventDefault();
       const origin = stageElementRef.current?.getBoundingClientRect();
       const at = screenToWorld(event.clientX - (origin?.left ?? 0), event.clientY - (origin?.top ?? 0), effectiveCameraRef.current);
@@ -2236,7 +2343,7 @@ export function App(): React.ReactElement {
 
   return (
     <KitThemeProvider value={palette} scheme={scheme}>
-      <AvatarImagesContext value={avatarImages}>
+      <RoomContexts avatars={avatarImages} files={roomFiles}>
         {phase === 'left' ? (
           <LeftScreen minutes={leftAfterMinutes} transcript={leftTranscript} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
         ) : phase === 'lobby' ? (
@@ -2779,7 +2886,7 @@ export function App(): React.ReactElement {
             event.target.value = '';
           }}
         />
-      </AvatarImagesContext>
+      </RoomContexts>
     </KitThemeProvider>
   );
 }

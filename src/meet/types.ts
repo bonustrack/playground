@@ -31,4 +31,5 @@ export const ACTIVITY_NAMES: Record<Activity, string> = {
   chess: 'Chess',
   misterwhite: 'Mister White',
   bataille: 'Bataille corse',
+  files: 'File explorer',
 };

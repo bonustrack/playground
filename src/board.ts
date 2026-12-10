@@ -24,6 +24,7 @@ const SECRET_HEX = /^[0-9a-f]{64}$/;
 const MAX_ITEM_SIZE = 20000;
 const MAX_NAME_LENGTH = 28;
 const SHORT_ID = /^[\w-]{1,64}$/;
+export const MAX_CHAT_FILES = 10;
 const YOUTUBE_VIDEO_ID = /^[\w-]{11}$/;
 
 export interface ChatMessage {
@@ -34,6 +35,8 @@ export interface ChatMessage {
   avatar?: string;
   text: string;
   sentAt: number;
+  files?: string[];
+  bare?: boolean;
 }
 
 export interface TranscriptLine {
@@ -312,7 +315,9 @@ function isValidChatMessage(value: unknown): value is ChatMessage {
     typeof m.text === 'string' &&
     m.text.length > 0 &&
     m.text.length <= MAX_CHAT_TEXT_LENGTH &&
-    typeof m.sentAt === 'number'
+    typeof m.sentAt === 'number' &&
+    (m.files === undefined || (Array.isArray(m.files) && m.files.length <= MAX_CHAT_FILES && m.files.every(isShortId))) &&
+    (m.bare === undefined || (m.bare === true && Array.isArray(m.files) && m.files.length > 0))
   );
 }
 
