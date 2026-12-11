@@ -12,7 +12,7 @@ import type { Participant } from '../meet/types';
 import { ICON_SIZE } from '../ui';
 import { Banner, CameraBubble, Checker, PersonAvatar, Pill, Switch, useLook, useTicker } from './parts';
 import { matchLabel, matchOver, playerName, pointsText, resignLevel, resultReason, resultTitle, scoreAfter, type Game } from './protocol';
-import { canDouble, levelName, other, playText, sideName, type Side } from './rules';
+import { CHECKERS, HEAD, canDouble, levelName, other, playText, sideName, variantName, type Side } from './rules';
 import { GONE_GRACE_MS, continuing, roleIn, type BackgammonController, type Role } from './useBackgammon';
 
 interface BarProps {
@@ -291,7 +291,8 @@ export function turnText(
   thinking: boolean,
   touch: boolean,
   stuck: boolean,
-): { title: string; detail: string; mine: boolean } {
+  hint: string | null = null,
+): { title: string; detail: string; mine: boolean; warn?: boolean } {
   const role = roleIn(game, meId);
   if (game.status === 'pending')
     return {
@@ -325,7 +326,7 @@ export function turnText(
     };
   }
   if (game.phase === 'preroll') {
-    const deciding = canDouble(game.cube, turn, game.match);
+    const deciding = canDouble(game.cube, turn, game.match, game.variant);
     if (mine && deciding) return { title: 'Your turn', detail: 'Roll the dice, or offer a double first', mine: true };
     return { title: mine ? 'Your turn' : `${name} to roll`, detail: deciding ? 'Deciding whether to double' : 'Rolling the dice', mine };
   }
@@ -337,11 +338,19 @@ export function turnText(
       : '';
   if (stuck)
     return { title: mine ? 'No legal moves' : `${name} cannot move`, detail: `${dice}: no checker can move, so the turn passes`, mine };
+  if (mine && hint) return { title: `Your turn · ${dice}`, detail: hint, mine: true, warn: true };
+  const twice =
+    game.variant === 'long' &&
+    game.dice !== null &&
+    game.dice[0] === game.dice[1] &&
+    [3, 4, 6].includes(game.dice[0]) &&
+    game.board[turn][HEAD] === CHECKERS;
   if (mine)
     return {
       title: `Your turn · ${dice}`,
       detail:
         opening ||
+        (twice ? 'First roll: two checkers may leave the head' : '') ||
         (touch ? 'Tap or drag a checker. Double-tap plays the higher die' : 'Drag or click a checker. Double-click plays the higher die'),
       mine: true,
     };
@@ -359,15 +368,17 @@ export function TurnCard({
   thinking,
   touch,
   stuck,
+  hint = null,
 }: {
   game: Game;
   meId: string;
   thinking: boolean;
   touch: boolean;
   stuck: boolean;
+  hint?: string | null;
 }): React.ReactElement {
   const look = useLook();
-  const text = turnText(game, meId, thinking, touch, stuck);
+  const text = turnText(game, meId, thinking, touch, stuck, hint);
   const turn = game.turn;
   const record = turn ? game[turn] : null;
   return (
@@ -410,7 +421,9 @@ export function TurnCard({
         >
           {text.title}
         </span>
-        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, lineHeight: '18px' }}>{text.detail}</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: text.warn ? look.warn : look.sub, lineHeight: '18px' }}>
+          {text.detail}
+        </span>
       </div>
     </div>
   );
@@ -449,11 +462,14 @@ export function GameActions({
     );
   }
   if (!role || game.status !== 'live') return null;
-  const level = resignLevel(game.board, role.side);
+  const level = resignLevel(game.board, role.side, game.variant);
   const lose = game.cube.value * level;
   if (confirming) {
     return (
-      <Banner text={`Give up this game? You lose ${pointsText(lose)}${level > 1 ? ` (${levelName(level)})` : ''}.`} tone="warn">
+      <Banner
+        text={`Give up this game? You lose ${pointsText(lose)}${level > 1 ? ` (${levelName(level, game.variant)})` : ''}.`}
+        tone="warn"
+      >
         <Button
           size="sm"
           variant="ghost"
@@ -714,8 +730,10 @@ export function ReplayControls({
 export function GameHeader({ game, watchers }: { game: Game; watchers: number }): React.ReactElement {
   const look = useLook();
   const [a, b] = scoreAfter(game);
-  const crawford = game.match.crawford ? ' · Crawford game' : '';
-  const title = `${game.ml === 0 ? 'Money game' : game.ml === 1 ? 'Single game' : `Game ${game.n} · ${matchLabel(game.ml)}`}${game.bot ? ' · Computer' : ''}`;
+  const long = game.variant === 'long';
+  const crawford = game.match.crawford && !long ? ' · Crawford game' : '';
+  const title = `${variantName(game.variant)} · ${game.ml === 0 ? 'Money game' : game.ml === 1 ? 'Single game' : matchLabel(game.ml)}${game.bot ? ' · Computer' : ''}`;
+  const round = game.ml > 1 ? `Game ${game.n} · ` : '';
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -733,7 +751,7 @@ export function GameHeader({ game, watchers }: { game: Game; watchers: number })
         </span>
         <span
           style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}
-        >{`${game.ml === 0 ? 'Points' : 'Score'} ${a}-${b}${game.ml === 1 ? '' : ` · Cube ${game.cube.value}`}${crawford}`}</span>
+        >{`${round}${game.ml === 0 ? 'Points' : 'Score'} ${a}-${b}${game.ml === 1 || long ? '' : ` · Cube ${game.cube.value}`}${crawford}`}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         {watchers > 0 ? <Pill text={`${watchers} watching`} /> : null}

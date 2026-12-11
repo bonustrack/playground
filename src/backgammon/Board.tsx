@@ -1,7 +1,21 @@
 import { fontName } from '@stage-labs/kit/tokens';
 import { memo, useId, useMemo, useRef, useState } from 'react';
 import { ART, CubeFace, reducedMotion } from './parts';
-import { BAR, OFF, nextSteps, other, targetsFrom, type Side, type Step, type Target, type TurnState } from './rules';
+import {
+  BAR,
+  CHECKERS,
+  HEAD,
+  OFF,
+  across,
+  nextSteps,
+  other,
+  targetsFrom,
+  type Side,
+  type Step,
+  type Target,
+  type TurnState,
+  type Variant,
+} from './rules';
 
 const FRAME = 0.3;
 const FRAME_Y = 0.42;
@@ -36,18 +50,20 @@ const START: readonly (readonly [number, number])[] = [
   [8, 3],
   [6, 5],
 ];
+const LONG_START: readonly (readonly [number, number])[] = [[HEAD, CHECKERS]];
 
-export function startStacks(): Stacks {
+export function startStacks(variant: Variant): Stacks {
   const build = (offset: number): number[][] => {
     const list: number[][] = Array.from({ length: 26 }, () => []);
     let id = offset;
-    for (const [point, count] of START) for (let index = 0; index < count; index++) list[point]?.push(id++);
+    for (const [point, count] of variant === 'long' ? LONG_START : START)
+      for (let index = 0; index < count; index++) list[point]?.push(id++);
     return list;
   };
   return { a: build(0), b: build(15) };
 }
 
-export function stepStacks(stacks: Stacks, side: Side, step: Step): { stacks: Stacks; id: number; hit: number | null } {
+export function stepStacks(stacks: Stacks, side: Side, step: Step, variant: Variant): { stacks: Stacks; id: number; hit: number | null } {
   const mine = stacks[side].map((list) => [...list]);
   const theirs = stacks[other(side)].map((list) => [...list]);
   const [from, to] = step;
@@ -55,7 +71,7 @@ export function stepStacks(stacks: Stacks, side: Side, step: Step): { stacks: St
   let hit: number | null = null;
   if (to >= 1) {
     const target = theirs[25 - to] ?? [];
-    if (target.length === 1) {
+    if (variant === 'short' && target.length === 1) {
       hit = target.pop() ?? null;
       if (hit !== null) theirs[BAR]?.push(hit);
     }
@@ -109,7 +125,7 @@ export function geometry(width: number): Geometry {
   };
 }
 
-export function slotOf(g: Geometry, bottom: Side, side: Side, point: number, index: number): { x: number; y: number } {
+export function slotOf(g: Geometry, bottom: Side, side: Side, point: number, index: number, variant: Variant): { x: number; y: number } {
   const near = side === bottom;
   if (point === BAR) {
     const k = Math.min(index, 3);
@@ -119,7 +135,7 @@ export function slotOf(g: Geometry, bottom: Side, side: Side, point: number, ind
     const y = (index + 0.5) * SLICE * g.w + 0.12 * g.w;
     return { x: g.tray + (TRAY * g.w) / 2, y: near ? g.bottom - y : g.top + y };
   }
-  const view = near ? point : 25 - point;
+  const view = near ? point : across(point, variant);
   const k = Math.min(index, 4);
   const offset = (k + 0.5) * SPACING * g.w + 0.02 * g.w;
   return { x: g.pointX(view), y: view >= 13 ? g.top + offset : g.bottom - offset };
@@ -318,6 +334,7 @@ interface Drag {
 
 export interface BoardProps {
   width: number;
+  variant: Variant;
   bottom: Side;
   stacks: Stacks;
   turn: TurnState | null;
@@ -330,10 +347,12 @@ export interface BoardProps {
   center?: React.ReactNode;
   label: string;
   onPlay: (path: Step[]) => void;
+  onRefuse?: (from: number, to: number | null) => void;
 }
 
 export function Board({
   width,
+  variant,
   bottom,
   stacks,
   turn,
@@ -346,6 +365,7 @@ export function Board({
   center,
   label,
   onPlay,
+  onRefuse,
 }: BoardProps): React.ReactElement {
   const g = useMemo(() => geometry(width), [width]);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -391,6 +411,7 @@ export function Board({
         play(target.path);
         return;
       }
+      if (point !== chosen) onRefuse?.(chosen, point);
     }
     if (movable.has(point)) {
       if (double && smart(point)) {
@@ -407,6 +428,7 @@ export function Board({
         play([only]);
         return;
       }
+      if (counts(bottom, point) > 0) onRefuse?.(point, null);
     }
     setSelected(null);
   };
@@ -441,6 +463,7 @@ export function Board({
       setDrag(null);
       const target = targets.find((item) => item.to === point);
       if (target) play(target.path);
+      else if (point !== null && point !== drag.from) onRefuse?.(drag.from, point);
       return;
     }
     setDrag(null);
@@ -452,7 +475,7 @@ export function Board({
   for (const side of ['a', 'b'] as const) {
     stacks[side].forEach((list, point) => {
       list.forEach((id, index) => {
-        const spot = slotOf(g, bottom, side, point, index);
+        const spot = slotOf(g, bottom, side, point, index, variant);
         const off = point === OFF;
         const dragging = drag?.moving && drag.id === id;
         const x = dragging ? drag.x : spot.x;
@@ -523,7 +546,7 @@ export function Board({
       });
       const shown = point === OFF ? 0 : point === BAR ? 4 : 5;
       if (shown > 0 && list.length > shown) {
-        const spot = slotOf(g, bottom, side, point, shown - 1);
+        const spot = slotOf(g, bottom, side, point, shown - 1, variant);
         labels.push(
           <span
             key={`${side}${point}`}
@@ -552,7 +575,7 @@ export function Board({
 
   const ghosts = targets.map((target) => {
     if (target.to === OFF) return null;
-    const spot = slotOf(g, bottom, bottom, target.to, counts(bottom, target.to));
+    const spot = slotOf(g, bottom, bottom, target.to, counts(bottom, target.to), variant);
     return (
       <span
         key={target.to}
@@ -641,7 +664,7 @@ export function Board({
       <svg width={g.width} height={g.height} aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 1 }}>
         {glow}
         {traces.map((trace, index) => {
-          const spot = slotOf(g, bottom, trace.side, trace.point, Math.max(0, counts(trace.side, trace.point)));
+          const spot = slotOf(g, bottom, trace.side, trace.point, Math.max(0, counts(trace.side, trace.point)), variant);
           return (
             <circle
               key={`${trace.side}${trace.point}${index}`}

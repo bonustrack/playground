@@ -1,4 +1,6 @@
 export type Side = 'a' | 'b';
+export type Variant = 'short' | 'long';
+export type Relax = 'head' | 'block';
 export type Step = readonly [from: number, to: number];
 export type Points = readonly number[];
 
@@ -23,26 +25,41 @@ export interface Play {
   board: Board;
 }
 
+export interface TurnRules {
+  variant: Variant;
+  head: number;
+  limit: number;
+  block: boolean;
+}
+
 export interface Plays {
   max: number;
   plays: Play[];
   keys: ReadonlySet<string>;
+  rules: TurnRules;
 }
 
 export const CHECKERS = 15;
 export const BAR = 25;
 export const OFF = 0;
+export const HEAD = 24;
 export const MAX_CUBE = 64;
+export const VARIANTS: readonly Variant[] = ['short', 'long'];
 
 export const other = (side: Side): Side => (side === 'a' ? 'b' : 'a');
 export const sideName = (side: Side): string => (side === 'a' ? 'Ivory' : 'Ebony');
+export const variantName = (variant: Variant): string => (variant === 'long' ? 'Long' : 'Short');
 export const dieOf = (step: Step): number => step[0] - step[1];
 export const opposite = (point: number): number => 25 - point;
+export const across = (point: number, variant: Variant): number =>
+  variant === 'long' ? (point > 12 ? point - 12 : point + 12) : opposite(point);
 
 const START: Points = [0, 0, 0, 0, 0, 0, 5, 0, 3, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0];
+const LONG_START: Points = Array.from({ length: 26 }, (_, point) => (point === HEAD ? CHECKERS : 0));
 
-export function startBoard(): Board {
-  return { a: [...START], b: [...START] };
+export function startBoard(variant: Variant = 'short'): Board {
+  const start = variant === 'long' ? LONG_START : START;
+  return { a: [...start], b: [...start] };
 }
 
 export const offCount = (points: Points): number => CHECKERS - points.slice(1).reduce((sum, count) => sum + count, 0);
@@ -59,20 +76,20 @@ export function allHome(points: Points): boolean {
   return true;
 }
 
-export function destination(board: Board, side: Side, from: number, die: number): number | null {
+export function destination(board: Board, side: Side, from: number, die: number, variant: Variant = 'short'): number | null {
   const mine = board[side];
   const theirs = board[other(side)];
   if ((mine[from] ?? 0) <= 0) return null;
   if ((mine[BAR] ?? 0) > 0 && from !== BAR) return null;
   const to = from - die;
-  if (to >= 1) return (theirs[opposite(to)] ?? 0) >= 2 ? null : to;
+  if (to >= 1) return (theirs[across(to, variant)] ?? 0) >= (variant === 'long' ? 1 : 2) ? null : to;
   if (!allHome(mine)) return null;
   if (to === 0) return to;
   for (let point = from + 1; point <= 6; point++) if ((mine[point] ?? 0) > 0) return null;
   return to;
 }
 
-export function applyStep(board: Board, side: Side, step: Step): { board: Board; hit: boolean } {
+export function applyStep(board: Board, side: Side, step: Step, variant: Variant = 'short'): { board: Board; hit: boolean } {
   const mine = [...board[side]];
   const theirs = [...board[other(side)]];
   const [from, to] = step;
@@ -81,7 +98,7 @@ export function applyStep(board: Board, side: Side, step: Step): { board: Board;
   if (to >= 1) {
     mine[to] = (mine[to] ?? 0) + 1;
     const target = opposite(to);
-    if ((theirs[target] ?? 0) === 1) {
+    if (variant === 'short' && (theirs[target] ?? 0) === 1) {
       theirs[target] = 0;
       theirs[BAR] = (theirs[BAR] ?? 0) + 1;
       hit = true;
@@ -93,6 +110,39 @@ export function applyStep(board: Board, side: Side, step: Step): { board: Board;
 }
 
 export const boardKey = (board: Board): string => `${board.a.join(',')}|${board.b.join(',')}`;
+
+export function blockAllowed(board: Board, side: Side): boolean {
+  const mine = board[side];
+  const theirs = board[other(side)];
+  const passed: number[] = [];
+  let total = theirs[OFF] ?? 0;
+  let run = 0;
+  for (let point = 1; point <= 24; point++) {
+    passed[point] = total;
+    total += theirs[point] ?? 0;
+    run = (mine[across(point, 'long')] ?? 0) > 0 ? run + 1 : 0;
+    if (run >= 6 && (passed[point - 5] ?? 0) === 0) return false;
+  }
+  return true;
+}
+
+function turnRules(
+  board: Board,
+  side: Side,
+  dice: readonly [number, number],
+  variant: Variant = 'short',
+  relax: Relax | null = null,
+): TurnRules {
+  const head = board[side][HEAD] ?? 0;
+  if (variant === 'short') return { variant, head, limit: Infinity, block: false };
+  const twice = head === CHECKERS && dice[0] === dice[1] && [3, 4, 6].includes(dice[0]);
+  return { variant, head, limit: relax === 'head' ? Infinity : twice ? 2 : 1, block: relax !== 'block' };
+}
+
+function reach(rules: TurnRules, board: Board, side: Side, from: number, die: number): number | null {
+  if (from === HEAD && rules.head - (board[side][HEAD] ?? 0) >= rules.limit) return null;
+  return destination(board, side, from, die, rules.variant);
+}
 
 export function sources(board: Board, side: Side): number[] {
   const mine = board[side];
@@ -107,12 +157,26 @@ export const diceList = (dice: readonly [number, number]): number[] =>
 
 const without = (list: readonly number[], index: number): number[] => [...list.slice(0, index), ...list.slice(index + 1)];
 
-export function legalPlays(board: Board, side: Side, dice: readonly [number, number]): Plays {
+export function legalPlays(
+  board: Board,
+  side: Side,
+  dice: readonly [number, number],
+  variant: Variant = 'short',
+  relax: Relax | null = null,
+): Plays {
+  const rules = turnRules(board, side, dice, variant, relax);
   const finals = new Map<string, Play>();
   const seen = new Set<string>();
   let max = 0;
   const walk = (current: Board, rest: readonly number[], steps: Step[]): void => {
-    let moved = false;
+    if (steps.length >= max && (!rules.block || blockAllowed(current, side))) {
+      if (steps.length > max) {
+        max = steps.length;
+        finals.clear();
+      }
+      const key = boardKey(current);
+      if (!finals.has(key)) finals.set(key, { steps, board: current });
+    }
     const tried = new Set<number>();
     for (let index = 0; index < rest.length; index++) {
       const die = rest[index] ?? 0;
@@ -120,32 +184,25 @@ export function legalPlays(board: Board, side: Side, dice: readonly [number, num
       tried.add(die);
       const remaining = without(rest, index);
       for (const from of sources(current, side)) {
-        const to = destination(current, side, from, die);
-        if (to === null) continue;
-        moved = true;
+        if (reach(rules, current, side, from, die) === null) continue;
         const step: Step = [from, from - die];
-        const next = applyStep(current, side, step).board;
+        const next = applyStep(current, side, step, variant).board;
         const key = `${boardKey(next)}#${[...remaining].sort((x, y) => x - y).join('')}`;
         if (seen.has(key)) continue;
         seen.add(key);
         walk(next, remaining, [...steps, step]);
       }
     }
-    if (moved) return;
-    max = Math.max(max, steps.length);
-    const key = boardKey(current);
-    const known = finals.get(key);
-    if (!known || known.steps.length < steps.length) finals.set(key, { steps, board: current });
   };
   walk(board, diceList(dice), []);
-  let plays = [...finals.values()].filter((play) => play.steps.length === max);
+  let plays = [...finals.values()];
   if (max === 1 && dice[0] !== dice[1]) {
     const high = Math.max(dice[0], dice[1]);
     const withHigh = plays.filter((play) => play.steps[0] !== undefined && dieOf(play.steps[0]) === high);
     if (withHigh.length > 0) plays = withHigh;
   }
   if (plays.length === 0) plays = [{ steps: [], board }];
-  return { max, plays, keys: new Set(plays.map((play) => boardKey(play.board))) };
+  return { max, plays, keys: new Set(plays.map((play) => boardKey(play.board))), rules };
 }
 
 export function remainingDice(dice: readonly [number, number], steps: readonly Step[]): number[] {
@@ -157,9 +214,9 @@ export function remainingDice(dice: readonly [number, number], steps: readonly S
   return rest;
 }
 
-export function applySteps(board: Board, side: Side, steps: readonly Step[]): Board {
+export function applySteps(board: Board, side: Side, steps: readonly Step[], variant: Variant = 'short'): Board {
   let current = board;
-  for (const step of steps) current = applyStep(current, side, step).board;
+  for (const step of steps) current = applyStep(current, side, step, variant).board;
   return current;
 }
 
@@ -171,15 +228,8 @@ export interface TurnState {
   steps: readonly Step[];
 }
 
-function reaches(
-  board: Board,
-  side: Side,
-  rest: readonly number[],
-  left: number,
-  keys: ReadonlySet<string>,
-  memo: Map<string, boolean>,
-): boolean {
-  if (left === 0) return keys.has(boardKey(board));
+function reaches(board: Board, side: Side, rest: readonly number[], left: number, legal: Plays, memo: Map<string, boolean>): boolean {
+  if (left === 0) return legal.keys.has(boardKey(board));
   const memoKey = `${boardKey(board)}#${[...rest].sort((x, y) => x - y).join('')}`;
   const known = memo.get(memoKey);
   if (known !== undefined) return known;
@@ -190,9 +240,10 @@ function reaches(
     if (tried.has(die)) continue;
     tried.add(die);
     for (const from of sources(board, side)) {
-      const to = destination(board, side, from, die);
-      if (to === null) continue;
-      if (reaches(applyStep(board, side, [from, from - die]).board, side, without(rest, index), left - 1, keys, memo)) {
+      if (reach(legal.rules, board, side, from, die) === null) continue;
+      if (
+        reaches(applyStep(board, side, [from, from - die], legal.rules.variant).board, side, without(rest, index), left - 1, legal, memo)
+      ) {
         found = true;
         break;
       }
@@ -205,20 +256,19 @@ function reaches(
 export function nextSteps(turn: TurnState): Step[] {
   const left = turn.legal.max - turn.steps.length;
   if (left <= 0) return [];
-  const board = applySteps(turn.board, turn.side, turn.steps);
+  const { rules } = turn.legal;
+  const board = applySteps(turn.board, turn.side, turn.steps, rules.variant);
   const rest = remainingDice(turn.dice, turn.steps);
   const memo = new Map<string, boolean>();
   const steps: Step[] = [];
   const seen = new Set<string>();
   rest.forEach((die, index) => {
     for (const from of sources(board, turn.side)) {
-      const to = destination(board, turn.side, from, die);
-      if (to === null) continue;
+      if (reach(rules, board, turn.side, from, die) === null) continue;
       const key = `${from}/${from - die}`;
       if (seen.has(key)) continue;
-      if (
-        reaches(applyStep(board, turn.side, [from, from - die]).board, turn.side, without(rest, index), left - 1, turn.legal.keys, memo)
-      ) {
+      const next = applyStep(board, turn.side, [from, from - die], rules.variant).board;
+      if (reaches(next, turn.side, without(rest, index), left - 1, turn.legal, memo)) {
         seen.add(key);
         steps.push([from, from - die]);
       }
@@ -251,6 +301,7 @@ export function targetsFrom(turn: TurnState, from: number): Target[] {
 }
 
 export function reachableFinals(turn: TurnState): Set<string> {
+  const { rules } = turn.legal;
   const found = new Set<string>();
   const seen = new Set<string>();
   const walk = (board: Board, rest: readonly number[], left: number): void => {
@@ -267,12 +318,16 @@ export function reachableFinals(turn: TurnState): Set<string> {
       if (tried.has(die)) return;
       tried.add(die);
       for (const from of sources(board, turn.side)) {
-        if (destination(board, turn.side, from, die) === null) continue;
-        walk(applyStep(board, turn.side, [from, from - die]).board, without(rest, index), left - 1);
+        if (reach(rules, board, turn.side, from, die) === null) continue;
+        walk(applyStep(board, turn.side, [from, from - die], rules.variant).board, without(rest, index), left - 1);
       }
     });
   };
-  walk(applySteps(turn.board, turn.side, turn.steps), remainingDice(turn.dice, turn.steps), turn.legal.max - turn.steps.length);
+  walk(
+    applySteps(turn.board, turn.side, turn.steps, rules.variant),
+    remainingDice(turn.dice, turn.steps),
+    turn.legal.max - turn.steps.length,
+  );
   return found;
 }
 
@@ -297,7 +352,8 @@ export function isLegalTurn(
   side: Side,
   dice: readonly [number, number],
   steps: readonly Step[],
-  legal = legalPlays(board, side, dice),
+  variant: Variant = 'short',
+  legal = legalPlays(board, side, dice, variant),
 ): boolean {
   if (steps.length !== legal.max) return false;
   let current = board;
@@ -306,26 +362,39 @@ export function isLegalTurn(
     const [from, to] = step;
     const die = from - to;
     const index = rest.indexOf(die);
-    if (index < 0 || destination(current, side, from, die) === null) return false;
+    if (index < 0 || reach(legal.rules, current, side, from, die) === null) return false;
     rest = without(rest, index);
-    current = applyStep(current, side, step).board;
+    current = applyStep(current, side, step, legal.rules.variant).board;
   }
   return legal.keys.has(boardKey(current));
 }
 
-export function winLevel(board: Board, winner: Side): 1 | 2 | 3 {
+export function refusal(turn: TurnState, from: number, to: number | null): Relax | null {
+  if (turn.legal.rules.variant !== 'long') return null;
+  const allows = (state: TurnState): boolean =>
+    to === null
+      ? nextSteps(state).some((step) => step[0] === from)
+      : targetsFrom(state, from).some((target) => target.to === Math.max(0, to));
+  if (allows(turn)) return null;
+  for (const relax of from === HEAD ? (['head', 'block'] as const) : (['block'] as const))
+    if (allows({ ...turn, legal: legalPlays(turn.board, turn.side, turn.dice, 'long', relax) })) return relax;
+  return null;
+}
+
+export function winLevel(board: Board, winner: Side, variant: Variant = 'short'): 1 | 2 | 3 {
   const loser = board[other(winner)];
   if ((loser[OFF] ?? 0) > 0) return 1;
+  if (variant === 'long') return 2;
   for (let point = 19; point <= BAR; point++) if ((loser[point] ?? 0) > 0) return 3;
   return 2;
 }
 
-export function levelName(level: number): string {
-  return level === 3 ? 'backgammon' : level === 2 ? 'gammon' : 'single game';
+export function levelName(level: number, variant: Variant = 'short'): string {
+  return level === 3 ? 'backgammon' : level === 2 ? (variant === 'long' ? 'mars' : 'gammon') : 'single game';
 }
 
-export function canDouble(cube: Cube, side: Side, match: MatchInfo): boolean {
-  if (match.crawford || cube.value >= MAX_CUBE) return false;
+export function canDouble(cube: Cube, side: Side, match: MatchInfo, variant: Variant = 'short'): boolean {
+  if (variant === 'long' || match.crawford || cube.value >= MAX_CUBE) return false;
   if (cube.owner !== null && cube.owner !== side) return false;
   if (match.length > 0 && match.length - match.score[side === 'a' ? 0 : 1] <= cube.value) return false;
   return true;

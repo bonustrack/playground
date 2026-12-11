@@ -12,12 +12,14 @@ import {
   other,
   sideName,
   startBoard,
+  variantName,
   winLevel,
   type Board,
   type Cube,
   type MatchInfo,
   type Side,
   type Step,
+  type Variant,
 } from './rules';
 
 export type EndReason = 'race' | 'drop' | 'resign' | 'abort';
@@ -57,6 +59,7 @@ export interface SideRecord extends PersonInfo {
   ab: number | null;
   rm: string;
   rx: string;
+  vr: Variant;
 }
 
 export interface GameResult {
@@ -82,6 +85,7 @@ export interface TurnLog {
 
 export interface Game {
   gid: string;
+  variant: Variant;
   a: SideRecord | null;
   b: SideRecord | null;
   creator: SideRecord;
@@ -118,8 +122,8 @@ const SESSION = /^[\w.:-]{1,64}$/;
 const MAX_NAME = 40;
 const MAX_SCORE = 999;
 const MAX_TURNS = 400;
-const SIDE_KEY = /^g:([a-z0-9]{4,12}):([ab])$/;
-export const sideKey = (gid: string, side: Side): string => `g:${gid}:${side}`;
+const SIDE_KEY = /^([gl]):([a-z0-9]{4,12}):([ab])$/;
+export const sideKey = (gid: string, side: Side, variant: Variant): string => `${variant === 'long' ? 'l' : 'g'}:${gid}:${side}`;
 
 type JsonObject = { [key: string]: JsonValue };
 
@@ -142,9 +146,10 @@ function score(value: JsonValue | undefined): Score {
   return [count(value[0], MAX_SCORE) ?? 0, count(value[1], MAX_SCORE) ?? 0];
 }
 
-function parseSide(value: JsonValue | undefined, gid: string, side: Side): SideRecord | null {
+function parseSide(value: JsonValue | undefined, gid: string, side: Side, variant: Variant): SideRecord | null {
   if (!isObject(value)) return null;
   if (value.gid !== gid || value.s !== side || typeof value.sid !== 'string' || !SESSION.test(value.sid)) return null;
+  if ((value.vr === 'long' ? 'long' : 'short') !== variant) return null;
   const ch = chainLink(value.ch);
   if (!ch) return null;
   const reveals = Array.isArray(value.rv) ? value.rv.slice(0, CHAIN) : [];
@@ -188,6 +193,7 @@ function parseSide(value: JsonValue | undefined, gid: string, side: Side): SideR
     ab: count(value.ab),
     rm: nonce(value.rm),
     rx: nonce(value.rx),
+    vr: variant,
   };
 }
 
@@ -222,6 +228,7 @@ export function sideToJson(record: SideRecord): JsonValue {
     ab: record.ab,
     rm: record.rm,
     rx: record.rx,
+    vr: record.vr,
   };
 }
 
@@ -258,11 +265,18 @@ export function validReveals(record: SideRecord): number {
 
 const checked = new Map<string, boolean>();
 
-function validTurn(board: Board, side: Side, dice: readonly [number, number], steps: readonly Step[], play: string): boolean {
-  const key = `${boardKey(board)}|${side}|${dice.join('')}|${play}`;
+function validTurn(
+  board: Board,
+  side: Side,
+  dice: readonly [number, number],
+  steps: readonly Step[],
+  play: string,
+  variant: Variant,
+): boolean {
+  const key = `${variant}|${boardKey(board)}|${side}|${dice.join('')}|${play}`;
   const known = checked.get(key);
   if (known !== undefined) return known;
-  const valid = isLegalTurn(board, side, dice, steps);
+  const valid = isLegalTurn(board, side, dice, steps, variant);
   checked.set(key, valid);
   if (checked.size > 3000) {
     const oldest = checked.keys().next().value;
@@ -293,13 +307,17 @@ export function nextCrawford(game: Game): number {
   return a === game.ml - 1 || b === game.ml - 1 ? 1 : 0;
 }
 
-function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, origins: ReadonlySet<string>): Game | null {
-  const creator = a && b ? (a.at <= b.at ? a : b) : (a ?? b);
+function deriveGame(gid: string, ivory: SideRecord | null, ebony: SideRecord | null, origins: ReadonlySet<string>): Game | null {
+  const creator = ivory && ebony ? (ivory.at <= ebony.at ? ivory : ebony) : (ivory ?? ebony);
   if (!creator) return null;
+  const variant = creator.vr;
+  const a = ivory?.vr === variant ? ivory : null;
+  const b = ebony?.vr === variant ? ebony : null;
   const botSide: Side | null = a && a.bot > 0 ? 'a' : b && b.bot > 0 ? 'b' : null;
   const match = matchOf(creator.ml, creator.sc, creator.cf);
   const base = {
     gid,
+    variant,
     a,
     b,
     creator,
@@ -319,7 +337,7 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
     t: 0,
     r: 0,
     dice: null,
-    board: startBoard(),
+    board: startBoard(variant),
     cube: { value: 1, owner: null },
     offer: null,
     taken: false,
@@ -347,7 +365,8 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
       .sort((left, right) => (left.rs?.at ?? 0) - (right.rs?.at ?? 0));
     const loser = list[0];
     if (!loser?.rs) return null;
-    return { winner: other(loser.s), reason: 'resign', level: loser.rs.lv, points: cube.value * loser.rs.lv, side: loser.s, at };
+    const level = Math.min(loser.rs.lv, variant === 'long' ? 2 : 3);
+    return { winner: other(loser.s), reason: 'resign', level, points: cube.value * level, side: loser.s, at };
   };
   const openings: { a: number; b: number }[] = [];
   let r = 0;
@@ -366,7 +385,7 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
     }
     r++;
   }
-  let board = startBoard();
+  let board = startBoard(variant);
   const logs: TurnLog[] = [];
   let phase: Phase = 'opening';
   let result: GameResult | null = null;
@@ -387,7 +406,7 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
       let double: TurnLog['double'] = null;
       if (t > 0) {
         dice = null;
-        if (records[mover].d.includes(t) && records[waiting].sn < t && canDouble(cube, mover, match)) {
+        if (records[mover].d.includes(t) && records[waiting].sn < t && canDouble(cube, mover, match, variant)) {
           const answer = records[waiting].r[faced[waiting]];
           if (!answer) {
             phase = 'doubled';
@@ -419,20 +438,20 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
         break;
       }
       const steps = decodePlay(play);
-      if (!steps || !validTurn(board, mover, rolled, steps, play)) {
+      if (!steps || !validTurn(board, mover, rolled, steps, play, variant)) {
         phase = 'moving';
         break;
       }
       const before = board;
       const hits: boolean[] = [];
       for (const step of steps) {
-        const moved = applyStep(board, mover, step);
+        const moved = applyStep(board, mover, step, variant);
         board = moved.board;
         hits.push(moved.hit);
       }
       logs.push({ t, r, side: mover, dice: rolled, steps, hits, before, after: board, double });
       if ((board[mover][OFF] ?? 0) === 15) {
-        const level = winLevel(board, mover);
+        const level = winLevel(board, mover, variant);
         result = { winner: mover, reason: 'race', level, points: cube.value * level, side: waiting, at: t + 1 };
         break;
       }
@@ -466,16 +485,16 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
   };
 }
 
-const parsedSides = new WeakMap<object, { gid: string; side: Side; record: SideRecord | null }>();
+const parsedSides = new WeakMap<object, { gid: string; side: Side; variant: Variant; record: SideRecord | null }>();
 const derivedGames = new Map<string, { a: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>();
 const DERIVED_LIMIT = 200;
 
-function readSide(value: JsonValue, gid: string, side: Side): SideRecord | null {
+function readSide(value: JsonValue, gid: string, side: Side, variant: Variant): SideRecord | null {
   if (!isObject(value)) return null;
   const known = parsedSides.get(value);
-  if (known && known.gid === gid && known.side === side) return known.record;
-  const record = parseSide(value, gid, side);
-  parsedSides.set(value, { gid, side, record });
+  if (known && known.gid === gid && known.side === side && known.variant === variant) return known.record;
+  const record = parseSide(value, gid, side, variant);
+  parsedSides.set(value, { gid, side, variant, record });
   return record;
 }
 
@@ -484,12 +503,13 @@ export function readGames(state: Readonly<Record<string, JsonValue>>): Game[] {
   for (const [key, value] of Object.entries(state)) {
     const match = SIDE_KEY.exec(key);
     if (!match) continue;
-    const gid = match[1] ?? '';
-    const side: Side = match[2] === 'b' ? 'b' : 'a';
-    const record = readSide(value, gid, side);
+    const gid = match[2] ?? '';
+    const side: Side = match[3] === 'b' ? 'b' : 'a';
+    const record = readSide(value, gid, side, match[1] === 'l' ? 'long' : 'short');
     if (!record) continue;
     const entry = sides.get(gid) ?? { a: null, b: null };
-    entry[side] = record;
+    const known = entry[side];
+    if (!known || record.at < known.at || (record.at === known.at && record.vr === 'short')) entry[side] = record;
     sides.set(gid, entry);
   }
   const origins = new Set<string>();
@@ -519,8 +539,8 @@ export function playerName(game: Game, side: Side): string {
   return game[side]?.name ?? sideName(side);
 }
 
-export function resignLevel(board: Board, side: Side): 1 | 2 | 3 {
-  return winLevel(board, other(side));
+export function resignLevel(board: Board, side: Side, variant: Variant): 1 | 2 | 3 {
+  return winLevel(board, other(side), variant);
 }
 
 export const pointsText = (points: number): string => `${points} ${points === 1 ? 'point' : 'points'}`;
@@ -541,10 +561,10 @@ export function resultReason(game: Game, mySide: Side | null): string {
   const who = (side: Side | null): string => (side === null ? 'Someone' : side === mySide ? 'You' : playerName(game, side));
   const worth = pointsText(result.points);
   switch (result.reason) {
-    case 'race':
-      return result.level > 1
-        ? `${levelName(result.level)[0]?.toUpperCase()}${levelName(result.level).slice(1)}, ${worth}`
-        : `Single game, ${worth}`;
+    case 'race': {
+      const name = levelName(result.level, game.variant);
+      return result.level > 1 ? `${name[0]?.toUpperCase()}${name.slice(1)}, ${worth}` : `Single game, ${worth}`;
+    }
     case 'drop':
       return `${who(result.side)} passed the double, ${worth}`;
     case 'resign':
@@ -557,5 +577,7 @@ export function resultReason(game: Game, mySide: Side | null): string {
 export function matchLabel(ml: number): string {
   return ml === 0 ? 'Money game' : ml === 1 ? 'One game' : `Match to ${ml}`;
 }
+
+export const gameLabel = (variant: Variant, ml: number): string => `${variantName(variant)} · ${matchLabel(ml)}`;
 
 export const barCount = (board: Board, side: Side): number => board[side][BAR] ?? 0;

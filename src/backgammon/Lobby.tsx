@@ -6,11 +6,16 @@ import type { Participant } from '../meet/types';
 import { BOT_LEVELS } from './bot';
 import type { BotLevel } from './engine';
 import { ART, Checker, PersonAvatar, Pill, Segmented, useLook } from './parts';
-import { MATCHES, matchLabel, playerName, scoreAfter, type Game } from './protocol';
-import { sideName, type Side } from './rules';
+import { MATCHES, gameLabel, playerName, scoreAfter, type Game } from './protocol';
+import { VARIANTS, sideName, variantName, type Side, type Variant } from './rules';
 import { roleIn, type BackgammonController } from './useBackgammon';
 
 const TOP_BAND = 64;
+const VARIANT_KEY = 'backgammon.variant';
+const VARIANT_HINTS: Record<Variant, string> = {
+  short: 'Short: the classic game with hitting and the doubling cube',
+  long: 'Long: everyone starts on one point, no hitting, no cube',
+};
 
 const choices: { ml: number; level: BotLevel; side: Side } = { ml: 3, level: 2, side: 'a' };
 
@@ -19,6 +24,38 @@ function heroHeight(narrow: boolean): number {
 }
 
 const matchOptions = MATCHES.map((value) => ({ value, label: value === 0 ? 'Money' : value === 1 ? '1 pt' : `${value} pts` }));
+const variantOptions = VARIANTS.map((value) => ({ value, label: variantName(value) }));
+
+function loadVariant(): Variant {
+  try {
+    return localStorage.getItem(VARIANT_KEY) === 'long' ? 'long' : 'short';
+  } catch {
+    return 'short';
+  }
+}
+
+function VariantRow({
+  value,
+  disabled = false,
+  onChange,
+}: {
+  value: Variant;
+  disabled?: boolean;
+  onChange: (next: Variant) => void;
+}): React.ReactElement {
+  const look = useLook();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>Game</span>
+        <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+          <Segmented label="Game" value={value} disabled={disabled} options={variantOptions} onChange={onChange} />
+        </div>
+      </div>
+      <span style={{ fontFamily: fontName.sans, fontSize: 13, lineHeight: '18px', color: look.sub }}>{VARIANT_HINTS[value]}</span>
+    </div>
+  );
+}
 
 export function LobbySkeleton({ narrow }: { narrow: boolean }): React.ReactElement {
   const look = useLook();
@@ -175,7 +212,7 @@ function LiveRow({ game, onWatch }: { game: Game; onWatch: () => void }): React.
         </span>
         <span
           style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}
-        >{`${matchLabel(game.ml)} · ${a}-${b} · ${game.logs.length} ${game.logs.length === 1 ? 'turn' : 'turns'}`}</span>
+        >{`${gameLabel(game.variant, game.ml)} · ${a}-${b} · ${game.logs.length} ${game.logs.length === 1 ? 'turn' : 'turns'}`}</span>
       </div>
       <Pill text="Live" tone="live" />
       <Button
@@ -207,6 +244,7 @@ export function Lobby({
   const [ml, setMl] = useState(choices.ml);
   const [level, setLevel] = useState<BotLevel>(choices.level);
   const [side, setSide] = useState<Side>(choices.side);
+  const [variant, setVariant] = useState<Variant>(loadVariant);
   const narrow = width < 600;
   const table = controller.openTable;
   const seated = table !== null && roleIn(table, me.id) !== null;
@@ -214,16 +252,25 @@ export function Lobby({
   const live = controller.games.filter((game) => game.status === 'live' && controller.attended(game) && roleIn(game, me.id) === null);
   const others = [...controller.peopleById.values()].filter((person) => !person.isMe).length;
   const shownMl = table ? table.creator.ml : ml;
+  const shownVariant = table ? table.variant : variant;
   const hint = seated
     ? others === 0
       ? 'Waiting for someone to take the other seat. Invite a friend to the call.'
       : 'Waiting for someone to take the other seat.'
     : table
-      ? `${table.creator.name} is waiting for an opponent. ${matchLabel(shownMl)}.`
+      ? `${table.creator.name} is waiting for an opponent. ${gameLabel(shownVariant, shownMl)}.`
       : 'Pick a color. The game starts when both seats are taken.';
   const pickMl = (next: number): void => {
     choices.ml = next;
     setMl(next);
+  };
+  const pickVariant = (next: Variant): void => {
+    setVariant(next);
+    try {
+      localStorage.setItem(VARIANT_KEY, next);
+    } catch {
+      return;
+    }
   };
   const sideOptions = (['a', 'b'] as const).map((value) => ({ value, label: sideName(value), icon: <Checker side={value} size={24} /> }));
 
@@ -315,7 +362,7 @@ export function Lobby({
                 me={me}
                 personOf={personOf}
                 onSit={() => {
-                  const gid = controller.sit(value, ml);
+                  const gid = controller.sit(value, ml, variant);
                   if (gid && table && gid === table.gid) onOpenGame(gid);
                 }}
                 onLeave={() => {
@@ -324,6 +371,7 @@ export function Lobby({
               />
             ))}
           </div>
+          <VariantRow value={shownVariant} disabled={table !== null} onChange={pickVariant} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>Match</span>
             <div style={{ flex: '1 1 280px', minWidth: 0 }}>
@@ -346,7 +394,7 @@ export function Lobby({
             }}
           />
           <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, minHeight: 20 }}>
-            {BOT_LEVELS.find((item) => item.level === level)?.detail}
+            {BOT_LEVELS.find((item) => item.level === level)?.[variant === 'long' ? 'long' : 'detail']}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>I play</span>
@@ -362,6 +410,7 @@ export function Lobby({
               />
             </div>
           </div>
+          <VariantRow value={variant} onChange={pickVariant} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>Match</span>
             <div style={{ flex: '1 1 280px', minWidth: 0 }}>
@@ -377,7 +426,7 @@ export function Lobby({
             disabled={seated}
             accessibility={{ label: 'Play the computer' }}
             onPress={() => {
-              onOpenGame(controller.playBot(level, side, ml));
+              onOpenGame(controller.playBot(level, side, ml, variant));
             }}
           />
         </div>

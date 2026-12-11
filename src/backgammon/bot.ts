@@ -1,15 +1,15 @@
 import type { BotLevel } from './engine';
-import type { Board, Cube, MatchInfo, Side, Step } from './rules';
+import type { Board, Cube, MatchInfo, Side, Step, Variant } from './rules';
 
 interface Pending {
   resolve: (value: { steps?: Step[]; yes?: boolean }) => void;
   reject: (error: Error) => void;
 }
 
-export const BOT_LEVELS: readonly { level: BotLevel; name: string; detail: string }[] = [
-  { level: 1, name: 'Easy', detail: 'Plays loosely and never doubles' },
-  { level: 2, name: 'Normal', detail: 'Solid moves and sensible with the cube' },
-  { level: 3, name: 'Hard', detail: 'Weighs every reply you could roll' },
+export const BOT_LEVELS: readonly { level: BotLevel; name: string; detail: string; long: string }[] = [
+  { level: 1, name: 'Easy', detail: 'Plays loosely and never doubles', long: 'Plays loosely' },
+  { level: 2, name: 'Normal', detail: 'Solid moves and sensible with the cube', long: 'Solid moves that block your way' },
+  { level: 3, name: 'Hard', detail: 'Weighs every reply you could roll', long: 'Weighs every reply you could roll' },
 ];
 
 export function botName(level: number): string {
@@ -63,9 +63,11 @@ function ask(job: Record<string, unknown>): Promise<{ steps?: Step[]; yes?: bool
         cube: Cube;
         match: MatchInfo;
         level: BotLevel;
+        variant: Variant;
         kind: string;
       };
-      if (query.kind === 'move') return { steps: engine.chooseSteps(query.board, query.side, query.dice, query.level) };
+      if (query.kind === 'move')
+        return { steps: engine.chooseSteps(query.board, query.side, query.dice, query.level, Math.random, query.variant) };
       return { yes: query.kind === 'double' ? engine.shouldDouble(query) : engine.shouldTake(query) };
     });
   const id = nextId++;
@@ -75,8 +77,14 @@ function ask(job: Record<string, unknown>): Promise<{ steps?: Step[]; yes?: bool
   });
 }
 
-export async function askMove(board: Board, side: Side, dice: readonly [number, number], level: BotLevel): Promise<Step[]> {
-  return (await ask({ kind: 'move', board, side, dice: [...dice], level })).steps ?? [];
+export async function askMove(
+  board: Board,
+  side: Side,
+  dice: readonly [number, number],
+  level: BotLevel,
+  variant: Variant,
+): Promise<Step[]> {
+  return (await ask({ kind: 'move', board, side, dice: [...dice], level, variant })).steps ?? [];
 }
 
 export async function askCube(

@@ -30,12 +30,14 @@ import {
   offCount,
   other,
   pipCount,
+  refusal,
   remainingDice,
   sideName,
   type Plays,
   type Side,
   type Step,
   type TurnState,
+  type Variant,
 } from './rules';
 import { isMuted, setMuted } from './sounds';
 import { ACTIVITY, canOffer, expectsGame, roleIn, useBackgammon } from './useBackgammon';
@@ -76,6 +78,7 @@ declare global {
       legal: typeof legalPlays;
       turn: TurnState | null;
       next: typeof nextSteps;
+      refusal: typeof refusal;
       playback: { shown: number; target: number; frames: number };
     };
     __activity?: { props: ActivityProps; received: { body: JsonValue; from: string }[] };
@@ -102,12 +105,12 @@ const frameCache = new WeakMap<Game, { frames: StepFrame[]; ends: number[] }>();
 function framesOf(game: Game): { frames: StepFrame[]; ends: number[] } {
   const known = frameCache.get(game);
   if (known) return known;
-  let stacks = startStacks();
+  let stacks = startStacks(game.variant);
   const frames: StepFrame[] = [{ stacks, id: null, hit: false, off: false, log: -1, side: null, from: -1 }];
   const ends: number[] = [0];
   game.logs.forEach((log, index) => {
     for (const step of log.steps) {
-      const moved = stepStacks(stacks, log.side, step);
+      const moved = stepStacks(stacks, log.side, step, game.variant);
       stacks = moved.stacks;
       frames.push({ stacks, id: moved.id, hit: moved.hit !== null, off: step[1] <= 0, log: index, side: log.side, from: step[0] });
     }
@@ -129,7 +132,7 @@ function legalOf(game: Game): Plays | null {
   if (!game.dice || !game.turn) return null;
   const known = legalCache.get(game);
   if (known) return known;
-  const legal = legalPlays(game.board, game.turn, game.dice);
+  const legal = legalPlays(game.board, game.turn, game.dice, game.variant);
   legalCache.set(game, legal);
   return legal;
 }
@@ -145,14 +148,14 @@ function turnOf(game: Game, legal: Plays, steps: readonly Step[]): TurnState | n
   return turn;
 }
 
-function extendFrames(frames: StepFrame[], side: Side, steps: readonly Step[]): StepFrame[] {
+function extendFrames(frames: StepFrame[], side: Side, steps: readonly Step[], variant: Variant): StepFrame[] {
   if (steps.length === 0) return [];
   const known = localCache.get(steps);
   if (known && known.frames === frames) return known.list;
   const list: StepFrame[] = [];
-  let stacks = frames.at(-1)?.stacks ?? startStacks();
+  let stacks = frames.at(-1)?.stacks ?? startStacks(variant);
   for (const step of steps) {
-    const moved = stepStacks(stacks, side, step);
+    const moved = stepStacks(stacks, side, step, variant);
     stacks = moved.stacks;
     list.push({ stacks, id: moved.id, hit: moved.hit !== null, off: step[1] <= 0, log: -2, side, from: step[0] });
   }
@@ -418,7 +421,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
   const complete = turnState !== null && steps.length === turnState.legal.max;
 
   const { frames, ends } = game ? framesOf(game) : NO_FRAMES;
-  const localFrames = mySide ? extendFrames(frames, mySide, steps) : [];
+  const localFrames = mySide && game ? extendFrames(frames, mySide, steps, game.variant) : [];
   const gid = game?.gid ?? '';
   const target = viewPly !== null ? (ends[viewPly] ?? 0) : Math.max(0, frames.length - 1 + localFrames.length);
   const [shown, setShown] = useState({ gid, index: target });
@@ -476,6 +479,22 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
         STEP_MS * (all.length - steps.length) + 160,
       );
     }
+  };
+
+  const [refused, setRefused] = useState<{ key: string; text: string } | null>(null);
+  const refusedKey = `${turnKey}:${steps.length}`;
+  const refusedText = refused && turnKey && refused.key === refusedKey ? refused.text : null;
+  const refuse = (from: number, to: number | null): void => {
+    if (!turnState) return;
+    const why = refusal(turnState, from, to);
+    if (!why) return;
+    const text =
+      why === 'block'
+        ? 'Six points in a row need an opponent checker ahead of them'
+        : turnState.legal.rules.limit > 1
+          ? 'Only two checkers can leave the head on this roll'
+          : 'Only one checker can leave the head each turn';
+    setRefused({ key: refusedKey, text });
   };
 
   const undo = (): void => {
@@ -597,6 +616,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
       legal: legalPlays,
       turn: caughtUp && !viewing ? turnState : null,
       next: nextSteps,
+      refusal,
       playback: { shown: shownIndex, target, frames: frames.length },
     };
     window.__activity = { props, received: window.__activity?.received ?? [] };
@@ -663,7 +683,10 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
       : viewPly === 0
         ? (game.logs[0]?.before ?? game.board)
         : (game.logs[viewPly - 1]?.after ?? game.board);
-  const localBoard = !shownBoard || !mySide || steps.length === 0 || viewPly !== null ? shownBoard : applySteps(shownBoard, mySide, steps);
+  const localBoard =
+    !game || !shownBoard || !mySide || steps.length === 0 || viewPly !== null
+      ? shownBoard
+      : applySteps(shownBoard, mySide, steps, game.variant);
 
   const bar = (side: Side): React.ReactElement | null => {
     if (!game) return null;
@@ -910,18 +933,24 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
         {assetsReady ? (
           <Board
             width={boardWidth}
+            variant={game.variant}
             bottom={bottom}
             stacks={shownFrame.stacks}
             turn={interactive}
             moved={shownFrame.id}
             recent={recent}
             traces={traces}
-            cube={game.ml === 1 ? null : { value: game.cube.value, owner: game.cube.owner, offered: game.phase === 'doubled' }}
+            cube={
+              game.ml === 1 || game.variant === 'long'
+                ? null
+                : { value: game.cube.value, owner: game.cube.owner, offered: game.phase === 'doubled' }
+            }
             leftGap={leftGap}
             rightGap={rightGap}
             center={center}
             label={`Backgammon board, ${sideName(bottom)} at the bottom, ${game.logs.length} ${game.logs.length === 1 ? 'turn' : 'turns'} played`}
             onPlay={play}
+            onRefuse={refuse}
           />
         ) : (
           <div
@@ -979,7 +1008,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
   const details = game ? (
     <>
       <GameBanners game={game} controller={controller} meId={me.id} onOpenGame={openGame} />
-      <TurnCard game={game} meId={me.id} thinking={thinking} touch={touch} stuck={stuck || opponentStuck} />
+      <TurnCard game={game} meId={me.id} thinking={thinking} touch={touch} stuck={stuck || opponentStuck} hint={refusedText} />
       {over ? (
         resultButtons
       ) : (

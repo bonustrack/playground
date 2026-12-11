@@ -1,6 +1,8 @@
 import {
   BAR,
+  HEAD,
   OFF,
+  across,
   canDouble,
   legalPlays,
   other,
@@ -9,8 +11,10 @@ import {
   type Cube,
   type MatchInfo,
   type Play,
+  type Points,
   type Side,
   type Step,
+  type Variant,
 } from './rules';
 
 export type BotLevel = 1 | 2 | 3;
@@ -148,12 +152,54 @@ function structure(board: Board, side: Side): number {
 }
 
 export const tuning = { spread: 5.2 };
+export const longTuning = { spread: 18, head: 2.5, headSquare: 0.4, stuck: 28, stack: 1.2, edge: 8 };
 
-export function evaluate(board: Board, side: Side, simple = false): number {
+function longContact(board: Board): boolean {
+  for (let point = 13; point <= 24; point++) if ((board.a[point] ?? 0) > 0 || (board.b[point] ?? 0) > 0) return true;
+  return false;
+}
+
+function longBlock(blocker: Points, runner: Points): number {
+  const held = (point: number): boolean => point >= 1 && (blocker[across(point, 'long')] ?? 0) > 0;
+  let score = 0;
+  for (let point = 7; point <= HEAD; point++) {
+    const count = runner[point] ?? 0;
+    if (count === 0) continue;
+    let blocked = 0;
+    for (let die = 1; die <= 6; die++) if (held(point - die)) blocked++;
+    score += (point === HEAD ? Math.min(count, 4) : count) * longTuning.stuck * (blocked / 6) ** 2;
+  }
+  return score;
+}
+
+function longShape(board: Board, side: Side, simple: boolean): number {
+  const mine = board[side];
+  const head = mine[HEAD] ?? 0;
+  let score = -(longTuning.head * head + longTuning.headSquare * head * head);
+  if (simple) return score;
+  score += longBlock(mine, board[other(side)]);
+  for (let point = 7; point < HEAD; point++) score -= Math.max(0, (mine[point] ?? 0) - 3) * longTuning.stack;
+  return score;
+}
+
+function evaluateLong(board: Board, side: Side, simple: boolean): number {
+  const ownPips = pipCount(board, side);
+  const theirPips = pipCount(board, other(side));
+  if (!longContact(board)) {
+    const own = ownPips + raceShape(board[side]);
+    const their = theirPips + raceShape(board[other(side)]);
+    return 1 - normal((own - their + 4) / Math.sqrt(Math.max(8, own + their)));
+  }
+  const edge = theirPips - ownPips + longShape(board, side, simple) - longShape(board, other(side), simple) - longTuning.edge;
+  return normal(edge / (longTuning.spread * Math.sqrt(Math.max(30, ownPips + theirPips))));
+}
+
+export function evaluate(board: Board, side: Side, simple = false, variant: Variant = 'short'): number {
   const mine = board[side];
   const theirs = board[other(side)];
   if ((mine[OFF] ?? 0) === 15) return 1;
   if ((theirs[OFF] ?? 0) === 15) return 0;
+  if (variant === 'long') return evaluateLong(board, side, simple);
   const ownPips = pipCount(board, side);
   const theirPips = pipCount(board, other(side));
   if (!contact(board, side)) {
@@ -168,22 +214,31 @@ export function evaluate(board: Board, side: Side, simple = false): number {
   return normal(edge / (tuning.spread * Math.sqrt(Math.max(30, ownPips + theirPips))));
 }
 
-function ranked(board: Board, side: Side, dice: readonly [number, number], simple = false): { play: Play; score: number }[] {
-  return legalPlays(board, side, dice)
-    .plays.map((play) => ({ play, score: evaluate(play.board, side, simple) }))
+function ranked(
+  board: Board,
+  side: Side,
+  dice: readonly [number, number],
+  simple = false,
+  variant: Variant = 'short',
+): { play: Play; score: number }[] {
+  return legalPlays(board, side, dice, variant)
+    .plays.map((play) => ({ play, score: evaluate(play.board, side, simple, variant) }))
     .sort((left, right) => right.score - left.score);
 }
 
-function bestReply(board: Board, side: Side, dice: readonly [number, number]): number {
+function bestReply(board: Board, side: Side, dice: readonly [number, number], variant: Variant): number {
   let best = -1;
-  for (const play of legalPlays(board, side, dice).plays) best = Math.max(best, evaluate(play.board, side));
+  for (const play of legalPlays(board, side, dice, variant).plays) best = Math.max(best, evaluate(play.board, side, false, variant));
   return best;
 }
 
-function lookAhead(board: Board, side: Side): number {
+function lookAhead(board: Board, side: Side, variant: Variant, deadline: number): number | null {
   const opponent = other(side);
   let total = 0;
-  for (const [first, second, weight] of ROLLS) total += (1 - bestReply(board, opponent, [first, second])) * weight;
+  for (const [first, second, weight] of ROLLS) {
+    if (performance.now() > deadline) return null;
+    total += (1 - bestReply(board, opponent, [first, second], variant)) * weight;
+  }
   return total / 36;
 }
 
@@ -193,23 +248,27 @@ export function chooseSteps(
   dice: readonly [number, number],
   level: BotLevel,
   random: () => number = Math.random,
+  variant: Variant = 'short',
 ): Step[] {
+  const entered = performance.now();
   if (level === 1) {
-    const list = ranked(board, side, dice, true);
+    const list = ranked(board, side, dice, true, variant);
     if (list.length === 0) return [];
     const pick = random() < 0.15 ? Math.floor(random() * list.length) : Math.floor(random() * Math.min(3, list.length));
     return list[pick]?.play.steps ?? list[0]?.play.steps ?? [];
   }
-  const list = ranked(board, side, dice);
+  const list = ranked(board, side, dice, false, variant);
   const top = list[0];
   if (!top) return [];
   if (level === 2 || list.length === 1) return top.play.steps;
   const started = performance.now();
+  const deadline = variant === 'long' ? entered + HARD_TIME_MS : Infinity;
   let best = top;
   let bestScore = -1;
   for (const entry of list.slice(0, 8)) {
     if (performance.now() - started > HARD_TIME_MS) break;
-    const score = (entry.play.board[side][OFF] ?? 0) === 15 ? 2 : lookAhead(entry.play.board, side);
+    const score = (entry.play.board[side][OFF] ?? 0) === 15 ? 2 : lookAhead(entry.play.board, side, variant, deadline);
+    if (score === null) break;
     if (score > bestScore) {
       bestScore = score;
       best = entry;

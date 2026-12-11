@@ -19,7 +19,7 @@ import {
   type SideBase,
   type SideRecord,
 } from './protocol';
-import { canDouble, encodePlay, isLegalTurn, legalPlays, other, type Side, type Step } from './rules';
+import { canDouble, encodePlay, isLegalTurn, legalPlays, other, type Side, type Step, type Variant } from './rules';
 import { playSound, type GammonSound } from './sounds';
 
 export const ACTIVITY = 'backgammon';
@@ -166,7 +166,7 @@ export function roleIn(game: Game, meId: string): Role | null {
 export const playedBy = (game: Game, side: Side): number => game.logs.filter((log) => log.side === side && log.dice !== null).length;
 
 export function canOffer(game: Game, side: Side): boolean {
-  return game.phase === 'preroll' && game.turn === side && canDouble(game.cube, side, game.match);
+  return game.phase === 'preroll' && game.turn === side && canDouble(game.cube, side, game.match, game.variant);
 }
 
 export const continuing = (game: Game): boolean => game.ml === 0 || !matchOver(game);
@@ -234,9 +234,9 @@ export interface BackgammonController {
   away: (game: Game) => Away | null;
   lookers: (gid: string) => string[];
   announceLook: (gid: string) => void;
-  sit: (side: Side, ml: number) => string | null;
+  sit: (side: Side, ml: number, variant: Variant) => string | null;
   leaveSeat: (game: Game) => void;
-  playBot: (level: number, side: Side, ml: number, carry?: { mt: string; n: number; sc: Score; cf: number }) => string;
+  playBot: (level: number, side: Side, ml: number, variant: Variant, carry?: { mt: string; n: number; sc: Score; cf: number }) => string;
   roll: (game: Game) => void;
   double: (game: Game) => void;
   answer: (game: Game, take: boolean) => void;
@@ -252,6 +252,7 @@ export interface BackgammonController {
 }
 
 interface StartOptions {
+  vr: Variant;
   ml: number;
   mt: string;
   n: number;
@@ -266,6 +267,7 @@ interface StartOptions {
 function nextGameOptions(game: Game, opponent: SideRecord, from: string): StartOptions {
   const carry = continuing(game);
   return {
+    vr: game.variant,
     ml: game.ml,
     mt: carry ? game.mt : randomId(6),
     n: carry ? game.n + 1 : 1,
@@ -300,7 +302,7 @@ function wantedReveal(game: Game): number | null {
   if (game.status !== 'live') return null;
   if (game.phase === 'opening' || game.phase === 'rolling') return game.r;
   if (game.phase !== 'preroll' || !game.turn) return null;
-  return canDouble(game.cube, game.turn, game.match) ? null : game.r;
+  return canDouble(game.cube, game.turn, game.match, game.variant) ? null : game.r;
 }
 
 export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) => void): BackgammonController {
@@ -350,14 +352,14 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
 
   const readSide = useCallback((game: Game, side: Side): SideRecord | null => {
     const stored = game[side];
-    const cached = cache.current.get(sideKey(game.gid, side));
+    const cached = cache.current.get(sideKey(game.gid, side, game.variant));
     if (cached && (!stored || (cached.v > stored.v && cached.sid === stored.sid))) return cached;
     return stored;
   }, []);
 
   const writeSide = useCallback(
     (record: SideRecord): void => {
-      const key = sideKey(record.gid, record.s);
+      const key = sideKey(record.gid, record.s, record.vr);
       const known = cache.current.get(key);
       const next = { ...record, v: Math.max(record.v, known?.v ?? 0) + 1 };
       cache.current.set(key, next);
@@ -377,7 +379,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
     for (const game of backedUpGames(roomId)) {
       const seat = seats[game.gid];
       if (!game.bot || game.status !== 'live' || !seat || !game.a || !game.b) continue;
-      if (known.has(sideKey(game.gid, 'a')) || known.has(sideKey(game.gid, 'b'))) continue;
+      if (known.has(sideKey(game.gid, 'a', game.variant)) || known.has(sideKey(game.gid, 'b', game.variant))) continue;
       for (const record of [game.a, game.b]) writeSide({ ...record, sid: me.id });
     }
   }, [me.id, roomId, settled, state, writeSide]);
@@ -444,6 +446,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
         seat,
         ...personInfo(),
         bot: 0,
+        vr: options.vr,
         ml: options.ml,
         mt: options.mt || randomId(6),
         n: options.n,
@@ -492,6 +495,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
           seat,
           ...personInfo(),
           bot: 0,
+          vr: game.variant,
           ml: creator.ml,
           mt: creator.mt,
           n: creator.n,
@@ -505,13 +509,13 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
         }),
       );
       storeSeat(game.gid, { sides: [side], seat, at: Date.now() });
-      attempts.current.set(sideKey(game.gid, side), performance.now());
+      attempts.current.set(sideKey(game.gid, side, game.variant), performance.now());
     },
     [personInfo, writeSide],
   );
 
   const sit = useCallback(
-    (side: Side, ml: number): string | null => {
+    (side: Side, ml: number, variant: Variant): string | null => {
       const table = openTable;
       if (table && table.creator.sid !== me.id && table.creator.s !== side) {
         joinGame(table, side);
@@ -522,7 +526,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
         return null;
       }
       if (table) return null;
-      return startGame(side, { ml, mt: '', n: 1, sc: [0, 0], cf: 0, from: '', vs: '', vsName: '', bot: 0 });
+      return startGame(side, { vr: variant, ml, mt: '', n: 1, sc: [0, 0], cf: 0, from: '', vs: '', vsName: '', bot: 0 });
     },
     [joinGame, me.id, openTable, startGame],
   );
@@ -544,9 +548,10 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
   );
 
   const playBot = useCallback(
-    (level: number, side: Side, ml: number, carry?: { mt: string; n: number; sc: Score; cf: number }): string => {
+    (level: number, side: Side, ml: number, variant: Variant, carry?: { mt: string; n: number; sc: Score; cf: number }): string => {
       const safe = isBotLevel(level) ? level : 2;
       return startGame(side, {
+        vr: variant,
         ml,
         mt: carry?.mt ?? '',
         n: carry?.n ?? 1,
@@ -625,12 +630,12 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
     (game: Game, side: Side, steps: readonly Step[]): boolean => {
       const record = readSide(game, side);
       if (!record || game.phase !== 'moving' || game.turn !== side || !game.dice) return false;
-      if (!isLegalTurn(game.board, side, game.dice, steps)) return false;
+      if (!isLegalTurn(game.board, side, game.dice, steps, game.variant)) return false;
       const key = `play:${game.gid}:${game.t}`;
       if (acted.current.has(key)) return false;
       acted.current.add(key);
       const turns = [...record.t.slice(0, playedBy(game, side)), encodePlay(steps)];
-      const opponentStuck = !canDouble(game.cube, other(side), game.match);
+      const opponentStuck = !canDouble(game.cube, other(side), game.match, game.variant);
       if (!opponentStuck || !reveal(game, side, game.r + 1, { t: turns })) writeSide({ ...record, t: turns });
       return true;
     },
@@ -648,7 +653,8 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
   const resign = useCallback(
     (game: Game): void => {
       const record = mine(game);
-      if (record && game.status === 'live') writeSide({ ...record, rs: { at: game.t, lv: resignLevel(game.board, record.s) } });
+      if (record && game.status === 'live')
+        writeSide({ ...record, rs: { at: game.t, lv: resignLevel(game.board, record.s, game.variant) } });
     },
     [mine, writeSide],
   );
@@ -714,7 +720,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
       if (!role || !record || game.status !== 'over') return null;
       if (role.bot) {
         const carry = continuing(game);
-        return playBot(game.bot?.level ?? 2, role.side, game.ml, {
+        return playBot(game.bot?.level ?? 2, role.side, game.ml, game.variant, {
           mt: carry ? game.mt : randomId(6),
           n: carry ? game.n + 1 : 1,
           sc: carry ? scoreAfter(game) : [0, 0],
@@ -899,7 +905,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
     for (const game of games) {
       const role = roleIn(game, me.id);
       if (!role || game.status !== 'live' || game.phase !== 'moving' || game.turn !== role.side || !game.dice) continue;
-      const legal = legalPlays(game.board, role.side, game.dice);
+      const legal = legalPlays(game.board, role.side, game.dice, game.variant);
       const forced = legal.max === 0 ? [] : legal.plays.length === 1 ? (legal.plays[0]?.steps ?? null) : null;
       if (forced === null) continue;
       const current = game;
@@ -937,7 +943,8 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
         if (phase === 'moving') setThinking((current) => new Set([...current, game.gid]));
         try {
           let decision: { kind: 'move'; steps: Step[] } | { kind: 'cube'; yes: boolean };
-          if (phase === 'moving' && game.dice) decision = { kind: 'move', steps: await askMove(game.board, botSide, game.dice, level) };
+          if (phase === 'moving' && game.dice)
+            decision = { kind: 'move', steps: await askMove(game.board, botSide, game.dice, level, game.variant) };
           else
             decision = {
               kind: 'cube',
@@ -1014,8 +1021,8 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
           const own = record.sid === person.id || seats[game.gid]?.seat === record.seat;
           const orphan = janitor && !everyone.has(record.sid) && (old || game.status === 'over');
           if ((own && game.status === 'over') || orphan) {
-            cache.current.delete(sideKey(game.gid, record.s));
-            setState(sideKey(game.gid, record.s), null);
+            cache.current.delete(sideKey(game.gid, record.s, game.variant));
+            setState(sideKey(game.gid, record.s, game.variant), null);
           }
         }
       }
@@ -1043,9 +1050,9 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
   useEffect(
     () => () => {
       const table = waitingRef.current;
-      const record = table ? cache.current.get(sideKey(table.gid, table.creator.s)) : undefined;
+      const record = table ? cache.current.get(sideKey(table.gid, table.creator.s, table.variant)) : undefined;
       if (table && record && record.sid === latest.current.me.id)
-        setState(sideKey(table.gid, table.creator.s), sideToJson({ ...record, ab: 0, v: record.v + 1 }));
+        setState(sideKey(table.gid, table.creator.s, table.variant), sideToJson({ ...record, ab: 0, v: record.v + 1 }));
     },
     [setState],
   );
