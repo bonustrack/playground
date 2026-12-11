@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Pipeline } from './pipeline';
 import { hasEffects, type EffectSettings } from './settings';
-import { setFailedEffects, setPendingEffects, shownCamera } from './status';
+import { EFFECTS_TASK, setFailedEffects, setPendingEffects, shownCamera } from './status';
+import { loadChunk, warmChunks } from '../loading/chunks';
 
 export function useCameraEffects(stream: MediaStream | null, settings: EffectSettings, onUnavailable: () => void): MediaStream | null {
   const videoTrack = stream?.getVideoTracks().find((track) => track.readyState === 'live') ?? null;
@@ -29,7 +30,8 @@ export function useCameraEffects(stream: MediaStream | null, settings: EffectSet
     const fail = (): void => {
       if (!cancelled) unavailableRef.current();
     };
-    void import('./pipeline')
+    warmChunks(EFFECTS_TASK, ['effects/vision'], true).catch(() => undefined);
+    void loadChunk(EFFECTS_TASK, ['effects/pipeline'], () => import('./pipeline'))
       .then(({ createPipeline }) => {
         if (cancelled) return;
         pipeline = createPipeline(videoTrack, settingsRef.current, {

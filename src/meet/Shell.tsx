@@ -11,6 +11,8 @@ import type { TranscriptLine } from '../board';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
 import { BACKGROUNDS, FILTER_SLOTS, FILTERS, LOOKS } from '../effects/settings';
+import { LoadBar } from '../loading/LoadBar';
+import { PICKER_TASK, PickerBar } from './EffectsLoading';
 import { ICON_SIZE } from '../ui';
 import { downloadTranscript } from './Transcript';
 
@@ -86,7 +88,7 @@ export function AvatarStack({ people, size }: { people: readonly LobbyPerson[]; 
   );
 }
 
-export function ActivityLoading({ label }: { label: string }): React.ReactElement {
+export function ActivityLoading({ label, task = null }: { label: string; task?: string | null }): React.ReactElement {
   const palette = useKitPalette();
   return (
     <div
@@ -94,7 +96,10 @@ export function ActivityLoading({ label }: { label: string }): React.ReactElemen
       aria-label={label}
       style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
     >
-      <div className="pg-skeleton" style={{ width: 160, height: 16, borderRadius: 8, backgroundColor: palette.border }} />
+      <div style={{ position: 'relative', width: 160 }}>
+        <div className="pg-skeleton" style={{ width: 160, height: 16, borderRadius: 8, backgroundColor: palette.border }} />
+        <LoadBar task={task} label={label} style={{ position: 'absolute', left: 0, right: 0, top: 30 }} />
+      </div>
     </div>
   );
 }
@@ -120,7 +125,8 @@ function SkeletonSection({ title, count, main = false }: { title: string; count:
 export function TilesLoading({ panel = false }: { panel?: boolean }): React.ReactElement {
   const palette = useKitPalette();
   return (
-    <div role="status" aria-label="Loading visual effects" style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4, paddingRight: 4 }}>
+    <div role="status" aria-label="Loading visual effects" style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4, paddingRight: 4 }}>
+      <PickerBar task={PICKER_TASK} />
       {panel ? (
         <div style={{ paddingBottom: 10, marginBottom: -8 }}>
           <div className="pg-skeleton" style={{ width: '100%', maxHeight: '34vh', aspectRatio: '16 / 9', borderRadius: 16, backgroundColor: palette.inputBg }} />

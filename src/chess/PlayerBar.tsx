@@ -5,6 +5,8 @@ import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-
 import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useRef } from 'react';
 import { Avatar } from '../components/Avatar';
+import { LoadBar } from '../loading/LoadBar';
+import { useLoading } from '../loading/progress';
 import type { Participant } from '../meet/types';
 import { ICON_SIZE } from '../ui';
 import { capturedPieceUrl } from './pieces';
@@ -131,6 +133,7 @@ export interface PlayerBarProps {
   status: string;
   statusTone: 'normal' | 'warn';
   thinking: boolean;
+  engine?: string | null;
   compact: boolean;
   score: string | null;
   loading: boolean;
@@ -140,6 +143,7 @@ export interface PlayerBarProps {
 export function PlayerBar(props: PlayerBarProps): React.ReactElement {
   const palette = useKitPalette();
   const dark = useKitScheme() === 'dark';
+  const engineLoading = useLoading(props.engine ?? null) !== null;
   const size = props.compact ? 32 : 48;
   const victim = other(props.side);
   const groups: { type: PieceSymbol; count: number }[] = [];
@@ -193,7 +197,12 @@ export function PlayerBar(props: PlayerBarProps): React.ReactElement {
           ) : null}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 18, minWidth: 0 }}>
-          {props.status ? (
+          {engineLoading ? (
+            <>
+              <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub, whiteSpace: 'nowrap' }}>Getting ready</span>
+              <LoadBar task={props.engine ?? null} label="Loading the computer" hold={false} width={96} />
+            </>
+          ) : props.status ? (
             <span
               style={{
                 fontFamily: fontName.sans,

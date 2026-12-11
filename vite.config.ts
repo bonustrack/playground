@@ -1,3 +1,5 @@
+import { readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Connect, type Plugin } from 'vite';
@@ -18,11 +20,88 @@ const localIce: Plugin = {
   },
 };
 
+const CHUNKS_ID = 'virtual:chunks';
+const SIZES_ID = 'virtual:public-sizes/';
+const CHUNKS_SLOT = '__PG_CHUNKS__';
+const SRC = fileURLToPath(new URL('./src/', import.meta.url));
+const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
+
+function publicSizes(path: string): Record<string, number> {
+  const stats = statSync(join(PUBLIC, path));
+  if (stats.isFile()) return { [path]: stats.size };
+  const sizes: Record<string, number> = {};
+  for (const name of readdirSync(join(PUBLIC, path))) {
+    const file = statSync(join(PUBLIC, path, name));
+    if (file.isFile()) sizes[`${path}/${name}`] = file.size;
+  }
+  return sizes;
+}
+
+function loadSizes(): Plugin {
+  let build = false;
+  return {
+    name: 'load-sizes',
+    configResolved(config) {
+      build = config.command === 'build';
+    },
+    resolveId(id) {
+      return id === CHUNKS_ID || id.startsWith(SIZES_ID) ? `\0${id}` : null;
+    },
+    load(id) {
+      if (id === `\0${CHUNKS_ID}`) return build ? `export default JSON.parse('${CHUNKS_SLOT}');` : 'export default null;';
+      if (id.startsWith(`\0${SIZES_ID}`)) return `export default ${JSON.stringify(publicSizes(id.slice(SIZES_ID.length + 1)))};`;
+      return null;
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const files: string[] = [];
+        const sizes: number[] = [];
+        const index = new Map<string, number>();
+        const add = (name: string): number => {
+          const known = index.get(name);
+          if (known !== undefined) return known;
+          const item = bundle[name];
+          index.set(name, files.length);
+          files.push(name);
+          sizes.push(item ? Buffer.byteLength(item.type === 'chunk' ? item.code : item.source) : 0);
+          return files.length - 1;
+        };
+        const closure = (name: string, into: Set<string>): Set<string> => {
+          const item = bundle[name];
+          if (into.has(name) || !item) return into;
+          into.add(name);
+          if (item.type === 'chunk') {
+            for (const dep of item.imports) closure(dep, into);
+            for (const css of item.viteMetadata?.importedCss ?? []) into.add(css);
+          }
+          return into;
+        };
+        const chunks = Object.values(bundle).flatMap((item) => (item.type === 'chunk' ? [item] : []));
+        const boot = new Set<string>();
+        for (const chunk of chunks) if (chunk.isEntry) closure(chunk.fileName, boot);
+        const entries: Record<string, number[]> = {};
+        const assets: Record<string, number[]> = {};
+        for (const chunk of chunks) {
+          if (!chunk.isDynamicEntry || !chunk.facadeModuleId?.startsWith(SRC)) continue;
+          const key = relative(SRC, chunk.facadeModuleId).replace(/\.[^./]+$/, '');
+          entries[key] = [...closure(chunk.fileName, new Set())].filter((name) => !boot.has(name)).map(add);
+          const extra = [...(chunk.viteMetadata?.importedAssets ?? [])].filter((name) => /\.(js|wasm)$/.test(name));
+          if (extra.length > 0) assets[key] = extra.map(add);
+        }
+        const map = JSON.stringify({ files, sizes, entries, assets }).replace(/[\\']/g, '\\$&');
+        const slot = new RegExp(`(['"\`])${CHUNKS_SLOT}\\1`);
+        for (const chunk of chunks) if (slot.test(chunk.code)) chunk.code = chunk.code.replace(slot, `'${map}'`);
+      },
+    },
+  };
+}
+
 const webExtensions = ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js'];
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), localIce],
+  plugins: [react(), localIce, loadSizes()],
   server: { hmr: process.env.PG_NO_HMR ? false : undefined },
   define: { __DEV__: JSON.stringify(mode !== 'production'), global: 'globalThis' },
   resolve: {

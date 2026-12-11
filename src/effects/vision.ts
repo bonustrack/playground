@@ -1,8 +1,24 @@
 import { FaceLandmarker, ImageSegmenter, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
+import modelSizes from 'virtual:public-sizes/models';
+import { builtSize } from '../loading/chunks';
+import { fetchBytes, warm } from '../loading/progress';
+import { EFFECTS_TASK } from './status';
 
 const FILESET = { wasmLoaderPath, wasmBinaryPath };
+const SEGMENTER_MODEL = 'models/selfie_segmenter.tflite';
+const HAIR_MODEL = 'models/hair_segmenter.tflite';
+const FACE_MODEL = 'models/face_landmarker.task';
+const POSE_MODEL = 'models/pose_landmarker_lite.task';
+
+type Model = Uint8Array<ArrayBuffer>;
+
+const engine = (): Promise<unknown> =>
+  Promise.all([
+    warm(EFFECTS_TASK, wasmLoaderPath, builtSize(wasmLoaderPath)),
+    warm(EFFECTS_TASK, wasmBinaryPath, builtSize(wasmBinaryPath)),
+  ]);
 
 export interface PersonMask {
   data: Float32Array;
@@ -48,10 +64,10 @@ function clock(): () => number {
   };
 }
 
-async function createSegmenter(model: string, last: boolean): Promise<Tracker<PersonMask>> {
+async function createSegmenter(model: Model, last: boolean): Promise<Tracker<PersonMask>> {
   const segmenter = await withDelegates((delegate) =>
     ImageSegmenter.createFromOptions(FILESET, {
-      baseOptions: { modelAssetPath: model, delegate },
+      baseOptions: { modelAssetBuffer: model, delegate },
       runningMode: 'VIDEO',
       outputCategoryMask: false,
       outputConfidenceMasks: true,
@@ -76,10 +92,10 @@ async function createSegmenter(model: string, last: boolean): Promise<Tracker<Pe
 
 export const BODY_POINTS = [0, 7, 8, 11, 12];
 
-async function createPoseLandmarker(): Promise<Tracker<Float32Array>> {
+async function createPoseLandmarker(model: Model): Promise<Tracker<Float32Array>> {
   const landmarker = await withDelegates((delegate) =>
     PoseLandmarker.createFromOptions(FILESET, {
-      baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
+      baseOptions: { modelAssetBuffer: model, delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
       outputSegmentationMasks: false,
@@ -105,13 +121,9 @@ async function createPoseLandmarker(): Promise<Tracker<Float32Array>> {
   };
 }
 
-async function createLandmarker(): Promise<Tracker<NormalizedLandmark[]>> {
+async function createLandmarker(model: Model): Promise<Tracker<NormalizedLandmark[]>> {
   const landmarker = await withDelegates((delegate) =>
-    FaceLandmarker.createFromOptions(FILESET, {
-      baseOptions: { modelAssetPath: './models/face_landmarker.task', delegate },
-      runningMode: 'VIDEO',
-      numFaces: 1,
-    }),
+    FaceLandmarker.createFromOptions(FILESET, { baseOptions: { modelAssetBuffer: model, delegate }, runningMode: 'VIDEO', numFaces: 1 }),
   );
   const tick = clock();
   return {
@@ -128,14 +140,17 @@ let hairLoad: Promise<Tracker<PersonMask>> | null = null;
 let poseLoad: Promise<Tracker<Float32Array>> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
-function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+function oneAtATime<T>(path: string, create: (model: Model) => Promise<T>): Promise<T> {
+  const files = Promise.all([fetchBytes(EFFECTS_TASK, `./${path}`, modelSizes[path] ?? null), engine()]);
+  files.catch(() => undefined);
+  const task = (): Promise<T> => files.then(([model]) => create(model));
   const next = queue.then(task, task);
   queue = next.catch(() => undefined);
   return next;
 }
 
 export function loadSegmenter(): Promise<Tracker<PersonMask>> {
-  segmenterLoad ??= oneAtATime(() => createSegmenter('./models/selfie_segmenter.tflite', false)).catch((error: unknown) => {
+  segmenterLoad ??= oneAtATime(SEGMENTER_MODEL, (model) => createSegmenter(model, false)).catch((error: unknown) => {
     segmenterLoad = null;
     throw error;
   });
@@ -143,7 +158,7 @@ export function loadSegmenter(): Promise<Tracker<PersonMask>> {
 }
 
 export function loadFaceTracker(): Promise<Tracker<NormalizedLandmark[]>> {
-  faceLoad ??= oneAtATime(createLandmarker).catch((error: unknown) => {
+  faceLoad ??= oneAtATime(FACE_MODEL, createLandmarker).catch((error: unknown) => {
     faceLoad = null;
     throw error;
   });
@@ -151,7 +166,7 @@ export function loadFaceTracker(): Promise<Tracker<NormalizedLandmark[]>> {
 }
 
 export function loadHairSegmenter(): Promise<Tracker<PersonMask>> {
-  hairLoad ??= oneAtATime(() => createSegmenter('./models/hair_segmenter.tflite', true)).catch((error: unknown) => {
+  hairLoad ??= oneAtATime(HAIR_MODEL, (model) => createSegmenter(model, true)).catch((error: unknown) => {
     hairLoad = null;
     throw error;
   });
@@ -159,7 +174,7 @@ export function loadHairSegmenter(): Promise<Tracker<PersonMask>> {
 }
 
 export function loadPoseTracker(): Promise<Tracker<Float32Array>> {
-  poseLoad ??= oneAtATime(createPoseLandmarker).catch((error: unknown) => {
+  poseLoad ??= oneAtATime(POSE_MODEL, createPoseLandmarker).catch((error: unknown) => {
     poseLoad = null;
     throw error;
   });

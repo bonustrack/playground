@@ -17,22 +17,20 @@ export function createWorldSystem(): System {
       world.setDamage(ctx.damage);
       ctx.provide('world', world);
       const load = ctx.textures.load;
-      const [asphalt, asphaltNormal, concrete, concreteNormal, grass, grassNormal, sand, sandNormal, roof, frond, bark] = await Promise.all(
-        [
-          load('asphalt.jpg'),
-          load('asphalt-normal.jpg', { color: false }),
-          load('concrete.jpg'),
-          load('concrete-normal.jpg', { color: false }),
-          load('grass.jpg'),
-          load('grass-normal.jpg', { color: false }),
-          load('sand.jpg'),
-          load('sand-normal.jpg', { color: false }),
-          load('roof.jpg'),
-          load('palm-frond.webp', { repeat: false }),
-          load('palm-bark.jpg'),
-        ],
-      );
-      const [glass, deco, brick, condo, stone, shop, cafe, market] = await Promise.all([
+      const surfaces = Promise.all([
+        load('asphalt.jpg'),
+        load('asphalt-normal.jpg', { color: false }),
+        load('concrete.jpg'),
+        load('concrete-normal.jpg', { color: false }),
+        load('grass.jpg'),
+        load('grass-normal.jpg', { color: false }),
+        load('sand.jpg'),
+        load('sand-normal.jpg', { color: false }),
+        load('roof.jpg'),
+        load('palm-frond.webp', { repeat: false }),
+        load('palm-bark.jpg'),
+      ]);
+      const facades = Promise.all([
         load('facade-glass.jpg'),
         load('facade-deco.jpg'),
         load('facade-brick.jpg'),
@@ -42,6 +40,8 @@ export function createWorldSystem(): System {
         load('storefront-cafe.jpg'),
         load('storefront-market.jpg'),
       ]);
+      const [asphalt, asphaltNormal, concrete, concreteNormal, grass, grassNormal, sand, sandNormal, roof, frond, bark] = await surfaces;
+      const [glass, deco, brick, condo, stone, shop, cafe, market] = await facades;
       ground = buildGround(ctx, { asphalt, asphaltNormal, concrete, concreteNormal, grass, grassNormal, sand, sandNormal });
       const buildings = buildBuildings(ctx, {
         facades: { glass, deco, brick, condo, stone },

@@ -21,7 +21,7 @@ export interface CityGameProps {
 
 const COMPACT = !POINTER_CAN_HOVER;
 const LOADING_ART = './city/loading.jpg';
-const IDLE_LOADING: LoadingState = { progress: 0.03, label: 'Building the city' };
+const IDLE_LOADING: LoadingState = { progress: 0, label: 'Building the city' };
 const IDLE_STORE: Store<LoadingState> = {
   get: () => IDLE_LOADING,
   set: () => undefined,

@@ -5,7 +5,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import { Board, type BoardArrow, type BoardBadge } from './Board';
-import { releaseEngines, sharedEngine } from './engine';
+import { ENGINE_TASK, releaseEngines, sharedEngine } from './engine';
 import { GameActions, GameBanners, GameHeader, GameOverModal, GamePanel, NavButtons, PgnTools, ResultCard } from './GamePanel';
 import { Challenges, GamesPanel, IncomingCard, PlayPanel, type PlayMode } from './Lobby';
 import { ClassIcon, MoveList } from './MoveList';
@@ -14,7 +14,8 @@ import { bankedMs, clockRuns, pgnResult, playerName, turnOfGame, type Game } fro
 import { EvalBar, partialReview, ReviewPanel, useReview } from './ReviewPanel';
 import { isLegalUci, kingSquare, materialOf, other, START_FEN, type Side, type Square } from './rules';
 import { SettingsSheet } from './Settings';
-import { assetsFor, boardTheme, pieceSet, preloadImages, useChessSettings } from './theme';
+import { LoadBar } from '../loading/LoadBar';
+import { ART_TASK, assetsFor, boardTheme, pieceSet, preloadImages, useChessSettings } from './theme';
 import { IconButton, Segmented, useElementSize } from './ui';
 import { gameKey, roleIn, useChess } from './useChess';
 import './chess.css';
@@ -479,6 +480,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
         status={statusText}
         statusTone={statusText === 'Left the call' || statusText.startsWith('Could not') ? 'warn' : 'normal'}
         thinking={Boolean(record?.bot && controller.thinking.has(game.gid))}
+        engine={record?.bot ? ENGINE_TASK : null}
         compact={compact}
         score={null}
         loading={false}
@@ -564,7 +566,12 @@ export default function Chess(props: ActivityProps): React.ReactElement {
           />
         ) : null}
         {!assetsReady && boardSize > 0 ? (
-          <div className="pg-skeleton" style={{ position: 'absolute', inset: 0, borderRadius: 6, backgroundColor: 'rgba(255, 255, 255, 0.18)', pointerEvents: 'none' }} />
+          <>
+            <div className="pg-skeleton" style={{ position: 'absolute', inset: 0, borderRadius: 6, backgroundColor: 'rgba(255, 255, 255, 0.18)', pointerEvents: 'none' }} />
+            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+              <LoadBar task={ART_TASK} label="Loading the board" width={Math.min(160, boardSize / 2)} color="#ffffff" track="rgba(255, 255, 255, 0.35)" />
+            </div>
+          </>
         ) : null}
         {modalOpen && game ? (
           <GameOverModal

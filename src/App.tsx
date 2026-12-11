@@ -48,7 +48,6 @@ import {
 import { AvatarImagesContext, avatarSource } from './components/Avatar';
 import { ChatOverlay } from './components/ChatOverlay';
 import { Guard } from './components/Guard';
-import { lazy } from './components/lazy';
 import { ReactionPicker } from './components/BottomBar';
 import { ConnectionPill, type PillPlacement } from './meet/ConnectionStatus';
 import { ControlBar } from './meet/ControlBar';
@@ -57,6 +56,9 @@ import { RemoteAudio, useSpeaking, useVisibleViewport } from './meet/media';
 import { MoreMenu, ProfileSettings } from './meet/ProfileSettings';
 import { SidePanel, type RaceSummary } from './meet/SidePanel';
 import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeToast, TilesLoading } from './meet/Shell';
+import { PICKER_TASK } from './meet/EffectsLoading';
+import { lazyChunk } from './loading/chunks';
+import cityArt from 'virtual:public-sizes/city/loading.jpg';
 import { clearEffects, hasEffects, readEffects, saveEffects, type EffectSettings } from './effects/settings';
 import { GENERIC_ACTIVITIES, isGenericActivity } from './activities/registry';
 import { useCameraEffects } from './effects/useCameraEffects';
@@ -163,12 +165,17 @@ const POPOVER_TOGGLES =
 const NO_APP_STATE: Readonly<Record<string, JsonValue>> = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
-const BeanRace = lazy(() => import('./race/BeanRace'));
-const CityGame = lazy(() => import('./city/CityGame'));
-const DotGridCanvas = lazy(() => import('./components/DotGridCanvas').then((module) => ({ default: module.DotGridCanvas })));
-const Hud = lazy(() => import('./components/Hud').then((module) => ({ default: module.Hud })));
-const EffectsPicker = lazy(() => import('./meet/EffectsPicker'));
-const WatchTogether = lazy(() => import('./meet/Watch').then((module) => ({ default: module.WatchTogether })));
+const PLAYGROUND = { task: 'playground', keys: ['components/DotGridCanvas', 'components/Hud'] };
+const BeanRace = lazyChunk('race/BeanRace', () => import('./race/BeanRace'));
+const CityGame = lazyChunk('city/CityGame', () => import('./city/CityGame'), { art: cityArt });
+const DotGridCanvas = lazyChunk(
+  'components/DotGridCanvas',
+  () => import('./components/DotGridCanvas').then((module) => ({ default: module.DotGridCanvas })),
+  PLAYGROUND,
+);
+const Hud = lazyChunk('components/Hud', () => import('./components/Hud').then((module) => ({ default: module.Hud })), PLAYGROUND);
+const EffectsPicker = lazyChunk(PICKER_TASK, () => import('./meet/EffectsPicker'));
+const WatchTogether = lazyChunk('meet/Watch', () => import('./meet/Watch').then((module) => ({ default: module.WatchTogether })));
 const NO_ROOM_LOOK = { theme: 'default', party: false, banner: '' } as const;
 const DEFAULT_TIMER_SECONDS = 180;
 const DEFAULT_SPINNER_ENTRIES = ['1', '2', '3', '4', '5', '6'];
@@ -2445,7 +2452,7 @@ export function App(): React.ReactElement {
                     >
                       <Guard key={activity} label={ACTIVITY_NAMES[activity]} look="fill">
                       {activity === 'playground' ? (
-                        <Suspense fallback={<ActivityLoading label="Loading the playground" />}>
+                        <Suspense fallback={<ActivityLoading label="Loading the playground" task={PLAYGROUND.task} />}>
                           <DotGridCanvas
                             camera={effectiveCamera}
                             profile={profile}
@@ -2532,7 +2539,7 @@ export function App(): React.ReactElement {
                           />
                         </Suspense>
                       ) : activity === 'city' && mySessionId ? (
-                        <Suspense fallback={<ActivityLoading label="Loading Sunset City" />}>
+                        <Suspense fallback={<ActivityLoading label="Loading Sunset City" task="city/CityGame" />}>
                           <CityGame
                             roomId={roomId}
                             me={raceMe}
@@ -2543,7 +2550,7 @@ export function App(): React.ReactElement {
                           />
                         </Suspense>
                       ) : activity === 'watch' ? (
-                        <Suspense fallback={<ActivityLoading label="Loading Watch together" />}>
+                        <Suspense fallback={<ActivityLoading label="Loading Watch together" task="meet/Watch" />}>
                           <WatchTogether
                             item={watchItem}
                             onStart={handleAddVideo}
@@ -2555,7 +2562,14 @@ export function App(): React.ReactElement {
                           />
                         </Suspense>
                       ) : GenericActivityComponent && genericNs && myParticipant && mySessionId ? (
-                        <Suspense fallback={<ActivityLoading label={`Loading ${GENERIC_ACTIVITIES[genericNs].name}`} />}>
+                        <Suspense
+                          fallback={
+                            <ActivityLoading
+                              label={`Loading ${GENERIC_ACTIVITIES[genericNs].name}`}
+                              task={GENERIC_ACTIVITIES[genericNs].chunk}
+                            />
+                          }
+                        >
                           <GenericActivityComponent
                             key={genericNs}
                             ns={genericNs}
@@ -2572,7 +2586,7 @@ export function App(): React.ReactElement {
                           />
                         </Suspense>
                       ) : activity === 'race' && race && mySessionId ? (
-                        <Suspense fallback={<ActivityLoading label="Loading the race" />}>
+                        <Suspense fallback={<ActivityLoading label="Loading the race" task="race/BeanRace" />}>
                           <BeanRace
                             race={race}
                             finishes={raceFinishes}

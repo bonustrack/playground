@@ -31,9 +31,14 @@ import {
   type FilterSlot,
   type HairColor,
 } from '../effects/settings';
-import { failedEffects, pendingEffects, retryFailedEffects, shownCamera } from '../effects/status';
+import { EFFECTS_TASK, failedEffects, pendingEffects, retryFailedEffects, shownCamera } from '../effects/status';
+import { LoadRing } from '../loading/LoadBar';
+import { fetchPicture, useLoading } from '../loading/progress';
 import { ICON_SIZE } from '../ui';
+import backgroundThumbSizes from 'virtual:public-sizes/backgrounds/thumbs';
+import effectThumbSizes from 'virtual:public-sizes/effects/thumbs';
 import { StreamVideo } from './media';
+import { EffectsLoading, PickerBar, THUMBS_TASK } from './EffectsLoading';
 
 const TILE = 64;
 const RING = 2;
@@ -48,25 +53,30 @@ const GAP_BETWEEN = 18;
 
 const decoded = new Set<string>();
 const loads = new Map<string, Promise<HTMLImageElement | null>>();
+const thumbUrls = new Map<string, string>();
+
+const thumbSize = (src: string): number | null => {
+  const path = src.replace(/^\.\//, '');
+  return effectThumbSizes[path] ?? backgroundThumbSizes[path] ?? null;
+};
 
 function loadThumb(src: string): Promise<HTMLImageElement | null> {
   let load = loads.get(src);
   if (!load) {
-    load = new Promise<HTMLImageElement | null>((resolve) => {
-      const image = new Image();
-      image.decoding = 'async';
-      image.src = src;
-      image
-        .decode()
-        .then(() => {
-          decoded.add(src);
-          resolve(image);
-        })
-        .catch(() => {
-          decoded.add(src);
-          resolve(null);
-        });
-    });
+    const local = /^(data|blob):/.test(src);
+    load = (local ? Promise.resolve(src) : fetchPicture(THUMBS_TASK, src, thumbSize(src)))
+      .then(async (url) => {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = url;
+        await image.decode();
+        thumbUrls.set(src, url);
+        return image;
+      })
+      .catch(() => null)
+      .finally(() => {
+        decoded.add(src);
+      });
     loads.set(src, load);
   }
   return load;
@@ -164,7 +174,7 @@ function Thumb({ src, blur = 0, color }: { src: string; blur?: number; color?: H
     transform: blur > 0 ? 'scale(1.12)' : undefined,
   };
   if (recolor) return <canvas ref={canvasRef} width={THUMB} height={THUMB} style={style} />;
-  return <img src={src} alt="" width={TILE} height={TILE} draggable={false} style={style} />;
+  return <img src={thumbUrls.get(src) ?? src} alt="" width={TILE} height={TILE} draggable={false} style={style} />;
 }
 
 function Tile({
@@ -246,7 +256,7 @@ function Tile({
             {broken ? (
               <Glyph icon={IconExclamationCircle} size={ICON_SIZE} color={palette.bg} />
             ) : pending ? (
-              <Spinner size={16} color={palette.bg} />
+              <PendingBadge label={label} color={palette.bg} />
             ) : (
               <Glyph icon={IconCheckmark1} size={ICON_SIZE} color={palette.bg} />
             )}
@@ -255,6 +265,11 @@ function Tile({
       </button>
     </HoverTip>
   );
+}
+
+function PendingBadge({ label, color }: { label: string; color: string }): React.ReactElement {
+  const fraction = useLoading(EFFECTS_TASK)?.fraction ?? null;
+  return fraction === null ? <Spinner size={16} color={color} /> : <LoadRing fraction={fraction} size={16} color={color} label={`Loading ${label}`} />;
 }
 
 function Swatches({ label, value, onChange }: { label: string; value: HairColor; onChange: (color: HairColor) => void }): React.ReactElement {
@@ -376,12 +391,18 @@ function SelfView(): React.ReactElement {
   if (!place || (!place.panel && !place.away)) return <div ref={sentinel} style={{ height: 0, marginBottom: -GAP_BETWEEN }} />;
   const body =
     video && stream ? (
-      <StreamVideo stream={stream} mirrored label="Effects preview" />
+      <>
+        <StreamVideo stream={stream} mirrored label="Effects preview" />
+        {place.panel ? <EffectsLoading over={{ top: 12 }} /> : null}
+      </>
     ) : (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 8, textAlign: 'center' }}>
+      <div
+        style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 8, textAlign: 'center' }}
+      >
         <span style={{ fontFamily: fontName.sans, fontSize: place.panel ? 15 : 13, lineHeight: '18px', color: palette.sub }}>
           {camera.on ? 'Applying effects...' : 'Your camera is off'}
         </span>
+        {camera.on && place.panel ? <EffectsLoading /> : null}
       </div>
     );
   if (place.panel) {
@@ -506,7 +527,8 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: GAP_BETWEEN, paddingTop: 4, paddingRight: 4 }}>
+    <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: GAP_BETWEEN, paddingTop: 4, paddingRight: 4 }}>
+      <PickerBar task={THUMBS_TASK} hold={false} />
       <SelfView />
       <Section
         title="Background"

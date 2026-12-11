@@ -18,6 +18,7 @@ import { ICON_SIZE } from '../ui';
 import { LobbyStatus } from './ConnectionStatus';
 import { StreamVideo, useAudioLevel, useMediaDevices, type DeviceChoice } from './media';
 import { tileColors } from './ParticipantTile';
+import { EffectsLoading } from './EffectsLoading';
 import type { LobbyPerson } from './Shell';
 
 const DANGER = '#e5484d';
@@ -242,8 +243,10 @@ export function Lobby({
               {busy ? 'Starting your camera...' : camOn && effectsOn ? 'Applying effects...' : 'Your camera is off'}
             </span>
           )}
+          {!showVideo && !busy && camOn && effectsOn ? <EffectsLoading /> : null}
         </div>
         {showVideo ? <StreamVideo stream={previewStream} mirrored label="Your camera" /> : null}
+        {showVideo && effectsOn ? <EffectsLoading over={{ bottom: 80 }} /> : null}
         <div style={{ position: 'absolute', right: 14, bottom: 22, zIndex: 1 }}>
           <HoverTip label="Visual effects">
             <button

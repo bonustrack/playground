@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { warm } from '../loading/progress';
 import { classicPieceUrl } from './pieces';
 import type { PieceSymbol, Side } from './rules';
 
@@ -123,23 +124,29 @@ export function pieceSet(id: PieceSetId): PieceSet {
 
 const loaded = new Map<string, Promise<void>>();
 
+export const ART_TASK = 'chess-art';
+
 export function preloadImages(urls: readonly string[]): Promise<void> {
   const key = urls.join('|');
   const known = loaded.get(key);
   if (known) return known;
   const promise = Promise.all(
-    urls.map(
-      (url) =>
-        new Promise<void>((resolve) => {
-          const image = new Image();
-          image.onload = () => {
-            resolve();
-          };
-          image.onerror = () => {
-            resolve();
-          };
-          image.src = url;
-        }),
+    urls.map((url) =>
+      warm(ART_TASK, url)
+        .catch(() => undefined)
+        .then(
+          () =>
+            new Promise<void>((resolve) => {
+              const image = new Image();
+              image.onload = () => {
+                resolve();
+              };
+              image.onerror = () => {
+                resolve();
+              };
+              image.src = url;
+            }),
+        ),
     ),
   ).then(() => undefined);
   loaded.set(key, promise);

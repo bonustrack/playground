@@ -7,9 +7,18 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import interiorSizes from 'virtual:public-sizes/city/interiors';
+import lifeSizes from 'virtual:public-sizes/city/life';
+import textureSizes from 'virtual:public-sizes/city/textures';
+import weaponSizes from 'virtual:public-sizes/city/weapons';
+import { fetchPicture } from '../../loading/progress';
 import type { Owned } from '../../race/visuals';
 
+export const CITY_TASK = 'city';
 const TEXTURE_BASE = './city/textures/';
+const SIZES: Record<string, number> = { ...interiorSizes, ...lifeSizes, ...textureSizes, ...weaponSizes };
+
+const sizeOf = (url: string): number | null => SIZES[new URL(url, 'https://city.invalid/').pathname.slice(1)] ?? null;
 const LOAD_TIMEOUT_MS = 15000;
 
 export interface TextureLibrary {
@@ -27,29 +36,37 @@ export function createTextures(owned: Owned, renderer: WebGLRenderer): TextureLi
       const key = `${file}:${color ? 'c' : 'l'}`;
       const cached = cache.get(key);
       if (cached) return cached;
+      const url = `${TEXTURE_BASE}${file}`;
       const pending = new Promise<Texture | null>((resolve) => {
         const timer = window.setTimeout(() => {
           resolve(null);
         }, LOAD_TIMEOUT_MS);
-        loader.load(
-          `${TEXTURE_BASE}${file}`,
-          (texture) => {
-            window.clearTimeout(timer);
-            texture.colorSpace = color ? SRGBColorSpace : LinearSRGBColorSpace;
-            texture.anisotropy = anisotropy;
-            if (options?.repeat ?? true) {
-              texture.wrapS = RepeatWrapping;
-              texture.wrapT = RepeatWrapping;
-            }
-            owned.textures.push(texture);
-            resolve(texture);
-          },
-          undefined,
-          () => {
-            window.clearTimeout(timer);
-            resolve(null);
-          },
-        );
+        const fail = (): void => {
+          window.clearTimeout(timer);
+          resolve(null);
+        };
+        void fetchPicture(CITY_TASK, url, sizeOf(url)).then((picture) => {
+          loader.load(
+            picture,
+            (texture) => {
+              URL.revokeObjectURL(picture);
+              window.clearTimeout(timer);
+              texture.colorSpace = color ? SRGBColorSpace : LinearSRGBColorSpace;
+              texture.anisotropy = anisotropy;
+              if (options?.repeat ?? true) {
+                texture.wrapS = RepeatWrapping;
+                texture.wrapT = RepeatWrapping;
+              }
+              owned.textures.push(texture);
+              resolve(texture);
+            },
+            undefined,
+            () => {
+              URL.revokeObjectURL(picture);
+              fail();
+            },
+          );
+        }, fail);
       });
       cache.set(key, pending);
       return pending;

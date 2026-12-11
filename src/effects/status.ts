@@ -1,3 +1,5 @@
+export const EFFECTS_TASK = 'effects';
+
 const EMPTY: ReadonlySet<string> = new Set();
 
 interface Store<T> {

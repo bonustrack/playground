@@ -1,5 +1,11 @@
 import type { ComponentType } from 'react';
-import { lazy } from '../components/lazy';
+import coincheArt from 'virtual:public-sizes/coinche/hero.webp';
+import croquisArt from 'virtual:public-sizes/croquis/hero.webp';
+import misterWhiteArt from 'virtual:public-sizes/misterwhite/hero.webp';
+import pisteArt from 'virtual:public-sizes/piste/hero.webp';
+import pokerArt from 'virtual:public-sizes/poker/table.webp';
+import presidentArt from 'virtual:public-sizes/president/hero.webp';
+import { lazyChunk } from '../loading/chunks';
 import type { ActivityProps } from './types';
 
 export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'files';
@@ -11,8 +17,15 @@ export interface GenericActivityDefinition {
   players: string;
   tint: string;
   busy?: string;
+  chunk: string;
   Component: ComponentType<ActivityProps>;
 }
+
+const code = (
+  chunk: string,
+  load: () => Promise<{ default: ComponentType<ActivityProps> }>,
+  art: Readonly<Record<string, number>> = {},
+): Pick<GenericActivityDefinition, 'chunk' | 'Component'> => ({ chunk, Component: lazyChunk(chunk, load, { art }) });
 
 export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefinition> = {
   poker: {
@@ -21,7 +34,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '2–9',
     tint: '#1f8a4c',
-    Component: lazy(() => import('../poker/Poker')),
+    ...code('poker/Poker', () => import('../poker/Poker'), pokerArt),
   },
   chess: {
     name: 'Chess',
@@ -29,7 +42,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '1–2',
     tint: '#8a5a2b',
-    Component: lazy(() => import('../chess/Chess')),
+    ...code('chess/Chess', () => import('../chess/Chess')),
   },
   misterwhite: {
     name: 'Mister White',
@@ -37,7 +50,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '3–20',
     tint: '#5b5bd6',
-    Component: lazy(() => import('../misterwhite/MisterWhite')),
+    ...code('misterwhite/MisterWhite', () => import('../misterwhite/MisterWhite'), misterWhiteArt),
   },
   bataille: {
     name: 'Bataille corse',
@@ -45,7 +58,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '1–8',
     tint: '#c2412d',
-    Component: lazy(() => import('../bataille/Bataille')),
+    ...code('bataille/Bataille', () => import('../bataille/Bataille'), pokerArt),
   },
   president: {
     name: 'Président',
@@ -53,7 +66,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '1–8',
     tint: '#b8860b',
-    Component: lazy(() => import('../president/President')),
+    ...code('president/President', () => import('../president/President'), presidentArt),
   },
   coinche: {
     name: 'La Coinche',
@@ -61,7 +74,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '1–4',
     tint: '#0f7a5c',
-    Component: lazy(() => import('../coinche/Coinche')),
+    ...code('coinche/Coinche', () => import('../coinche/Coinche'), coincheArt),
   },
   croquis: {
     name: 'Croquis',
@@ -69,7 +82,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '2–12',
     tint: '#e8590c',
-    Component: lazy(() => import('../croquis/Croquis')),
+    ...code('croquis/Croquis', () => import('../croquis/Croquis'), croquisArt),
   },
   piste: {
     name: 'Fausse piste',
@@ -77,7 +90,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     action: 'Play',
     players: '3–8',
     tint: '#0e7490',
-    Component: lazy(() => import('../piste/Piste')),
+    ...code('piste/Piste', () => import('../piste/Piste'), pisteArt),
   },
   files: {
     name: 'File explorer',
@@ -86,7 +99,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     players: '1+',
     tint: '#2f6fde',
     busy: 'browsing',
-    Component: lazy(() => import('../files/Explorer')),
+    ...code('files/Explorer', () => import('../files/Explorer')),
   },
 };
 

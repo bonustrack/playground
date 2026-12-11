@@ -5,7 +5,8 @@ import { createNet } from '../net/net';
 import type { CityPacket } from '../packets';
 import { createEffects } from '../render/fx';
 import { createPipeline } from '../render/renderer';
-import { createTextures } from '../render/textures';
+import { CITY_TASK, createTextures } from '../render/textures';
+import { progressOf, subscribeLoading } from '../../loading/progress';
 import { resetShared, shared } from '../render/uniforms';
 import { SYSTEMS } from '../systems';
 import { createMap } from '../world/map';
@@ -175,24 +176,18 @@ export function startEngine(options: EngineOptions): Engine | null {
     }
   };
 
-  const loading = createStore<LoadingState>({ progress: 0.04, label: 'Building the city' });
+  const loading = createStore<LoadingState>({ progress: 0, label: 'Building the city' });
+  const stopBytes = subscribeLoading(() => {
+    const fraction = progressOf(CITY_TASK);
+    if (fraction !== null) loading.patch({ progress: fraction });
+  });
+  disposers.push(stopBytes);
   const pending: Promise<void>[] = [];
-  let loaded = 0;
   for (const system of systems) {
     guard(system, 'init', () => {
       const result = system.init(ctx);
       if (result instanceof Promise)
-        pending.push(
-          result
-            .catch((error: unknown) => console.error(`city system ${system.name} failed to load`, error))
-            .finally(() => {
-              loaded += 1;
-              loading.set({
-                progress: 0.08 + (0.74 * loaded) / Math.max(1, pending.length),
-                label: loaded >= pending.length ? 'Warming up the graphics' : 'Building the city',
-              });
-            }),
-        );
+        pending.push(result.catch((error: unknown) => console.error(`city system ${system.name} failed to load`, error)));
     });
   }
 
@@ -258,11 +253,12 @@ export function startEngine(options: EngineOptions): Engine | null {
     .then(async () => {
       timings.assets = Math.round(performance.now() - bootAt);
       if (stopped) return;
-      loading.set({ progress: Math.max(loading.get().progress, 0.84), label: 'Warming up the graphics' });
+      stopBytes();
+      loading.set({ progress: 1, label: 'Warming up the graphics' });
       ctx.camera.place();
       await pipeline.renderer.compileAsync(scene, camera).catch(() => undefined);
       timings.shaders = Math.round(performance.now() - bootAt);
-      loading.set({ progress: 0.96, label: 'Almost there' });
+      loading.set({ progress: 1, label: 'Almost there' });
     })
     .then(() => {
       if (stopped) return;

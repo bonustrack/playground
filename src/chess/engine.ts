@@ -1,5 +1,9 @@
 import engineScript from 'stockfish/bin/stockfish-19-lite-single.js?url';
 import engineWasm from 'stockfish/bin/stockfish-19-lite-single.wasm?url';
+import { builtSize } from '../loading/chunks';
+import { warm } from '../loading/progress';
+
+export const ENGINE_TASK = 'chess-engine';
 
 export interface EngineLine {
   multipv: number;
@@ -53,7 +57,14 @@ function parseInfo(line: string): EngineLine | null {
   };
 }
 
+const downloadEngine = (): Promise<unknown> =>
+  Promise.all([warm(ENGINE_TASK, engineScript, builtSize(engineScript)), warm(ENGINE_TASK, engineWasm, builtSize(engineWasm))]);
+
 function createEngine(): Promise<Engine> {
+  return downloadEngine().then(() => bootEngine());
+}
+
+function bootEngine(): Promise<Engine> {
   return new Promise((resolveEngine, rejectEngine) => {
     const worker = new Worker(`${engineScript}#${encodeURIComponent(new URL(engineWasm, location.href).href)}`);
     let booted = false;

@@ -14,6 +14,7 @@ interface GuardProps {
 
 interface GuardState {
   failed: boolean;
+  loadFailure: boolean;
   attempt: number;
 }
 
@@ -88,15 +89,13 @@ function Fallback({ label, look, loadFailure, onRetry }: { label: string; look: 
 }
 
 export class Guard extends Component<GuardProps, GuardState> {
-  override state: GuardState = { failed: false, attempt: 0 };
-  private loadFailure = false;
+  override state: GuardState = { failed: false, loadFailure: false, attempt: 0 };
 
-  static getDerivedStateFromError(): Partial<GuardState> {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown): Partial<GuardState> {
+    return { failed: true, loadFailure: isLoadFailure(error) };
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
-    this.loadFailure = isLoadFailure(error);
     console.error(`[${this.props.label}]`, error, info.componentStack);
   }
 
@@ -106,7 +105,7 @@ export class Guard extends Component<GuardProps, GuardState> {
   };
 
   override render(): ReactNode {
-    if (this.state.failed) return <Fallback label={this.props.label} look={this.props.look ?? 'fill'} loadFailure={this.loadFailure} onRetry={this.retry} />;
+    if (this.state.failed) return <Fallback label={this.props.label} look={this.props.look ?? 'fill'} loadFailure={this.state.loadFailure} onRetry={this.retry} />;
     return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
   }
 }

@@ -7,7 +7,9 @@ import { maskScratch, refineMask, type MaskScratch } from './mask';
 import { createOverlay, type Overlay } from './overlay';
 import { backgroundPhoto, slotOf, type EffectSettings, type FilterId } from './settings';
 import { createSmoke } from './smoke';
-import { retryRequests, setFailedEffects, setPendingEffects } from './status';
+import { EFFECTS_TASK, retryRequests, setFailedEffects, setPendingEffects } from './status';
+import { loadChunk } from '../loading/chunks';
+import { fetchPicture } from '../loading/progress';
 import type { BodyFrame } from './mesh';
 import type { PersonMask, Tracker } from './vision';
 
@@ -64,16 +66,24 @@ const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
 const isPhoto = (id: EffectSettings['background']): boolean => id !== 'none' && id !== 'soft' && id !== 'blur' && id !== 'image';
 
-const ready = (element: HTMLImageElement | undefined): element is HTMLImageElement => element !== undefined && element.complete && element.naturalWidth > 0;
+const fetching = new WeakSet<HTMLImageElement>();
 
-const broken = (element: HTMLImageElement | undefined): boolean => element !== undefined && element.complete && element.naturalWidth === 0;
+const ready = (element: HTMLImageElement | undefined): element is HTMLImageElement =>
+  element !== undefined && !fetching.has(element) && element.complete && element.naturalWidth > 0;
+
+const broken = (element: HTMLImageElement | undefined): boolean => element !== undefined && !fetching.has(element) && element.complete && element.naturalWidth === 0;
+
+const forget = (element: HTMLImageElement): void => {
+  if (element.src.startsWith('blob:')) URL.revokeObjectURL(element.src);
+  element.removeAttribute('src');
+};
 
 let shared: Overlay | null = null;
 let vision: Vision | null = null;
 let idle: number | null = null;
 
 const importVision = (): Promise<Vision> =>
-  import('./vision').then((loaded) => {
+  loadChunk(EFFECTS_TASK, ['effects/vision'], () => import('./vision')).then((loaded) => {
     vision = loaded;
     return loaded;
   });
@@ -264,19 +274,30 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
   const prune = (keep: HTMLImageElement | null): void => {
     for (const [src, element] of pictures) {
       if (element === keep) continue;
-      element.removeAttribute('src');
+      forget(element);
       pictures.delete(src);
     }
   };
 
   const picture = (src: string): HTMLImageElement => {
-    let element = pictures.get(src);
-    if (!element) {
-      element = new Image();
-      element.decoding = 'async';
+    const known = pictures.get(src);
+    if (known) return known;
+    const element = new Image();
+    element.decoding = 'async';
+    pictures.set(src, element);
+    if (/^(data|blob):/.test(src)) {
       element.src = src;
-      pictures.set(src, element);
+      return element;
     }
+    fetching.add(element);
+    const show = (url: string): void => {
+      fetching.delete(element);
+      if (pictures.get(src) === element) element.src = url;
+      else if (url !== src) URL.revokeObjectURL(url);
+    };
+    void fetchPicture(EFFECTS_TASK, src).then(show, () => {
+      show(src);
+    });
     return element;
   };
 
@@ -387,8 +408,12 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     for (const spec of specs.flatMap(withUnder)) {
       if (target.has(spec) || loadingAssets.has(spec.id) || failedAssets.has(spec.id)) continue;
       loadingAssets.add(spec.id);
-      void target
-        .load(spec, `./effects/${spec.id}.webp`)
+      void fetchPicture(EFFECTS_TASK, `./effects/${spec.id}.webp`)
+        .then((url) =>
+          target.load(spec, url).finally(() => {
+            URL.revokeObjectURL(url);
+          }),
+        )
         .catch(() => {
           failedAssets.add(spec.id);
           publish();
