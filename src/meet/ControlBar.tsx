@@ -32,7 +32,6 @@ interface ControlButtonProps {
   tip: string;
   shortcut?: string;
   tone?: Tone;
-  wide?: boolean;
   dot?: boolean;
   count?: number;
   busy?: boolean;
@@ -47,7 +46,6 @@ function ControlButton({
   tip,
   shortcut,
   tone = 'plain',
-  wide = false,
   dot = false,
   count,
   busy = false,
@@ -73,7 +71,7 @@ function ControlButton({
         style={{
           position: 'relative',
           flex: 'none',
-          width: wide ? size + (small ? 12 : 24) : size,
+          width: size,
           height: size,
           borderRadius: 999,
           border: 'none',
@@ -471,7 +469,6 @@ export function ControlBar({
           label="Leave the call"
           tip="Leave the call"
           tone="danger"
-          wide
           onPress={onLeave}
         />
       </div>
