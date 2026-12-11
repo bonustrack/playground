@@ -2,18 +2,6 @@ export const BACKGROUNDS = [
   { id: 'none', label: 'No effect' },
   { id: 'soft', label: 'Slight blur' },
   { id: 'blur', label: 'Blur' },
-  { id: 'office', label: 'Home office' },
-  { id: 'living', label: 'Living room' },
-  { id: 'library', label: 'Library' },
-  { id: 'loft', label: 'White loft' },
-  { id: 'cafe', label: 'Coffee shop' },
-  { id: 'paris', label: 'Paris apartment' },
-  { id: 'greenhouse', label: 'Greenhouse' },
-  { id: 'zen', label: 'Zen garden' },
-  { id: 'beach', label: 'Beach at sunset' },
-  { id: 'lake', label: 'Mountain lake' },
-  { id: 'skyline', label: 'City at night' },
-  { id: 'music', label: 'Music studio' },
   { id: 'image', label: 'Your image' },
 ] as const;
 

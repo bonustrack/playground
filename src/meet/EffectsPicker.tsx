@@ -47,7 +47,7 @@ const GAP = 6;
 const CELL = TILE + RING * 2 + 2;
 const THUMB = 128;
 const BLURRED: Partial<Record<BackgroundId, number>> = { soft: 1.2, blur: 3 };
-const BLUR_SAMPLE: BackgroundId = 'living';
+const BLUR_THUMB = './backgrounds/thumbs/blur.jpg';
 const NOTICE_MS = 6000;
 const PIP_WIDTH = 120;
 const GAP_BETWEEN = 18;
@@ -532,7 +532,7 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
     ),
   };
   const backgroundThumbs = BACKGROUNDS.flatMap((option) =>
-    option.id === 'none' || option.id === 'image' ? [] : [backgroundThumb(BLURRED[option.id] === undefined ? option.id : BLUR_SAMPLE)],
+    option.id === 'none' || option.id === 'image' ? [] : [BLURRED[option.id] === undefined ? backgroundThumb(option.id) : BLUR_THUMB],
   );
 
   return (
@@ -597,7 +597,7 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
               {option.id === 'none' ? (
                 <Glyph icon={IconCircleBanSign} size={ICON_SIZE} color={palette.sub} />
               ) : (
-                <Thumb src={backgroundThumb(blur === undefined ? option.id : BLUR_SAMPLE)} blur={blur} />
+                <Thumb src={blur === undefined ? backgroundThumb(option.id) : BLUR_THUMB} blur={blur} />
               )}
             </Tile>
           );
