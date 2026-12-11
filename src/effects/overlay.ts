@@ -27,8 +27,10 @@ uniform sampler2D image;
 uniform sampler2D person;
 uniform sampler2D hair;
 uniform sampler2D field;
+uniform sampler2D frame;
 uniform highp vec3 hairX;
 uniform highp vec3 hairY;
+uniform highp float reach;
 uniform float reveal;
 uniform highp vec3 side;
 uniform float clipping;
@@ -38,6 +40,7 @@ uniform float blur;
 uniform float opacity;
 uniform float tint;
 uniform float skin;
+uniform vec3 skinTone;
 uniform float lean;
 uniform float profile[16];
 uniform float flatten;
@@ -53,6 +56,106 @@ in vec2 uv;
 in float alpha;
 in float clipped;
 out vec4 color;
+const vec2 RING[16] = vec2[16](
+  vec2(0.5, 0.0), vec2(0.354, 0.354), vec2(0.0, 0.5), vec2(-0.354, 0.354), vec2(-0.5, 0.0), vec2(-0.354, -0.354), vec2(0.0, -0.5), vec2(0.354, -0.354),
+  vec2(0.924, 0.383), vec2(0.383, 0.924), vec2(-0.383, 0.924), vec2(-0.924, 0.383), vec2(-0.924, -0.383), vec2(-0.383, -0.924), vec2(0.383, -0.924), vec2(0.924, -0.383)
+);
+float strandsAt(highp vec2 at) {
+  return at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0 ? 0.0 : texture(hair, at).r;
+}
+float matte(highp vec2 px, highp vec2 at, float p, out vec3 tone) {
+  highp mat2 toHair = mat2(hairX.x, hairY.x, hairX.y, hairY.y);
+  float lo = p;
+  float hi = p;
+  for (int k = 8; k < 16; k += 2) {
+    float m = strandsAt(at + toHair * (RING[k] * reach));
+    lo = min(lo, m);
+    hi = max(hi, m);
+  }
+  tone = vec3(0.0);
+  if (hi < 0.05) return 0.0;
+  highp vec2 uvPx = px / size;
+  vec3 pixel = texture(frame, uvPx).rgb;
+  tone = pixel;
+  if (lo > 0.95) return 1.0;
+  vec3 taps[16];
+  float masks[16];
+  float fw = 0.0;
+  float bw = 0.0;
+  for (int k = 0; k < 16; k++) {
+    highp vec2 d = RING[k] * reach;
+    float m = strandsAt(at + toHair * d);
+    taps[k] = texture(frame, (px + d) / size).rgb;
+    masks[k] = m;
+    fw += step(0.7, m);
+    bw += step(m, 0.2);
+  }
+  float prior = smoothstep(0.2, 0.6, p);
+  if (fw < 1.0) return prior * 0.5 * fw;
+  if (bw < 1.0) return prior;
+  highp vec2 nudge = vec2(0.5) / size;
+  vec3 soft = (texture(frame, uvPx + nudge).rgb + texture(frame, uvPx - nudge).rgb + texture(frame, uvPx + vec2(nudge.x, -nudge.y)).rgb + texture(frame, uvPx - vec2(nudge.x, -nudge.y)).rgb) * 0.25;
+  vec3 probe = mix(pixel, soft, 0.5);
+  vec3 fore = vec3(0.0);
+  float fsum = 0.0;
+  for (int k = 0; k < 16; k++) {
+    float w = smoothstep(0.7, 0.95, masks[k]);
+    fore += taps[k] * w;
+    fsum += w;
+  }
+  fore /= max(fsum, 0.001);
+  float spread = 0.0;
+  for (int k = 0; k < 16; k++) {
+    vec3 off = taps[k] - fore;
+    spread += smoothstep(0.7, 0.95, masks[k]) * dot(off, off);
+  }
+  spread = sqrt(spread / max(fsum, 0.001));
+  float best = 1.0;
+  float t = prior;
+  vec3 back = pixel;
+  for (int j = 0; j < 16; j++) {
+    if (masks[j] > 0.2) continue;
+    vec3 span = fore - taps[j];
+    float length2 = dot(span, span);
+    if (length2 < 0.004) continue;
+    float k = clamp(dot(probe - taps[j], span) / length2, 0.0, 1.0);
+    vec3 miss = probe - taps[j] - k * span;
+    float cost = dot(miss, miss);
+    if (cost < best) {
+      best = cost;
+      t = k;
+      back = taps[j];
+    }
+  }
+  vec3 span = fore - back;
+  float length2 = dot(span, span);
+  float sure = smoothstep(0.004, 0.03, length2) * (1.0 - smoothstep(0.004, 0.02, best));
+  float to = max(0.45, 1.0 - 1.5 * spread / sqrt(max(length2, 0.0001)));
+  float a = clamp((t - 0.15) / (to - 0.15), 0.0, 1.0);
+  vec3 clean = mix(fore, clamp((pixel - (1.0 - t) * back) / max(t, 0.01), 0.0, 1.0), smoothstep(0.3, 0.8, t));
+  tone = mix(pixel, clean, sure);
+  return mix(prior, a, sure) * smoothstep(0.1, 0.45, p);
+}
+float skinness(vec3 c) {
+  float total = c.r + c.g + c.b + 0.001;
+  float toneTotal = skinTone.r + skinTone.g + skinTone.b + 0.001;
+  float hue = abs(c.r / total - skinTone.r / toneTotal) + abs(c.g / total - skinTone.g / toneTotal);
+  float level = dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(skinTone, vec3(0.299, 0.587, 0.114)), 0.02);
+  return (1.0 - smoothstep(0.03, 0.06, hue)) * smoothstep(0.5, 0.7, level) * (1.0 - smoothstep(1.5, 1.8, level));
+}
+vec3 skinBlend(highp vec2 px, highp vec2 at, vec3 dome) {
+  float zone = smoothstep(-1.45, -1.15, at.y * 9.0 - 3.0);
+  if (zone <= 0.0) return dome;
+  vec3 sum = vec3(0.0);
+  float found = 0.0;
+  for (int k = 0; k < 16; k++) {
+    vec3 c = texture(frame, (px + RING[k] * reach * 1.5) / size).rgb;
+    float w = skinness(c);
+    sum += c * w;
+    found += w;
+  }
+  return found > 0.5 ? mix(dome, sum / found, min(found / 10.0, 0.8) * zone) : dome;
+}
 void main() {
   float keep = 1.0;
   if (clipping > 0.0 && clipped > 0.0) {
@@ -61,12 +164,16 @@ void main() {
   }
   highp vec3 spot = vec3(gl_FragCoord.x, size.y - gl_FragCoord.y, 1.0);
   highp vec2 at = vec2(dot(hairX, spot), dot(hairY, spot));
+  float hairAlpha = 0.0;
+  vec3 hairTone = vec3(0.0);
   if (reveal > 0.0) {
     vec2 strands = at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0 ? vec2(0.0) : texture(hair, at).rg;
-    keep *= reveal < 1.5 ? strands.g : 1.0 - smoothstep(0.2, 0.6, strands.r);
+    if (reveal < 1.5) keep *= strands.g;
+    else if (reach > 0.0) hairAlpha = matte(spot.xy, at, strands.r, hairTone);
+    else keep *= 1.0 - smoothstep(0.2, 0.6, strands.r);
   }
   if (shadow > 0.0) {
-    float a = textureLod(image, uv, blur).a * alpha * shadow * opacity * keep;
+    float a = textureLod(image, uv, blur).a * alpha * shadow * opacity * keep * (1.0 - hairAlpha);
     color = vec4(0.0, 0.0, 0.0, a);
     return;
   }
@@ -81,6 +188,7 @@ void main() {
     float t = clamp(dot(headX, spot), -1.0, 1.0);
     vec3 base = texture(field, clamp(at, 0.0, 1.0)).rgb * (1.0 + lean * t);
     rgb = min(base * s + range.y * max(s - 0.95, 0.0), vec3(1.0));
+    if (reach > 0.0) rgb = skinBlend(spot.xy, at, rgb);
   } else if (tint > 0.0) {
     float l = 0.5 + (clamp((dot(rgb, vec3(0.299, 0.587, 0.114)) - range.x) / max(range.y - range.x, 0.01), 0.0, 1.0) - 0.5) * contrast;
     vec3 ramp = l < 0.5 ? mix(low, mid, l * 2.0) : mix(mid, high, l * 2.0 - 1.0);
@@ -88,7 +196,7 @@ void main() {
   }
   float a = texel.a * alpha * opacity * keep;
   float shade = 1.0 + side.z * clamp((spot.x - side.x) / max(side.y, 1.0), -1.0, 1.0);
-  color = vec4(rgb * light * shade * a, a);
+  color = vec4(mix(rgb * light * shade, hairTone, hairAlpha) * a, a);
 }`;
 
 const LINING_FRAGMENT = `#version 300 es
@@ -282,7 +390,8 @@ interface Loaded {
 }
 
 const KEEP = 14;
-const SKIN_SHINE = 0.6;
+const MATTE_REACH = 7;
+const SKIN_SHINE = 0.35;
 const SKIN_LEAN = 0.5;
 const SKIN_HALF = 0.8;
 const EAR_TURN = [0.1, 0.22] as const;
@@ -320,6 +429,7 @@ export interface DrawOptions {
   opacity: number;
   light: readonly [number, number, number];
   person: ImageData | null;
+  frame: HTMLCanvasElement | null;
   hair: HairTexture | null;
   skin: SkinTone | null;
   side: number;
@@ -542,11 +652,14 @@ export function createOverlay(): Overlay {
     reveal: uniform(program, 'reveal'),
     side: uniform(program, 'side'),
     skin: uniform(program, 'skin'),
+    skinTone: uniform(program, 'skinTone'),
     lean: uniform(program, 'lean'),
     profile: uniform(program, 'profile'),
     flatten: uniform(program, 'flatten'),
     ears: uniform(program, 'ears'),
     field: uniform(program, 'field'),
+    frame: uniform(program, 'frame'),
+    reach: uniform(program, 'reach'),
     headX: uniform(program, 'headX'),
   };
   const liningProgram = compile(gl, VERTEX, LINING_FRAGMENT);
@@ -586,6 +699,14 @@ export function createOverlay(): Overlay {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  const frameTexture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, frameTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  let frameSize = [0, 0];
   let hairVersion = -1;
   let fieldVersion = -1;
   let lost = false;
@@ -772,6 +893,7 @@ export function createOverlay(): Overlay {
       gl.uniform3fv(u.high, tint.subarray(6, 9));
     }
     if (skin) {
+      gl.uniform3f(u.skinTone, skin.mid[0], skin.mid[1], skin.mid[2]);
       gl.uniform2f(u.range, item.skinLevel, SKIN_SHINE);
       gl.uniform1f(u.lean, skin.side * SKIN_LEAN);
       gl.uniform1fv(u.profile, item.profile);
@@ -922,6 +1044,7 @@ export function createOverlay(): Overlay {
       gl.uniform1i(u.person, 1);
       gl.uniform1i(u.hair, 2);
       gl.uniform1i(u.field, 4);
+      gl.uniform1i(u.frame, 5);
       gl.uniform1f(u.opacity, options.opacity);
       gl.uniform3fv(u.light, options.light);
       const hair = options.hair;
@@ -943,7 +1066,18 @@ export function createOverlay(): Overlay {
         const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = hair.map;
         gl.uniform3f(u.hairX, a, b, c);
         gl.uniform3f(u.hairY, d, e, f);
-      }
+        const frame = ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin))))) ? options.frame : null;
+        if (frame) {
+          gl.activeTexture(gl.TEXTURE5);
+          gl.bindTexture(gl.TEXTURE_2D, frameTexture);
+          if (frame.width === frameSize[0] && frame.height === frameSize[1]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+          else {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+            frameSize = [frame.width, frame.height];
+          }
+        }
+        gl.uniform1f(u.reach, frame ? MATTE_REACH / Math.max(1e-6, Math.hypot(a, d) * hair.size) : 0);
+      } else gl.uniform1f(u.reach, 0);
       gl.activeTexture(gl.TEXTURE0);
       const now = performance.now();
       let dressed = false;
@@ -1007,6 +1141,7 @@ export function createOverlay(): Overlay {
       for (const id of [...loaded.keys()]) release(id);
       gl.deleteTexture(personTexture);
       gl.deleteTexture(hairTexture);
+      gl.deleteTexture(frameTexture);
       gl.deleteTexture(fieldTexture);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },

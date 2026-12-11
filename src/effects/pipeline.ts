@@ -630,6 +630,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       opacity: faceAlpha * faceAlpha * (3 - 2 * faceAlpha),
       light,
       person: mask,
+      frame,
       hair: hairOn ? hair.texture(view) : null,
       skin: hairOn && !bare ? hair.skin() : null,
       side: hairOn ? hair.side() : 0,
