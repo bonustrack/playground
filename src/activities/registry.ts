@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import backgammonArt from 'virtual:public-sizes/backgammon';
 import woodArt from 'virtual:public-sizes/chess/wood';
 import coincheArt from 'virtual:public-sizes/coinche/hero.webp';
 import croquisArt from 'virtual:public-sizes/croquis/hero.webp';
@@ -11,7 +12,7 @@ import presidentArt from 'virtual:public-sizes/president/hero.webp';
 import { lazyChunk } from '../loading/chunks';
 import type { ActivityProps } from './types';
 
-export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'fourrow' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'petanque' | 'files';
+export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'fourrow' | 'backgammon' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'petanque' | 'files';
 
 export interface GenericActivityDefinition {
   name: string;
@@ -54,6 +55,14 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     players: '1–2',
     tint: '#a8642a',
     ...code('fourrow/FourRow', () => import('../fourrow/FourRow'), { ...fourrowArt, ...woodArt }),
+  },
+  backgammon: {
+    name: 'Backgammon',
+    detail: 'Race home, hit, double the stakes',
+    action: 'Play',
+    players: '1–2',
+    tint: '#7c2420',
+    ...code('backgammon/Backgammon', () => import('../backgammon/Backgammon'), backgammonArt),
   },
   misterwhite: {
     name: 'Mister White',

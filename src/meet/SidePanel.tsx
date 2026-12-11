@@ -4,6 +4,7 @@ import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radiu
 import { IconAnonymous } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAnonymous';
 import { IconCirclesThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCirclesThree';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
+import { IconDices } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDices';
 import { IconDotGrid3x3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid3x3';
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
 import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
@@ -65,6 +66,7 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
   poker: IconFlashcards,
   chess: IconCrown,
   fourrow: IconDotGrid3x3,
+  backgammon: IconDices,
   misterwhite: IconAnonymous,
   bataille: IconHand5Finger,
   president: IconTrophy,

@@ -1,0 +1,163 @@
+.bg-press {
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    transform 120ms ease;
+}
+
+.bg-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.bg-scroll {
+  scrollbar-width: thin;
+}
+
+.bg-gap > * {
+  pointer-events: auto;
+}
+
+.bg-board-button {
+  transition:
+    transform 120ms ease,
+    filter 120ms ease;
+}
+
+.bg-board-button:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.bg-board-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.bg-board-button:focus-visible {
+  outline: 2px solid #ffd36b;
+  outline-offset: 2px;
+}
+
+@keyframes bg-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bg-rise {
+  animation: bg-rise 180ms ease forwards;
+}
+
+@keyframes bg-pop {
+  0% {
+    opacity: 0;
+    scale: 0.96;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.bg-modal {
+  animation: bg-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) 700ms both;
+}
+
+.bg-modal-fast {
+  animation: bg-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes bg-dots {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.bg-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: #8a929d;
+  animation: bg-dots 1s ease-in-out infinite;
+}
+
+.bg-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.bg-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes bg-fade {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.bg-live-dot {
+  animation: bg-fade 1.6s ease-in-out infinite;
+}
+
+@keyframes bg-glow {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+.bg-glow {
+  animation: bg-glow 1.3s ease-in-out infinite;
+}
+
+@keyframes bg-spin {
+  0% {
+    transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(360deg) rotateY(720deg) rotateZ(180deg);
+  }
+}
+
+.bg-spin {
+  animation: bg-spin 520ms linear infinite;
+}
+
+@keyframes bg-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.bg-pulse {
+  animation: bg-pulse 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-glow,
+  .bg-spin,
+  .bg-pulse,
+  .bg-modal,
+  .bg-modal-fast,
+  .bg-rise {
+    animation: none;
+  }
+}
