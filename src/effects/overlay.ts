@@ -980,6 +980,10 @@ export function createOverlay(): Overlay {
           drawAsset(item, pose, options);
         }
         drawAsset(item, pose, options);
+        if (layer === LAYERS.costume) {
+          cutFace(pose);
+          gl.useProgram(program);
+        }
       }
       if (behind && !guarded) drawGuard(pose);
     },
