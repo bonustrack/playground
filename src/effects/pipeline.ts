@@ -1,11 +1,14 @@
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
-import { ASSETS, type AssetSpec } from './assets';
+import { ASSETS, underneath, type AssetSpec } from './assets';
+import { createShoulders } from './body';
 import { createFaceTracker, type Pose } from './face';
+import { createHair, type StripMode } from './hair';
 import { maskScratch, refineMask, type MaskScratch } from './mask';
 import { createOverlay, type Overlay } from './overlay';
 import { backgroundPhoto, slotOf, type EffectSettings, type FilterId } from './settings';
 import { createSmoke } from './smoke';
 import { retryRequests, setFailedEffects, setPendingEffects } from './status';
+import type { BodyFrame } from './mesh';
 import type { PersonMask, Tracker } from './vision';
 
 type Vision = typeof import('./vision');
@@ -34,11 +37,16 @@ const PROBE: [number, number] = [16, 9];
 const PROBE_MS = 400;
 const IDLE_MS = 30000;
 const RETRY_MS = 1500;
+const POSE_WIDTH = 320;
+const HAIR_EVERY = 3;
+const BUDGET_MS = 20;
+const LOAD_RATE = 0.1;
+const FIT_EVERY = 6;
 const ATTEMPTS = 2;
 const TICKER = `setInterval(() => postMessage(0), ${Math.round(1000 / FPS)});`;
 const SUPPORTS_FILTER = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
 
-type Processor = new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<VideoFrame> };
+type Processor = new (init: { track: MediaStreamTrack; maxBufferSize?: number }) => { readable: ReadableStream<VideoFrame> };
 
 function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const element = document.createElement('canvas');
@@ -94,6 +102,7 @@ interface Loader<T> {
   failed: boolean;
   want: () => void;
   reset: () => void;
+  drop: () => void;
 }
 
 function loader<T>(load: () => Promise<T>, onFailed: () => void, alive: () => boolean): Loader<T> {
@@ -126,9 +135,25 @@ function loader<T>(load: () => Promise<T>, onFailed: () => void, alive: () => bo
       attempts = 0;
       retryAt = 0;
     },
+    drop() {
+      state.value = null;
+      state.reset();
+    },
   };
   return state;
 }
+
+type State = 'ready' | 'pending' | 'failed';
+
+const withUnder = (spec: AssetSpec): AssetSpec[] => {
+  return [...underneath(spec), spec];
+};
+
+const needsHair = (spec: AssetSpec): boolean => withUnder(spec).some((item) => item.strip !== undefined || item.skin === true || item.behindHair === true);
+
+const needsPerson = (spec: AssetSpec): boolean => withUnder(spec).some((item) => item.strip !== undefined || item.skin === true);
+
+const needsPose = (spec: AssetSpec): boolean => spec.surface.kind === 'body';
 
 export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSettings, events: PipelineEvents): Pipeline {
   if (idle !== null) {
@@ -143,6 +168,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
   const [input, inputCtx] = canvas();
   const [maskInput, maskInputCtx] = canvas();
   const [faceInput, faceInputCtx] = canvas();
+  const [poseInput, poseInputCtx] = canvas();
   const [small, smallCtx] = canvas();
   const [tiny, tinyCtx] = canvas();
   const [person, personCtx] = canvas();
@@ -158,6 +184,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     () => importVision().then(({ loadSegmenter }) => loadSegmenter()),
     () => {
       if (settings.background !== 'none') events.onError();
+      publish();
     },
     alive,
   );
@@ -168,6 +195,32 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     },
     alive,
   );
+  const hairModel = loader<Tracker<PersonMask>>(
+    () => importVision().then(({ loadHairSegmenter }) => loadHairSegmenter()),
+    () => {
+      publish();
+    },
+    alive,
+  );
+  const poseModel = loader<Tracker<Float32Array>>(
+    () => importVision().then(({ loadPoseTracker }) => loadPoseTracker()),
+    () => {
+      publish();
+    },
+    alive,
+  );
+  const hair = createHair();
+  const shoulders = createShoulders();
+  let frameIndex = 0;
+  let frameCost = 0;
+  let hairWantedAt = -Infinity;
+  let poseWantedAt = -Infinity;
+  let poseRuns = 0;
+  let stripKey = '';
+  let stripWanted = '';
+  let strippedVersion = -1;
+  let lastMasked = false;
+  const revealed = new Set<FilterId>();
   let overlay: Overlay | null = null;
   let overlayFailed = false;
   const loadingAssets = new Set<FilterId>();
@@ -192,7 +245,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
 
   const track = output.captureStream(FPS).getVideoTracks()[0];
   if (!track) throw new Error('No canvas capture');
-  const stats = { frames: 0, busy: 0, worst: 0, face: 0, mask: 0, refine: 0, since: performance.now(), shown: 0, models: '' };
+  const stats = { frames: 0, busy: 0, worst: 0, face: 0, mask: 0, refine: 0, hair: 0, strip: 0, pose: 0, since: performance.now(), shown: 0, models: '', pending: '', skin: '', body: '' };
   if (import.meta.env.DEV) (window as unknown as { __effectsStats?: typeof stats }).__effectsStats = stats;
 
   const filtersBlocked = (): boolean => overlayFailed || tracker.failed;
@@ -229,6 +282,33 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
 
   const clipping = (specs: readonly AssetSpec[]): boolean => !segmenter.failed && specs.some((spec) => spec.clip);
 
+  const personNeeded = (specs: readonly AssetSpec[]): boolean => clipping(specs) || (!segmenter.failed && !hairModel.failed && specs.some(needsPerson));
+
+  const fitting = (specs: readonly AssetSpec[]): boolean => !segmenter.failed && specs.some(needsPose);
+
+  const enhanced = (spec: AssetSpec): boolean =>
+    needsHair(spec) && !hairModel.failed && !(needsPerson(spec) && segmenter.failed) && !underneath(spec).some((item) => failedAssets.has(item.id));
+
+  const assess = (spec: AssetSpec, specs: readonly AssetSpec[], masked: boolean): State => {
+    if (filtersBlocked() || failedAssets.has(spec.id)) return 'failed';
+    if (!tracker.value || !overlay?.has(spec)) return 'pending';
+    if (spec.clip && clipping(specs) && !masked) return 'pending';
+    if (needsHair(spec)) {
+      if (!enhanced(spec)) {
+        if (spec.skin) return 'failed';
+      } else if (
+        !hair.ready() ||
+        (needsPerson(spec) && !masked) ||
+        !underneath(spec).every((item) => overlay?.has(item)) ||
+        (withUnder(spec).some((item) => item.skin) && !hair.skin()) ||
+        (withUnder(spec).some((item) => item.strip) && (stripWanted === '' || stripKey !== stripWanted))
+      )
+        return 'pending';
+    }
+    if (needsPose(spec) && !poseModel.failed && poseRuns === 0) return 'pending';
+    return 'ready';
+  };
+
   function publish(): void {
     if (stopped) {
       setPendingEffects([]);
@@ -245,15 +325,46 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       else if (!segmenter.value || (src !== null && !ready(element))) pending.push(background);
     }
     const specs = wantedSpecs();
-    const waitingMask = clipping(specs) && !segmenter.value;
-    for (const spec of specs) if (!tracker.value || !overlay?.has(spec) || (waitingMask && spec.clip)) pending.push(spec.id);
+    for (const spec of specs) {
+      const state = assess(spec, specs, lastMasked);
+      if (state === 'pending' || (state === 'ready' && !revealed.has(spec.id))) pending.push(spec.id);
+      else if (state === 'failed' && !failed.includes(spec.id)) failed.push(spec.id);
+    }
+    stats.pending = pending.join(',');
     setPendingEffects(pending);
     setFailedEffects(failed);
   }
 
-  const load = (): void => {
+  const load = (now: number): void => {
     const specs = wantedSpecs();
-    if (settings.background !== 'none' || clipping(specs)) segmenter.want();
+    if (specs.some(needsHair)) {
+      hairWantedAt = now;
+      hairModel.want();
+    } else {
+      if (hair.ready()) {
+        hair.reset();
+        stripKey = '';
+        strippedVersion = -1;
+      }
+      if (hairModel.value && now - hairWantedAt > IDLE_MS) {
+        vision?.releaseHair();
+        hairModel.drop();
+      }
+    }
+    if (specs.some(needsPose)) {
+      poseWantedAt = now;
+      poseModel.want();
+    } else {
+      if (poseRuns > 0) {
+        poseRuns = 0;
+        shoulders.reset();
+      }
+      if (poseModel.value && now - poseWantedAt > IDLE_MS) {
+        vision?.releasePose();
+        poseModel.drop();
+      }
+    }
+    if (settings.background !== 'none' || personNeeded(specs) || fitting(specs)) segmenter.want();
     const src = pictureSrc();
     if (src) picture(src);
     else if (pictures.size > 0) {
@@ -273,8 +384,8 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       }
     }
     const target = overlay;
-    for (const spec of specs) {
-      if (target.has(spec) || loadingAssets.has(spec.id)) continue;
+    for (const spec of specs.flatMap(withUnder)) {
+      if (target.has(spec) || loadingAssets.has(spec.id) || failedAssets.has(spec.id)) continue;
       loadingAssets.add(spec.id);
       void target
         .load(spec, `./effects/${spec.id}.webp`)
@@ -293,6 +404,8 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     overlayFailed = false;
     tracker.reset();
     segmenter.reset();
+    hairModel.reset();
+    poseModel.reset();
     for (const [src, element] of pictures) if (broken(element)) pictures.delete(src);
     publish();
   };
@@ -362,11 +475,12 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     maskCtx.putImageData(maskImage, 0, 0);
   };
 
-  const cutOut = (frame: CanvasImageSource, w: number, h: number): void => {
+  const cutOut = (frame: CanvasImageSource, w: number, h: number, stripped: Pose | null, opacity: number): void => {
     size(person, w, h);
     personCtx.globalCompositeOperation = 'copy';
     personCtx.imageSmoothingQuality = 'high';
     personCtx.drawImage(maskCanvas, 0, 0, w, h);
+    if (stripped) hair.paint(personCtx, stripped, opacity, true);
     personCtx.globalCompositeOperation = 'source-in';
     personCtx.drawImage(frame, 0, 0, w, h);
     personCtx.globalCompositeOperation = 'source-over';
@@ -439,34 +553,65 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     return pose;
   };
 
-  const decorate = (frame: HTMLCanvasElement, w: number, h: number, now: number, specs: readonly AssetSpec[], mask: ImageData | null): void => {
+  const follow = (frame: HTMLCanvasElement, w: number, h: number, now: number, specs: readonly AssetSpec[], busy: boolean): Pose | null => {
     const model = tracker.value;
-    const target = overlay;
-    if (specs.length === 0 || !model || !target) {
+    if (specs.length === 0 || !model || !overlay) {
       hide();
       pose = null;
       face.reset();
-      return;
+      return null;
     }
-    const view = track2d(frame, w, h, now, model, mask !== null);
+    const view = track2d(frame, w, h, now, model, busy);
     const dt = lastFrameAt === 0 ? 0 : now - lastFrameAt;
     lastFrameAt = now;
     const visible = view !== null && now - faceSeenAt < FACE_MEMORY_MS;
     faceAlpha = Math.min(1, Math.max(0, faceAlpha + (visible ? 1 : -1) * (dt / FADE_MS)));
-    const waitingMask = clipping(specs) && mask === null;
-    const shown = specs.filter((spec) => target.has(spec) && !(waitingMask && spec.clip));
+    return view;
+  };
+
+  const runPose = (frame: HTMLCanvasElement, w: number, h: number, now: number, model: Tracker<Float32Array>): void => {
+    size(poseInput, POSE_WIDTH, Math.max(1, Math.round((POSE_WIDTH * h) / w)));
+    poseInputCtx.drawImage(frame, 0, 0, poseInput.width, poseInput.height);
+    const started = performance.now();
+    shoulders.update(model.run(poseInput), w, h, now);
+    stats.pose += performance.now() - started;
+    poseRuns += 1;
+  };
+
+  const stripModeOf = (shown: readonly AssetSpec[]): StripMode | null => {
+    const modes = shown.filter(enhanced).flatMap((spec) => withUnder(spec).flatMap((item) => (item.strip ? [item.strip] : [])));
+    return modes.includes('all') ? 'all' : modes.length > 0 ? 'outside' : null;
+  };
+
+  interface Extras {
+    body: BodyFrame | null;
+    stripMode: StripMode | null;
+  }
+
+  const decorate = (frame: HTMLCanvasElement, w: number, h: number, now: number, view: Pose | null, shown: readonly AssetSpec[], mask: ImageData | null, extras: Extras): void => {
+    const target = overlay;
+    if (!tracker.value || !target) return;
     if (shown.length > 0) sampleLight(frame, now);
     stats.shown = faceAlpha > 0 ? shown.length : 0;
     if (!view || faceAlpha <= 0 || shown.length === 0) {
       smoke.draw(out, null, view?.scale ?? 0, now);
       return;
     }
+    const hairOn = hair.ready() && shown.some(enhanced);
+    const bare = hairOn && hair.bare();
     target.draw(w, h, view, shown, {
       hairColor: settings.hairColor,
       beardColor: settings.beardColor,
       opacity: faceAlpha * faceAlpha * (3 - 2 * faceAlpha),
       light,
       person: mask,
+      hair: hairOn ? hair.texture(view) : null,
+      skin: hairOn && !bare ? hair.skin() : null,
+      side: hairOn ? hair.side() : 0,
+      body: extras.body,
+      dome: hairOn && !bare && shown.some((spec) => spec.under !== undefined && enhanced(spec)),
+      punch: extras.stripMode === null,
+      bare,
     });
     out.drawImage(target.canvas, 0, 0);
     const mouth = shown.find((spec) => slotOf(spec.id) === 'mouth');
@@ -483,12 +628,14 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     inputCtx.drawImage(source, 0, 0, w, h);
     const frame = input;
     const now = performance.now();
-    load();
+    frameIndex += 1;
+    load(now);
     const specs = wantedSpecs();
     const background = settings.background;
     let masked = false;
     const model = segmenter.value;
-    if (model && (background !== 'none' || clipping(specs))) {
+    const segment = (): void => {
+      if (!model) return;
       size(maskInput, MASK_WIDTH, Math.max(1, Math.round((MASK_WIDTH * h) / w)));
       maskInputCtx.drawImage(frame, 0, 0, maskInput.width, maskInput.height);
       const started = performance.now();
@@ -500,15 +647,61 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       }
       stats.mask += segmented - started;
       stats.refine += performance.now() - segmented;
+    };
+    const stripOnly = background === 'none' && !clipping(specs) && personNeeded(specs);
+    if (background !== 'none' || (personNeeded(specs) && (!stripOnly || !maskImage)) || (fitting(specs) && frameIndex % FIT_EVERY === 2)) segment();
+    const personReady = masked || (stripOnly && maskImage !== null);
+    lastMasked = personReady;
+    const view = background === 'none' || masked ? follow(frame, w, h, now, specs, masked) : null;
+    let ranHair = false;
+    const hairTracker = hairModel.value;
+    const still = calm >= CALM_FRAMES;
+    const hairEvery = still ? HAIR_EVERY * (frameCost > BUDGET_MS ? 3 : 2) : HAIR_EVERY;
+    const stale = view !== null && hair.ready() && hair.stale(view);
+    if (view && hairTracker && specs.some(needsHair) && (frameIndex % hairEvery === 0 || !hair.ready() || stale)) {
+      const started = performance.now();
+      ranHair = hair.capture(frame, w, h, view, hairTracker, now);
+      stats.hair += performance.now() - started;
     }
+    const poseTracker = poseModel.value;
+    let ranPose = false;
+    if (poseTracker && !ranHair && specs.some(needsPose) && (frameIndex % (still ? HAIR_EVERY * 2 : HAIR_EVERY) === 1 || poseRuns === 0)) {
+      runPose(frame, w, h, now, poseTracker);
+      ranPose = true;
+    }
+    const wantedStrip = stripModeOf(specs);
+    stripWanted = wantedStrip ? `${wantedStrip}|${background !== 'none'}` : '';
+    const body = view && (wantedStrip || specs.some(needsPose)) ? shoulders.frame(view, now) : null;
+    const urgent = stripWanted !== stripKey || (stale && ranHair);
+    if (view && wantedStrip && body && maskImage && hair.ready() && (urgent || (!ranHair && !ranPose)) && (hair.version() !== strippedVersion || stripWanted !== stripKey)) {
+      if (!masked && stripOnly) segment();
+      const started = performance.now();
+      hair.strip(view, { mode: wantedStrip, person: maskImage, body, backdrop: background !== 'none', moved: stale && ranHair, width: w, height: h });
+      stats.strip += performance.now() - started;
+      stripKey = stripWanted;
+      strippedVersion = hair.version();
+    }
+    const states = new Map(specs.map((spec) => [spec.id, assess(spec, specs, personReady)] as const));
+    for (const id of revealed) if (!states.has(id)) revealed.delete(id);
+    const newcomers = specs.filter((spec) => !revealed.has(spec.id) && states.get(spec.id) !== 'failed');
+    if (newcomers.every((spec) => states.get(spec.id) === 'ready')) for (const spec of newcomers) revealed.add(spec.id);
+    const shown = specs.filter((spec) => revealed.has(spec.id) && states.get(spec.id) === 'ready');
+    const stripMode = stripModeOf(shown);
+    const opacity = faceAlpha * faceAlpha * (3 - 2 * faceAlpha);
+    const stripped = view && stripMode && stripKey !== '' && faceAlpha > 0 ? view : null;
+    const extras: Extras = { body, stripMode };
+    stats.skin = hair.skinSource();
+    stats.body = body ? (shoulders.trusted() ? 'pose' : 'face') : '';
 
     if (background === 'none') {
       out.drawImage(frame, 0, 0, w, h);
-      decorate(frame, w, h, now, specs, masked ? maskImage : null);
+      if (stripped) hair.paint(out, stripped, opacity, false);
+      decorate(frame, w, h, now, view, shown, masked ? maskImage : null, extras);
     } else if (masked) {
       backdrop(frame, w, h);
-      cutOut(frame, w, h);
-      decorate(frame, w, h, now, specs, maskImage);
+      cutOut(frame, w, h, stripped, opacity);
+      if (stripped) hair.paint(out, stripped, opacity, false);
+      decorate(frame, w, h, now, view, shown, maskImage, extras);
     } else {
       out.drawImage(blurred(frame, w, h, true), 0, 0, w, h);
       hide();
@@ -516,6 +709,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
 
     publish();
     const spent = performance.now() - now;
+    frameCost += (spent - frameCost) * LOAD_RATE;
     stats.frames += 1;
     stats.busy += spent;
     stats.worst = Math.max(stats.worst, spent);
@@ -555,7 +749,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
   };
 
   const fromProcessor = (ProcessorClass: Processor): (() => void) => {
-    const reader = new ProcessorClass({ track: sourceTrack }).readable.getReader();
+    const reader = new ProcessorClass({ track: sourceTrack, maxBufferSize: 1 }).readable.getReader();
     let received = 0;
     let seen = 0;
     let quiet = 0;
@@ -589,6 +783,10 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     })();
     return () => {
       window.clearInterval(watchdog);
+      void reader
+        .read()
+        .then(({ value }) => value?.close())
+        .catch(() => undefined);
       void reader.cancel().catch(() => undefined);
       fallback?.();
     };
@@ -604,6 +802,8 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       if (added) {
         overlayFailed = false;
         tracker.reset();
+        hairModel.reset();
+        poseModel.reset();
       }
       if (next.background !== settings.background && next.background !== 'none') segmenter.reset();
       settings = next;

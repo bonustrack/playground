@@ -10,18 +10,24 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HoverTip } from '../components/Tips';
 import {
+  applyLook,
   BACKGROUNDS,
   backgroundThumb,
   FILTER_SLOTS,
   FILTERS,
   filterThumb,
   HAIR_COLORS,
+  LOOKS,
+  lookOn,
+  lookThumb,
   rampOf,
   shrinkImage,
+  tintOf,
   TINT_CONTRAST,
   toggleFilter,
   type BackgroundId,
   type EffectSettings,
+  type FilterId,
   type FilterSlot,
   type HairColor,
 } from '../effects/settings';
@@ -462,7 +468,10 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
     };
   }, [notice]);
 
-  const colorOf = (slot: FilterSlot): HairColor | undefined => (slot === 'hair' ? settings.hairColor : slot === 'beard' || slot === 'mustache' ? settings.beardColor : undefined);
+  const colorOf = (id: FilterId): HairColor | undefined => {
+    const tint = tintOf(id);
+    return tint === 'hair' ? settings.hairColor : tint === 'beard' ? settings.beardColor : undefined;
+  };
   const swatches: Partial<Record<FilterSlot, React.ReactNode>> = {
     hair: (
       <Swatches
@@ -586,6 +595,25 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
             />
           ) : null}
         </div>
+        {supported && LOOKS.length > 0 ? (
+          <Section title="Looks" thumbs={LOOKS.map((look) => lookThumb(look.id))} count={LOOKS.length}>
+            {LOOKS.map((look) => (
+              <Tile
+                key={look.id}
+                label={look.label}
+                selected={lookOn(settings.filters, look)}
+                pending={look.filters.some((id) => pending.has(id))}
+                failed={look.filters.some((id) => failed.has(id))}
+                backdrop={itemBackdrop}
+                onPress={() => {
+                  onChange({ ...settings, filters: applyLook(settings.filters, look) });
+                }}
+              >
+                <Thumb src={lookThumb(look.id)} />
+              </Tile>
+            ))}
+          </Section>
+        ) : null}
         {supported ? (
           FILTER_SLOTS.map((slot) => {
             const options = FILTERS.filter((option) => option.slot === slot.id);
@@ -603,7 +631,7 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
                       onChange({ ...settings, filters: toggleFilter(settings.filters, option.id) });
                     }}
                   >
-                    <Thumb src={filterThumb(option.id)} color={colorOf(slot.id)} />
+                    <Thumb src={filterThumb(option.id)} color={colorOf(option.id)} />
                   </Tile>
                 ))}
               </Section>

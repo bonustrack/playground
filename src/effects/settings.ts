@@ -25,6 +25,7 @@ export const backgroundThumb = (id: BackgroundId): string => `./backgrounds/thum
 export const FILTER_SLOTS = [
   { id: 'headwear', label: 'Hats and hoods' },
   { id: 'hair', label: 'Hair' },
+  { id: 'costume', label: 'Costumes' },
   { id: 'eyewear', label: 'Glasses' },
   { id: 'beard', label: 'Beard' },
   { id: 'mustache', label: 'Mustache' },
@@ -34,46 +35,132 @@ export const FILTER_SLOTS = [
 
 export type FilterSlot = (typeof FILTER_SLOTS)[number]['id'];
 
+export type Tint = 'hair' | 'beard';
+
+interface FilterOption {
+  id: string;
+  slot: FilterSlot;
+  label: string;
+  tint?: Tint;
+}
+
 export const FILTERS = [
   { id: 'cap', slot: 'headwear', label: 'Cap' },
   { id: 'cap-back', slot: 'headwear', label: 'Cap worn backwards' },
   { id: 'bob', slot: 'headwear', label: 'Bucket hat' },
   { id: 'hood', slot: 'headwear', label: 'Hood' },
-  { id: 'hair-long', slot: 'hair', label: 'Long hair' },
-  { id: 'hair-short', slot: 'hair', label: 'Short hair' },
+  { id: 'beanie', slot: 'headwear', label: 'Beanie' },
+  { id: 'fedora', slot: 'headwear', label: 'Fedora' },
+  { id: 'cowboy-hat', slot: 'headwear', label: 'Cowboy hat' },
+  { id: 'top-hat', slot: 'headwear', label: 'Top hat' },
+  { id: 'beret', slot: 'headwear', label: 'Beret' },
+  { id: 'flat-cap', slot: 'headwear', label: 'Flat cap' },
+  { id: 'straw-hat', slot: 'headwear', label: 'Straw hat' },
+  { id: 'wizard-hat', slot: 'headwear', label: 'Wizard hat' },
+  { id: 'santa-hat', slot: 'headwear', label: 'Santa hat' },
+  { id: 'crown', slot: 'headwear', label: 'Gold crown' },
+  { id: 'tiara', slot: 'headwear', label: 'Tiara' },
+  { id: 'knight-helmet', slot: 'headwear', label: 'Knight helmet' },
+  { id: 'viking-helmet', slot: 'headwear', label: 'Viking helmet' },
+  { id: 'chainmail-coif', slot: 'headwear', label: 'Chainmail coif' },
+  { id: 'monk-hood', slot: 'headwear', label: 'Monk hood' },
+  { id: 'cloak-hood', slot: 'headwear', label: 'Fur cloak hood' },
+  { id: 'parka-hood', slot: 'headwear', label: 'Parka hood' },
+  { id: 'jester-hat', slot: 'headwear', label: 'Jester hat' },
+  { id: 'pirate-hat', slot: 'headwear', label: 'Pirate hat' },
+  { id: 'musketeer-hat', slot: 'headwear', label: 'Musketeer hat' },
+  { id: 'chef-hat', slot: 'headwear', label: 'Chef hat' },
+  { id: 'samurai-helmet', slot: 'headwear', label: 'Samurai helmet' },
+  { id: 'bald', slot: 'hair', label: 'Bald' },
+  { id: 'hair-long', slot: 'hair', label: 'Long hair', tint: 'hair' },
+  { id: 'hair-short', slot: 'hair', label: 'Short hair', tint: 'hair' },
+  { id: 'hair-buzz', slot: 'hair', label: 'Buzz cut', tint: 'hair' },
+  { id: 'hair-afro', slot: 'hair', label: 'Afro', tint: 'hair' },
+  { id: 'hair-curly', slot: 'hair', label: 'Curly hair', tint: 'hair' },
+  { id: 'hair-bun', slot: 'hair', label: 'Man bun', tint: 'hair' },
+  { id: 'hair-ponytail', slot: 'hair', label: 'Ponytail', tint: 'hair' },
+  { id: 'hair-mohawk', slot: 'hair', label: 'Mohawk', tint: 'hair' },
+  { id: 'hair-pompadour', slot: 'hair', label: 'Pompadour', tint: 'hair' },
+  { id: 'hair-mullet', slot: 'hair', label: 'Mullet', tint: 'hair' },
+  { id: 'hair-braids', slot: 'hair', label: 'Box braids', tint: 'hair' },
+  { id: 'hair-dreads', slot: 'hair', label: 'Dreadlocks', tint: 'hair' },
+  { id: 'hair-pixie', slot: 'hair', label: 'Pixie cut', tint: 'hair' },
+  { id: 'hair-wavy', slot: 'hair', label: 'Long wavy hair', tint: 'hair' },
+  { id: 'hair-bob', slot: 'hair', label: 'Bob cut', tint: 'hair' },
+  { id: 'hair-slick', slot: 'hair', label: 'Slicked back', tint: 'hair' },
+  { id: 'costume-knight', slot: 'costume', label: 'Knight armour' },
+  { id: 'costume-king', slot: 'costume', label: 'King robe' },
+  { id: 'costume-queen', slot: 'costume', label: 'Queen gown' },
+  { id: 'costume-monk', slot: 'costume', label: 'Monk robe' },
+  { id: 'costume-peasant', slot: 'costume', label: 'Peasant tunic' },
+  { id: 'costume-jester', slot: 'costume', label: 'Jester costume' },
+  { id: 'costume-pirate', slot: 'costume', label: 'Pirate coat' },
+  { id: 'costume-musketeer', slot: 'costume', label: 'Musketeer tunic' },
+  { id: 'costume-viking', slot: 'costume', label: 'Viking furs' },
+  { id: 'costume-samurai', slot: 'costume', label: 'Samurai armour' },
+  { id: 'costume-astronaut', slot: 'costume', label: 'Astronaut suit' },
+  { id: 'costume-tuxedo', slot: 'costume', label: 'Tuxedo' },
+  { id: 'costume-suit', slot: 'costume', label: 'Suit and tie' },
+  { id: 'costume-chef', slot: 'costume', label: 'Chef jacket' },
+  { id: 'costume-lab-coat', slot: 'costume', label: 'Lab coat' },
   { id: 'glasses-black', slot: 'eyewear', label: 'Black frames' },
   { id: 'glasses-round', slot: 'eyewear', label: 'Round metal frames' },
   { id: 'aviators', slot: 'eyewear', label: 'Aviator sunglasses' },
   { id: 'wayfarers', slot: 'eyewear', label: 'Wayfarer sunglasses' },
-  { id: 'beard-full', slot: 'beard', label: 'Full beard' },
-  { id: 'beard-boxed', slot: 'beard', label: 'Short boxed beard' },
-  { id: 'beard-ducktail', slot: 'beard', label: 'Ducktail beard' },
-  { id: 'beard-viking', slot: 'beard', label: 'Viking beard with braids' },
-  { id: 'beard-circle', slot: 'beard', label: 'Circle beard' },
-  { id: 'beard-balbo', slot: 'beard', label: 'Balbo beard' },
-  { id: 'beard-vandyke', slot: 'beard', label: 'Van Dyke' },
-  { id: 'beard-goatee', slot: 'beard', label: 'Goatee' },
-  { id: 'beard-muttonchops', slot: 'beard', label: 'Mutton chops' },
-  { id: 'beard-chinstrap', slot: 'beard', label: 'Chin strap' },
-  { id: 'beard-soulpatch', slot: 'beard', label: 'Soul patch' },
-  { id: 'beard-stubble', slot: 'beard', label: 'Stubble' },
-  { id: 'mustache-chevron', slot: 'mustache', label: 'Chevron mustache' },
-  { id: 'mustache-handlebar', slot: 'mustache', label: 'Handlebar mustache' },
-  { id: 'mustache-walrus', slot: 'mustache', label: 'Walrus mustache' },
-  { id: 'mustache-horseshoe', slot: 'mustache', label: 'Horseshoe mustache' },
-  { id: 'mustache-imperial', slot: 'mustache', label: 'Imperial mustache' },
-  { id: 'mustache-english', slot: 'mustache', label: 'English mustache' },
-  { id: 'mustache-dali', slot: 'mustache', label: 'Dali mustache' },
-  { id: 'mustache-fumanchu', slot: 'mustache', label: 'Fu Manchu mustache' },
-  { id: 'mustache-pencil', slot: 'mustache', label: 'Pencil mustache' },
+  { id: 'beard-full', slot: 'beard', label: 'Full beard', tint: 'beard' },
+  { id: 'beard-boxed', slot: 'beard', label: 'Short boxed beard', tint: 'beard' },
+  { id: 'beard-ducktail', slot: 'beard', label: 'Ducktail beard', tint: 'beard' },
+  { id: 'beard-viking', slot: 'beard', label: 'Viking beard with braids', tint: 'beard' },
+  { id: 'beard-circle', slot: 'beard', label: 'Circle beard', tint: 'beard' },
+  { id: 'beard-balbo', slot: 'beard', label: 'Balbo beard', tint: 'beard' },
+  { id: 'beard-vandyke', slot: 'beard', label: 'Van Dyke', tint: 'beard' },
+  { id: 'beard-goatee', slot: 'beard', label: 'Goatee', tint: 'beard' },
+  { id: 'beard-muttonchops', slot: 'beard', label: 'Mutton chops', tint: 'beard' },
+  { id: 'beard-chinstrap', slot: 'beard', label: 'Chin strap', tint: 'beard' },
+  { id: 'beard-soulpatch', slot: 'beard', label: 'Soul patch', tint: 'beard' },
+  { id: 'beard-stubble', slot: 'beard', label: 'Stubble', tint: 'beard' },
+  { id: 'mustache-chevron', slot: 'mustache', label: 'Chevron mustache', tint: 'beard' },
+  { id: 'mustache-handlebar', slot: 'mustache', label: 'Handlebar mustache', tint: 'beard' },
+  { id: 'mustache-walrus', slot: 'mustache', label: 'Walrus mustache', tint: 'beard' },
+  { id: 'mustache-horseshoe', slot: 'mustache', label: 'Horseshoe mustache', tint: 'beard' },
+  { id: 'mustache-imperial', slot: 'mustache', label: 'Imperial mustache', tint: 'beard' },
+  { id: 'mustache-english', slot: 'mustache', label: 'English mustache', tint: 'beard' },
+  { id: 'mustache-dali', slot: 'mustache', label: 'Dali mustache', tint: 'beard' },
+  { id: 'mustache-fumanchu', slot: 'mustache', label: 'Fu Manchu mustache', tint: 'beard' },
+  { id: 'mustache-pencil', slot: 'mustache', label: 'Pencil mustache', tint: 'beard' },
   { id: 'mask', slot: 'face', label: 'Surgical mask' },
   { id: 'cigarette', slot: 'mouth', label: 'Cigarette' },
   { id: 'joint', slot: 'mouth', label: 'Joint' },
-] as const;
+] as const satisfies readonly FilterOption[];
 
 export type FilterId = (typeof FILTERS)[number]['id'];
 
 export const filterThumb = (id: FilterId): string => `./effects/thumbs/${id}.webp`;
+
+export const tintOf = (id: FilterId): Tint | undefined => (FILTERS as readonly FilterOption[]).find((option) => option.id === id)?.tint;
+
+export interface Look {
+  id: string;
+  label: string;
+  filters: readonly FilterId[];
+}
+
+export const LOOKS: readonly Look[] = [
+  { id: 'look-king', label: 'Medieval king', filters: ['crown', 'costume-king', 'beard-full'] },
+  { id: 'look-queen', label: 'Medieval queen', filters: ['tiara', 'costume-queen', 'hair-wavy'] },
+  { id: 'look-knight', label: 'Knight', filters: ['knight-helmet', 'costume-knight'] },
+  { id: 'look-monk', label: 'Monk', filters: ['monk-hood', 'costume-monk'] },
+  { id: 'look-jester', label: 'Jester', filters: ['jester-hat', 'costume-jester'] },
+  { id: 'look-peasant', label: 'Peasant', filters: ['straw-hat', 'costume-peasant', 'beard-stubble'] },
+  { id: 'look-viking', label: 'Viking', filters: ['viking-helmet', 'costume-viking', 'beard-viking'] },
+  { id: 'look-pirate', label: 'Pirate captain', filters: ['pirate-hat', 'costume-pirate', 'beard-ducktail'] },
+  { id: 'look-musketeer', label: 'Musketeer', filters: ['musketeer-hat', 'costume-musketeer', 'hair-wavy', 'beard-vandyke'] },
+  { id: 'look-samurai', label: 'Samurai', filters: ['samurai-helmet', 'costume-samurai'] },
+  { id: 'look-gentleman', label: 'Gentleman', filters: ['top-hat', 'costume-tuxedo', 'mustache-handlebar'] },
+  { id: 'look-astronaut', label: 'Astronaut', filters: ['costume-astronaut', 'hair-short'] },
+];
+
+export const lookThumb = (id: string): string => `./effects/thumbs/${id}.webp`;
 
 export const HAIR_COLORS = [
   { id: 'brown', label: 'Brown', swatch: '#6a4731', ramp: null },
@@ -105,6 +192,13 @@ export function toggleFilter(filters: readonly FilterId[], id: FilterId): Filter
   if (filters.includes(id)) return filters.filter((other) => other !== id);
   const slot = slotOf(id);
   return [...filters.filter((other) => slotOf(other) !== slot), id];
+}
+
+export const lookOn = (filters: readonly FilterId[], look: Look): boolean => look.filters.every((id) => filters.includes(id));
+
+export function applyLook(filters: readonly FilterId[], look: Look): FilterId[] {
+  if (lookOn(filters, look)) return filters.filter((id) => !look.filters.includes(id));
+  return look.filters.reduce<FilterId[]>((kept, id) => (kept.includes(id) ? kept : toggleFilter(kept, id)), [...filters]);
 }
 
 export const clearEffects = (current: EffectSettings): EffectSettings => ({ ...current, background: 'none', filters: [] });

@@ -1,4 +1,4 @@
-import { FaceLandmarker, ImageSegmenter, type NormalizedLandmark } from '@mediapipe/tasks-vision';
+import { FaceLandmarker, ImageSegmenter, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
 
@@ -48,10 +48,10 @@ function clock(): () => number {
   };
 }
 
-async function createSegmenter(): Promise<Tracker<PersonMask>> {
+async function createSegmenter(model: string, last: boolean): Promise<Tracker<PersonMask>> {
   const segmenter = await withDelegates((delegate) =>
     ImageSegmenter.createFromOptions(FILESET, {
-      baseOptions: { modelAssetPath: './models/selfie_segmenter.tflite', delegate },
+      baseOptions: { modelAssetPath: model, delegate },
       runningMode: 'VIDEO',
       outputCategoryMask: false,
       outputConfidenceMasks: true,
@@ -62,13 +62,45 @@ async function createSegmenter(): Promise<Tracker<PersonMask>> {
     run: (frame) => {
       let mask: PersonMask | null = null;
       segmenter.segmentForVideo(frame, tick(), (result) => {
-        const confidence = result.confidenceMasks?.[0];
+        const masks = result.confidenceMasks ?? [];
+        const confidence = masks[last ? masks.length - 1 : 0];
         if (confidence) mask = { data: confidence.getAsFloat32Array().slice(), width: confidence.width, height: confidence.height };
       });
       return mask;
     },
     close: () => {
       segmenter.close();
+    },
+  };
+}
+
+export const BODY_POINTS = [0, 7, 8, 11, 12];
+
+async function createPoseLandmarker(): Promise<Tracker<Float32Array>> {
+  const landmarker = await withDelegates((delegate) =>
+    PoseLandmarker.createFromOptions(FILESET, {
+      baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
+      runningMode: 'VIDEO',
+      numPoses: 1,
+      outputSegmentationMasks: false,
+    }),
+  );
+  const tick = clock();
+  return {
+    run: (frame) => {
+      const marks = landmarker.detectForVideo(frame, tick()).landmarks[0];
+      if (!marks) return null;
+      const points = new Float32Array(BODY_POINTS.length * 3);
+      BODY_POINTS.forEach((index, slot) => {
+        const mark = marks[index];
+        points[slot * 3] = mark?.x ?? 0;
+        points[slot * 3 + 1] = mark?.y ?? 0;
+        points[slot * 3 + 2] = mark?.visibility ?? 0;
+      });
+      return points;
+    },
+    close: () => {
+      landmarker.close();
     },
   };
 }
@@ -92,6 +124,8 @@ async function createLandmarker(): Promise<Tracker<NormalizedLandmark[]>> {
 
 let segmenterLoad: Promise<Tracker<PersonMask>> | null = null;
 let faceLoad: Promise<Tracker<NormalizedLandmark[]>> | null = null;
+let hairLoad: Promise<Tracker<PersonMask>> | null = null;
+let poseLoad: Promise<Tracker<Float32Array>> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
@@ -101,7 +135,7 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export function loadSegmenter(): Promise<Tracker<PersonMask>> {
-  segmenterLoad ??= oneAtATime(createSegmenter).catch((error: unknown) => {
+  segmenterLoad ??= oneAtATime(() => createSegmenter('./models/selfie_segmenter.tflite', false)).catch((error: unknown) => {
     segmenterLoad = null;
     throw error;
   });
@@ -116,12 +150,44 @@ export function loadFaceTracker(): Promise<Tracker<NormalizedLandmark[]>> {
   return faceLoad;
 }
 
-export function releaseModels(): void {
-  for (const load of [segmenterLoad, faceLoad]) {
-    void load?.then((tracker) => {
+export function loadHairSegmenter(): Promise<Tracker<PersonMask>> {
+  hairLoad ??= oneAtATime(() => createSegmenter('./models/hair_segmenter.tflite', true)).catch((error: unknown) => {
+    hairLoad = null;
+    throw error;
+  });
+  return hairLoad;
+}
+
+export function loadPoseTracker(): Promise<Tracker<Float32Array>> {
+  poseLoad ??= oneAtATime(createPoseLandmarker).catch((error: unknown) => {
+    poseLoad = null;
+    throw error;
+  });
+  return poseLoad;
+}
+
+const close = (load: Promise<Tracker<unknown>> | null): void => {
+  void load
+    ?.then((tracker) => {
       tracker.close();
-    }).catch(() => undefined);
-  }
+    })
+    .catch(() => undefined);
+};
+
+export function releaseHair(): void {
+  close(hairLoad);
+  hairLoad = null;
+}
+
+export function releasePose(): void {
+  close(poseLoad);
+  poseLoad = null;
+}
+
+export function releaseModels(): void {
+  for (const load of [segmenterLoad, faceLoad]) close(load);
   segmenterLoad = null;
   faceLoad = null;
+  releaseHair();
+  releasePose();
 }

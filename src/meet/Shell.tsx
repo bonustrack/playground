@@ -10,7 +10,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import type { TranscriptLine } from '../board';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
-import { BACKGROUNDS, FILTER_SLOTS, FILTERS } from '../effects/settings';
+import { BACKGROUNDS, FILTER_SLOTS, FILTERS, LOOKS } from '../effects/settings';
 import { ICON_SIZE } from '../ui';
 import { downloadTranscript } from './Transcript';
 
@@ -132,6 +132,7 @@ export function TilesLoading({ panel = false }: { panel?: boolean }): React.Reac
           <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>Filters</span>
           <div className="pg-skeleton" style={{ width: 136, height: 32, borderRadius: 999, backgroundColor: palette.border }} />
         </div>
+        {LOOKS.length > 0 ? <SkeletonSection title="Looks" count={LOOKS.length} /> : null}
         {FILTER_SLOTS.map((slot) => (
           <SkeletonSection key={slot.id} title={slot.label} count={FILTERS.filter((option) => option.slot === slot.id).length} />
         ))}
