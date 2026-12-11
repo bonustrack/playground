@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react';
+import woodArt from 'virtual:public-sizes/chess/wood';
 import coincheArt from 'virtual:public-sizes/coinche/hero.webp';
 import croquisArt from 'virtual:public-sizes/croquis/hero.webp';
+import fourrowArt from 'virtual:public-sizes/fourrow/hero.webp';
 import misterWhiteArt from 'virtual:public-sizes/misterwhite/hero.webp';
 import pisteArt from 'virtual:public-sizes/piste/hero.webp';
 import pokerArt from 'virtual:public-sizes/poker/table.webp';
@@ -8,7 +10,7 @@ import presidentArt from 'virtual:public-sizes/president/hero.webp';
 import { lazyChunk } from '../loading/chunks';
 import type { ActivityProps } from './types';
 
-export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'files';
+export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'fourrow' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'files';
 
 export interface GenericActivityDefinition {
   name: string;
@@ -43,6 +45,14 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     players: '1–2',
     tint: '#8a5a2b',
     ...code('chess/Chess', () => import('../chess/Chess')),
+  },
+  fourrow: {
+    name: 'Four in a Row',
+    detail: 'Drop discs, line up four to win',
+    action: 'Play',
+    players: '1–2',
+    tint: '#a8642a',
+    ...code('fourrow/FourRow', () => import('../fourrow/FourRow'), { ...fourrowArt, ...woodArt }),
   },
   misterwhite: {
     name: 'Mister White',

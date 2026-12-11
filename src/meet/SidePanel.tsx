@@ -3,6 +3,7 @@ import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radiu
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconAnonymous } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAnonymous';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
+import { IconDotGrid3x3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid3x3';
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
 import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
@@ -62,6 +63,7 @@ function AttachmentsLoading({ count }: { count: number }): React.ReactElement {
 const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']> = {
   poker: IconFlashcards,
   chess: IconCrown,
+  fourrow: IconDotGrid3x3,
   misterwhite: IconAnonymous,
   bataille: IconHand5Finger,
   president: IconTrophy,
