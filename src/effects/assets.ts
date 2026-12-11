@@ -36,6 +36,7 @@ export interface AssetSpec {
   ears?: Vec2;
   strip?: 'all' | 'outside';
   under?: FilterId;
+  shaved?: number;
   behindHair?: true;
   shadow?: { offset: number; opacity: number; blur: number };
   fade?: { top?: number; bottom?: number; left?: number; right?: number };
@@ -147,6 +148,7 @@ export type Kind = keyof typeof KINDS;
 const item = (id: FilterId, kind: Kind, size: Vec2, at: AssetSpec['pins'], extra: Partial<Preset> = {}): AssetSpec => ({ id, size, pins: at, ...KINDS[kind], ...extra });
 
 const OPENING_INSET = 0.1;
+const HOOD_INSET = 0.17;
 
 const inset = (spec: AssetSpec, amount = OPENING_INSET): AssetSpec => {
   const sides = [...spec.pins].sort((p, q) => p[0][0] - q[0][0]);
@@ -166,7 +168,7 @@ const inset = (spec: AssetSpec, amount = OPENING_INSET): AssetSpec => {
 };
 
 export const ASSETS: Record<FilterId, AssetSpec> = {
-  hood: item('hood', 'hood', [760, 1075], pins([263, 256, -1.32, 0.49], [498, 256, 1.32, 0.49], [380, 113, 0, -1.12]), {
+  hood: inset(item('hood', 'hood', [760, 1075], pins([263, 256, -1.32, 0.49], [498, 256, 1.32, 0.49], [380, 113, 0, -1.12]), {
     surface: HOODIE_SHELL,
     fade: { bottom: 0.04 },
     body: {
@@ -191,7 +193,7 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
     },
     clip: { from: 6, to: 6.5 },
     lining: { patch: [430, 700, 130, 180], shade: 0.45 },
-  }),
+  }), HOOD_INSET),
   cap: {
     id: 'cap',
     size: [640, 433],
@@ -277,14 +279,28 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   'hair-curly': inset(item('hair-curly', 'long-hair', [560, 560], pins([279, 120, 0, -0.95], [167.5, 239, -1.05, 0.171], [390.5, 239, 1.05, 0.171]), { body: { from: 1.5, to: 3.2, drape: true }, grid: [14, 16] })),
   'hair-bun': item('hair-bun', 'short-hair', [600, 628], pins([297, 408, 0, -0.86], [59.5, 544, -1.07, -0.25], [533.5, 544, 1.07, -0.25]), { surface: { kind: 'shell', center: [0, -0.3, 0.95], radius: [1.15, 2.3, 1.3], wrap: 0.6 }, grid: [16, 16] }),
   'hair-ponytail': item('hair-ponytail', 'long-hair', [560, 1075], pins([343, 208, 0, -0.86], [190.5, 295, -1.07, -0.25], [494.5, 295, 1.07, -0.25]), { body: { from: 1.2, to: 3.2, drape: true }, grid: [14, 26] }),
-  'hair-mohawk': item('hair-mohawk', 'short-hair', [400, 769], pins([56, 752, -0.6, -0.78], [340, 752, 0.6, -0.78]), { grid: [10, 20], fade: { left: 0.14, right: 0.14, bottom: 0.2 }, under: 'hair-buzz' }),
+  'hair-mohawk': item('hair-mohawk', 'short-hair', [400, 769], pins([56, 752, -0.6, -0.78], [340, 752, 0.6, -0.78]), { grid: [10, 20], fade: { left: 0.14, right: 0.14, bottom: 0.2 }, under: 'hair-buzz', shaved: 0.5 }),
   'hair-pompadour': inset(
     item('hair-pompadour', 'short-hair', [600, 526], pins([296, 234, 0, -0.86], [97.5, 347, -1.07, -0.25], [493.5, 347, 1.07, -0.25]), { surface: { kind: 'shell', center: [0, -0.3, 0.95], radius: [1.15, 2.1, 1.3], wrap: 0.6 } }),
     0.2,
   ),
   'hair-mullet': inset(item('hair-mullet', 'short-hair', [560, 833], pins([280, 244, 0, -0.86], [109.5, 341, -1.07, -0.25], [449.5, 341, 1.07, -0.25]), { body: { from: 1.4, to: 3, drape: true }, grid: [16, 22] })),
   'hair-braids': inset(item('hair-braids', 'long-hair', [560, 987], pins([282, 93, 0, -0.95], [162.5, 213, -1.05, 0.109], [400.5, 213, 1.05, 0.109]), { grid: [14, 26], rows: [[6, -1.92], [93, -0.95], [213, 0.109]] })),
-  'hair-dreads': inset(item('hair-dreads', 'long-hair', [560, 851], pins([279, 74, 0, -0.95], [186.5, 197, -1.05, 0.454], [370.5, 197, 1.05, 0.454]), { grid: [14, 24], rows: [[6, -1.92], [74, -0.95], [197, 0.454]] }), 0.22),
+  'hair-dreads': item('hair-dreads', 'long-hair', [560, 851], pins([279, 74, 0, -0.95], [186.5, 197, -1.05, 0.454], [370.5, 197, 1.05, 0.454]), {
+    grid: [14, 24],
+    rows: [
+      [6, -1.92],
+      [74, -0.95],
+      [197, 0.454],
+    ],
+    columns: [
+      [0, -2.55],
+      [186.5, -0.88],
+      [370.5, 0.88],
+      [560, 2.55],
+    ],
+    shadow: { offset: 0.05, opacity: 0.34, blur: 5 },
+  }),
   'hair-pixie': item('hair-pixie', 'short-hair', [600, 580], pins([297, 338, 0, -0.6], [87.5, 407, -1.07, -0.25], [505.5, 407, 1.07, -0.25]), { grid: [16, 16] }),
   'hair-wavy': inset(item('hair-wavy', 'long-hair', [560, 898], pins([279, 103, 0, -0.95], [171.5, 265, -1.05, 0.632], [386.5, 265, 1.05, 0.632]), { grid: [14, 24] })),
   'hair-bob': inset(item('hair-bob', 'long-hair', [600, 626], pins([324, 149, 0, -0.95], [177.5, 328, -1.05, 0.337], [469.5, 328, 1.05, 0.337]), { body: { from: 1.9, to: 3.2, drape: true }, grid: [16, 18] })),
@@ -304,8 +320,8 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   'viking-helmet': item('viking-helmet', 'hat', [760, 436], pins([158, 424, -1.35, -0.6], [600, 424, 1.35, -0.6]), { shadow: HAT_SHADOW }),
   'chainmail-coif': item('chainmail-coif', 'helmet', [700, 910], pins([227, 323, -1.22, 0.66], [471, 323, 1.22, 0.66], [360, 162, 0.11, -0.95])),
   'monk-hood': item('monk-hood', 'hood', [760, 1140], pins([251, 411, -1.34, 0.89], [508, 411, 1.34, 0.89], [379, 218, 0, -1.12])),
-  'cloak-hood': item('cloak-hood', 'hood', [760, 1140], pins([255, 287, -1.3, 0.3], [504, 287, 1.3, 0.3], [385, 151, 0.05, -1.12]), { lining: { patch: [90, 780, 120, 160], shade: 0.55 } }),
-  'parka-hood': item('parka-hood', 'hood', [760, 1129], pins([206, 398, -1.4, 0.38], [550, 398, 1.4, 0.38], [370, 213, -0.07, -1.12]), { lining: { patch: [500, 840, 120, 150], shade: 0.5 } }),
+  'cloak-hood': inset(item('cloak-hood', 'hood', [760, 1140], pins([255, 287, -1.3, 0.3], [504, 287, 1.3, 0.3], [385, 151, 0.05, -1.12]), { lining: { patch: [90, 780, 120, 160], shade: 0.55 } }), HOOD_INSET),
+  'parka-hood': inset(item('parka-hood', 'hood', [760, 1129], pins([206, 398, -1.4, 0.38], [550, 398, 1.4, 0.38], [370, 213, -0.07, -1.12]), { lining: { patch: [500, 840, 120, 150], shade: 0.5 } }), HOOD_INSET + 0.06),
   'jester-hat': item('jester-hat', 'hat', [760, 506], pins([180, 500, -1.35, -0.5], [578, 500, 1.35, -0.5])),
   'pirate-hat': item('pirate-hat', 'hat', [640, 333], pins([62, 292, -1.45, -0.7], [578, 292, 1.45, -0.7]), { surface: { kind: 'shell', center: [0, -0.3, 1.35], radius: [2, 1.8, 1.7] }, shadow: HAT_SHADOW }),
   'musketeer-hat': item('musketeer-hat', 'hat', [760, 465], pins([178, 402, -1.3, -0.85], [588, 388, 1.3, -0.85]), { surface: { kind: 'shell', center: [0, -0.3, 1.35], radius: [2.6, 1.8, 1.7] }, shadow: HAT_SHADOW }),

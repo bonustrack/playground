@@ -27,7 +27,7 @@ const MOVED_SCALE = 0.06;
 const MOVED_TURN = 0.08;
 const OUTSIDE = '#b4b4b4';
 const FEATHER = 3;
-const SKULL = { y: -0.4, depth: 0.95, wide: 1.2, tall: 1.37, low: 0.35, shade: 0.25 };
+const SKULL = { y: -0.4, depth: 0.95, wide: 1.1, tall: 1.37, low: 0.35, shade: 0.25 };
 const CROWN = -1.45;
 const BROW = -0.55;
 const HAIRLINE_BAND = 0.25;
@@ -43,6 +43,9 @@ const COLUMN_LEAST = 6;
 const COLUMN_SKIP = 2;
 const COLUMN_GAIN = [0.65, 1.2] as const;
 const COLUMN_BLUR = 0.25;
+const ABOVE_SKIP = 2;
+const CHEST = [3, 5.8, 1.4] as const;
+const TONE_LEAST = 30;
 
 export type StripMode = 'all' | 'outside';
 
@@ -408,6 +411,44 @@ function fillRows(
   }
 }
 
+function fillFromAbove(color: Float32Array, known: Float32Array, out: Float32Array, side: Float32Array, width: number, height: number): void {
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let last = -Infinity;
+    for (let x = 0; x < width; x++) {
+      if (at(known, row + x) > 0) last = x;
+      side[row + x] = x - last;
+    }
+    last = Infinity;
+    for (let x = width - 1; x >= 0; x--) {
+      if (at(known, row + x) > 0) last = x;
+      side[row + x] = Math.min(at(side, row + x), last - x);
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let near = -1;
+    let run = 0;
+    let since = 0;
+    for (let y = 0; y < height; y++) {
+      const spot = y * width + x;
+      if (at(known, spot) > 0) {
+        run = since === 0 && near >= 0 ? run + 1 : 1;
+        near = spot;
+        since = 0;
+        continue;
+      }
+      since += 1;
+      if (near < 0) continue;
+      const skip = Math.min(ABOVE_SKIP, run - 1);
+      const from = near - skip * width;
+      const up = since + skip;
+      const across = at(side, spot);
+      const weight = Number.isFinite(across) ? (across * across) / (across * across + up * up) : 1;
+      for (let channel = 0; channel < 3; channel++) out[spot * 3 + channel] = at(out, spot * 3 + channel) + (at(color, from * 3 + channel) - at(out, spot * 3 + channel)) * weight;
+    }
+  }
+}
+
 const lum = (rgb: readonly number[]): number => 0.299 * at(rgb, 0) + 0.587 * at(rgb, 1) + 0.114 * at(rgb, 2);
 
 function typical(list: Rgb[], least: number): Rgb | null {
@@ -440,6 +481,7 @@ export function createHair(): Hair {
   const wider = new Float32Array(count);
   const soft = new Float32Array(count);
   const fringe = new Float32Array(count);
+  const edgeMask = new Float32Array(count);
   const domeFall = new Float32Array(count);
   const faceFine = new Float32Array(count);
   const stripSoft = new Float32Array(count);
@@ -474,6 +516,8 @@ export function createHair(): Hair {
   const plateTap = newTap();
   const field = new Uint8Array(STRIP * 4);
   const columnGain = new Float32Array(STRIP).fill(1);
+  const strandTone = new Float32Array(3);
+  const underTone = new Float32Array(4);
   const columnLevel = new Float32Array(SIZE);
   const columnScratch = new Float32Array(SIZE);
   const fillPixels = patchCtx.createImageData(SIZE, SIZE);
@@ -487,6 +531,7 @@ export function createHair(): Hair {
   let plateKnown: Float32Array | null = null;
   let plateFilled = new Float32Array(0);
   let plateScratch = new Float32Array(0);
+  let plateSide = new Float32Array(0);
   let plateHeight = 0;
   let head: Head | null = null;
   let capturedAt = -Infinity;
@@ -514,6 +559,7 @@ export function createHair(): Hair {
     bareScore = 0;
     plate = null;
     plateKnown = null;
+    underTone.fill(0);
   };
 
   const toCrop = (pose: Pose, index: number, size: number): [number, number] => {
@@ -646,6 +692,29 @@ export function createHair(): Hair {
     fieldVersion += 1;
   };
 
+  const sampleTones = (source: Uint8ClampedArray, frameWidth: number, frameHeight: number, ta: number, tb: number, tc: number, td: number, te: number, tf: number): void => {
+    const unit = SIZE / SPAN;
+    const strands: Rgb[] = [];
+    const top: Rgb[] = [];
+    const color = (spot: number): Rgb => [at(source, spot * 4) / 255, at(source, spot * 4 + 1) / 255, at(source, spot * 4 + 2) / 255];
+    for (let y = 1; y < SIZE; y += 3) {
+      const hy = y / unit - TOP;
+      for (let x = 1; x < SIZE; x += 3) {
+        const spot = y * SIZE + x;
+        if (at(smooth, spot) > 0.9) strands.push(color(spot));
+        else if (hy > CHEST[0] && hy < CHEST[1] && Math.abs(x / unit - LEFT) < CHEST[2] && at(wide, spot) < 0.05) {
+          const fx = ta * x + tc * y + te;
+          const fy = tb * x + td * y + tf;
+          if (fx >= 0 && fy >= 0 && fx < frameWidth && fy < frameHeight) top.push(color(spot));
+        }
+      }
+    }
+    const hairTone = typical(strands, TONE_LEAST);
+    const topTone = typical(top, TONE_LEAST);
+    if (hairTone) strandTone.set(hairTone);
+    underTone.set(topTone && hairTone ? [...topTone, 1] : [0, 0, 0, 0]);
+  };
+
   const leastHairy = (pose: Pose): Rgb | null => {
     const patches = [...FOREHEAD, ...CHEEKS].flatMap((index) => {
       const found = patchAt(pose, index);
@@ -731,6 +800,8 @@ export function createHair(): Hair {
     soften(soft, scratch, SIZE, FEATHER);
     fringe.set(wide);
     soften(fringe, scratch, SIZE, 1);
+    edgeMask.set(smooth);
+    soften(edgeMask, scratch, SIZE, 1);
     stripSoft.set(wider);
     soften(stripSoft, scratch, SIZE, FEATHER);
     stripFringe.set(wider);
@@ -744,11 +815,12 @@ export function createHair(): Hair {
         const edge = x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1;
         const dome = Math.max(smoothstep(0.3, 0.6, at(wide, spot)), zone * smoothstep(0.04, 0.96, at(soft, spot)), y > 0 ? at(domeFall, spot - SIZE) - fall : 0);
         domeFall[spot] = dome;
-        mask[spot * 2] = edge ? 0 : Math.round(at(smooth, spot) * 255);
+        mask[spot * 2] = edge ? 0 : Math.round(at(edgeMask, spot) * 255);
         mask[spot * 2 + 1] = edge ? 0 : Math.round(dome * 255);
       }
     }
     pixels = cropCtx.getImageData(0, 0, SIZE, SIZE).data;
+    sampleTones(pixels, frameWidth, frameHeight, ta, tb, tc, td, te, tf);
     head = current;
     capturedAt = now;
     version += 1;
@@ -822,6 +894,7 @@ export function createHair(): Hair {
       plateLevels = pyramid(PLATE, height);
       plateFilled = new Float32Array(PLATE * height * 3);
       plateScratch = new Float32Array(PLATE * height * 3);
+      plateSide = new Float32Array(PLATE * height);
     }
     const { person } = input;
     const scaleX = input.width / PLATE;
@@ -858,6 +931,7 @@ export function createHair(): Hair {
       }
     }
     fillRows(plate, plateKnown, pullPush(plateLevels), PLATE, height, plateFilled, plateScratch, 2);
+    fillFromAbove(plate, plateKnown, plateFilled, plateSide, PLATE, height);
     return plateFilled;
   };
 
@@ -1074,6 +1148,8 @@ export function createHair(): Hair {
         fieldWidth: STRIP,
         fieldVersion,
         map: [k * cos, k * sin, -k * (cos * x + sin * y) + LEFT / SPAN, -k * sin, k * cos, k * (sin * x - cos * y) + TOP / SPAN],
+        under: underTone,
+        strands: strandTone,
       };
     },
     skin: () => (skinMid ? { mid: skinMid, side: sideLight } : null),

@@ -33,6 +33,8 @@ uniform sampler2D frame;
 uniform highp vec3 hairX;
 uniform highp vec3 hairY;
 uniform highp float reach;
+uniform vec4 under;
+uniform vec3 strandTone;
 uniform float reveal;
 uniform highp vec3 side;
 uniform float clipping;
@@ -42,6 +44,7 @@ uniform float blur;
 uniform float opacity;
 uniform float tint;
 uniform float skin;
+uniform float uncover;
 uniform vec3 skinTone;
 uniform float lean;
 uniform float profile[16];
@@ -65,6 +68,15 @@ const vec2 RING[16] = vec2[16](
 float strandsAt(highp vec2 at) {
   return at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0 ? 0.0 : texture(hair, at).r;
 }
+vec3 chroma(vec3 c) {
+  return vec3(c / (c.r + c.g + c.b + 0.02));
+}
+float undertone(vec3 c) {
+  vec3 hue = chroma(c);
+  float top = distance(hue, chroma(under.rgb));
+  float level = dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(under.rgb, vec3(0.299, 0.587, 0.114)), 0.02);
+  return under.a * (1.0 - smoothstep(0.025, 0.05, top)) * smoothstep(0.015, 0.04, distance(hue, chroma(strandTone)) - top) * smoothstep(0.3, 0.45, level) * (1.0 - smoothstep(1.5, 1.9, level));
+}
 float matte(highp vec2 px, highp vec2 at, float p, out vec3 tone) {
   highp mat2 toHair = mat2(hairX.x, hairY.x, hairX.y, hairY.y);
   float lo = p;
@@ -79,7 +91,10 @@ float matte(highp vec2 px, highp vec2 at, float p, out vec3 tone) {
   highp vec2 uvPx = px / size;
   vec3 pixel = texture(frame, uvPx).rgb;
   tone = pixel;
-  if (lo > 0.95) return 1.0;
+  highp vec2 nudge = vec2(1.1) / size;
+  vec3 soft = (texture(frame, uvPx + nudge).rgb + texture(frame, uvPx - nudge).rgb + texture(frame, uvPx + vec2(nudge.x, -nudge.y)).rgb + texture(frame, uvPx - vec2(nudge.x, -nudge.y)).rgb) * 0.25;
+  vec3 probe = mix(pixel, soft, 0.7);
+  if (lo > 0.95) return 1.0 - undertone(probe);
   vec3 taps[16];
   float masks[16];
   float fw = 0.0;
@@ -92,12 +107,9 @@ float matte(highp vec2 px, highp vec2 at, float p, out vec3 tone) {
     fw += step(0.7, m);
     bw += step(m, 0.2);
   }
-  float prior = smoothstep(0.2, 0.6, p);
+  float prior = smoothstep(0.3, 0.72, p);
   if (fw < 1.0) return prior * 0.5 * fw;
-  if (bw < 1.0) return prior;
-  highp vec2 nudge = vec2(0.5) / size;
-  vec3 soft = (texture(frame, uvPx + nudge).rgb + texture(frame, uvPx - nudge).rgb + texture(frame, uvPx + vec2(nudge.x, -nudge.y)).rgb + texture(frame, uvPx - vec2(nudge.x, -nudge.y)).rgb) * 0.25;
-  vec3 probe = mix(pixel, soft, 0.5);
+  if (bw < 1.0) return prior * (1.0 - undertone(probe));
   vec3 fore = vec3(0.0);
   float fsum = 0.0;
   for (int k = 0; k < 16; k++) {
@@ -133,10 +145,10 @@ float matte(highp vec2 px, highp vec2 at, float p, out vec3 tone) {
   float length2 = dot(span, span);
   float sure = smoothstep(0.004, 0.03, length2) * (1.0 - smoothstep(0.004, 0.02, best));
   float to = max(0.45, 1.0 - 1.5 * spread / sqrt(max(length2, 0.0001)));
-  float a = clamp((t - 0.15) / (to - 0.15), 0.0, 1.0);
-  vec3 clean = mix(fore, clamp((pixel - (1.0 - t) * back) / max(t, 0.01), 0.0, 1.0), smoothstep(0.3, 0.8, t));
+  float a = smoothstep(0.1, to, t);
+  vec3 clean = mix(fore, clamp((probe - (1.0 - t) * back) / max(t, 0.01), 0.0, 1.0), smoothstep(0.3, 0.8, t));
   tone = mix(pixel, clean, sure);
-  return mix(prior, a, sure) * smoothstep(0.1, 0.45, p);
+  return mix(prior, a, sure * mix(0.45, 0.9, abs(2.0 * p - 1.0))) * smoothstep(0.25, 0.55, p);
 }
 float skinness(vec3 c) {
   float total = c.r + c.g + c.b + 0.001;
@@ -157,6 +169,20 @@ vec3 skinBlend(highp vec2 px, highp vec2 at, vec3 dome) {
     found += w;
   }
   return found > 0.5 ? mix(dome, sum / found, min(found / 10.0, 0.8) * zone) : dome;
+}
+float fold(float value, float from, float to) {
+  float span = to - from;
+  float t = mod(value - from, 2.0 * span);
+  return from + (t < span ? t : 2.0 * span - t);
+}
+float pores(highp vec2 at) {
+  highp vec2 head = vec2(fold(at.x * 9.0 - 4.5, -0.4, 0.4) + 4.5, fold(at.y * 9.0 - 3.0, -0.95, -0.68) + 3.0) / 9.0;
+  highp vec2 px = inverse(mat2(hairX.x, hairY.x, hairX.y, hairY.y)) * (head - vec2(hairX.z, hairY.z));
+  highp vec2 step = vec2(1.2) / size;
+  vec3 weights = vec3(0.299, 0.587, 0.114);
+  float level = dot(texture(frame, px / size).rgb, weights);
+  float around = dot(texture(frame, px / size + step).rgb + texture(frame, px / size - step).rgb + texture(frame, px / size + vec2(step.x, -step.y)).rgb + texture(frame, px / size - vec2(step.x, -step.y)).rgb, weights) * 0.25;
+  return mix(1.0, clamp(level / max(around, 0.02), 0.86, 1.14), 0.5 * (1.0 - smoothstep(0.0, 0.3, flatten)));
 }
 void main() {
   float keep = 1.0;
@@ -190,7 +216,16 @@ void main() {
     float t = clamp(dot(headX, spot), -1.0, 1.0);
     vec3 base = texture(field, clamp(at, 0.0, 1.0)).rgb * (1.0 + lean * t);
     rgb = min(base * s + range.y * max(s - 0.95, 0.0), vec3(1.0));
-    if (reach > 0.0) rgb = skinBlend(spot.xy, at, rgb);
+    if (reach > 0.0) {
+      highp vec2 near = vec2(1.0) / size;
+      highp vec2 here = spot.xy / size;
+      vec3 seen = (texture(frame, here).rgb * 2.0 + texture(frame, here + near).rgb + texture(frame, here - near).rgb + texture(frame, here + vec2(near.x, -near.y)).rgb + texture(frame, here - vec2(near.x, -near.y)).rgb) / 6.0;
+      float total = seen.r + seen.g + seen.b + 0.001;
+      float toneTotal = skinTone.r + skinTone.g + skinTone.b + 0.001;
+      float level = dot(seen, vec3(0.299, 0.587, 0.114)) / max(dot(skinTone, vec3(0.299, 0.587, 0.114)), 0.02);
+      float bare = (1.0 - smoothstep(0.02, 0.04, abs(seen.r / total - skinTone.r / toneTotal) + abs(seen.g / total - skinTone.g / toneTotal))) * smoothstep(0.7, 0.85, level) * (1.0 - smoothstep(1.4, 1.7, level));
+      rgb = mix(skinBlend(spot.xy, at, rgb) * pores(at), seen, uncover * smoothstep(-1.25, -0.95, at.y * 9.0 - 3.0) * bare);
+    }
   } else if (tint > 0.0) {
     float l = 0.5 + (clamp((dot(rgb, vec3(0.299, 0.587, 0.114)) - range.x) / max(range.y - range.x, 0.01), 0.0, 1.0) - 0.5) * contrast;
     vec3 ramp = l < 0.5 ? mix(low, mid, l * 2.0) : mix(mid, high, l * 2.0 - 1.0);
@@ -205,6 +240,10 @@ const LINING_FRAGMENT = `#version 300 es
 precision mediump float;
 uniform sampler2D image;
 uniform sampler2D inside;
+uniform sampler2D person;
+uniform highp vec2 size;
+uniform float masked;
+uniform vec3 rim;
 uniform vec4 area;
 uniform vec2 tile;
 uniform vec4 hole;
@@ -220,11 +259,17 @@ float wave(float t) {
 void main() {
   vec2 spot = (uv - hole.xy) / hole.zw;
   float far = smoothstep(0.12, 0.4, abs(turn)) * smoothstep(0.0, 0.45, -spot.x * sign(turn));
-  float a = smoothstep(0.3, 0.7, texture(inside, uv).r) * (1.0 - smoothstep(0.5, 0.85, spot.y)) * opacity;
+  float reach = length(spot);
+  float edge = (1.0 - reach) * length(spot * rim.xy) / max(reach, 0.001) / rim.z;
+  float band = 1.0 - smoothstep(0.03, 0.12, edge);
+  float upper = (1.0 - smoothstep(-0.45, 0.05, spot.y)) * smoothstep(0.3, 0.6, abs(spot.x)) * (1.0 - smoothstep(0.18, 0.32, edge));
+  float back = masked > 0.0 ? 1.0 - smoothstep(0.3, 0.85, texture(person, vec2(gl_FragCoord.x / size.x, 1.0 - gl_FragCoord.y / size.y)).a) : 1.0;
+  float cover = max(max(band, upper), max(back, far));
+  float a = smoothstep(0.3, 0.7, texture(inside, uv).r) * (1.0 - smoothstep(0.5, 0.85, spot.y)) * cover * opacity;
   if (a <= 0.004) discard;
   vec4 texel = texture(image, area.xy + area.zw * vec2(wave(uv.x / tile.x + 0.5), wave(uv.y / tile.y)), 1.0);
   vec3 rgb = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
-  rgb *= mix(shade * mix(0.55, 1.0, smoothstep(0.7, 1.1, length(spot))), 0.9, far) * light;
+  rgb *= mix(shade * mix(0.55, 1.0, smoothstep(0.7, 1.1, reach)), 0.9, far) * light;
   color = vec4(rgb * a, a);
 }`;
 
@@ -424,6 +469,8 @@ export interface HairTexture {
   fieldWidth: number;
   fieldVersion: number;
   map: readonly number[];
+  under: Float32Array;
+  strands: Float32Array;
 }
 
 export interface DrawOptions {
@@ -660,6 +707,7 @@ export function createOverlay(): Overlay {
     side: uniform(program, 'side'),
     skin: uniform(program, 'skin'),
     skinTone: uniform(program, 'skinTone'),
+    uncover: uniform(program, 'uncover'),
     lean: uniform(program, 'lean'),
     profile: uniform(program, 'profile'),
     flatten: uniform(program, 'flatten'),
@@ -668,6 +716,8 @@ export function createOverlay(): Overlay {
     frame: uniform(program, 'frame'),
     reach: uniform(program, 'reach'),
     headX: uniform(program, 'headX'),
+    under: uniform(program, 'under'),
+    strandTone: uniform(program, 'strandTone'),
   };
   const liningProgram = compile(gl, VERTEX, LINING_FRAGMENT);
   const line = {
@@ -682,6 +732,9 @@ export function createOverlay(): Overlay {
     light: uniform(liningProgram, 'light'),
     opacity: uniform(liningProgram, 'opacity'),
     turn: uniform(liningProgram, 'turn'),
+    person: uniform(liningProgram, 'person'),
+    masked: uniform(liningProgram, 'masked'),
+    rim: uniform(liningProgram, 'rim'),
   };
   const loaded = new Map<string, Loaded>();
   const residuals = residualBuffer();
@@ -840,6 +893,10 @@ export function createOverlay(): Overlay {
     gl.uniform3fv(line.light, options.light);
     gl.uniform1f(line.opacity, options.opacity);
     gl.uniform1f(line.turn, at(pose.rotation, 2));
+    gl.uniform1i(line.person, 1);
+    gl.uniform1f(line.masked, options.person ? 1 : 0);
+    const [[[left], [from]] = [[0, 0], [0, 0]], [[right], [to]] = [[1, 0], [1, 0]]] = item.mesh.spec.pins;
+    gl.uniform3f(line.rim, item.lining.hole[2] * width, item.lining.hole[3] * height, Math.abs((right - left) / (to - from || 1)));
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, item.lining.inside);
     gl.activeTexture(gl.TEXTURE0);
@@ -880,7 +937,7 @@ export function createOverlay(): Overlay {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, item.mesh.screen);
   };
 
-  const drawAsset = (item: Loaded, pose: Pose, options: DrawOptions): void => {
+  const drawAsset = (item: Loaded, pose: Pose, options: DrawOptions, under = false): void => {
     const { mesh } = item;
     const spec = mesh.spec;
     if (spec.skin && !options.skin) return;
@@ -894,6 +951,7 @@ export function createOverlay(): Overlay {
     const skin = spec.skin ? options.skin : null;
     gl.uniform1f(u.tint, tint ? 1 : 0);
     gl.uniform1f(u.skin, skin ? 1 : 0);
+    gl.uniform1f(u.uncover, under ? 1 : 0);
     if (tint) {
       gl.uniform2f(u.range, item.range[0], item.range[1]);
       gl.uniform3fv(u.low, tint.subarray(0, 3));
@@ -1077,6 +1135,8 @@ export function createOverlay(): Overlay {
         gl.uniform3f(u.hairY, d, e, f);
         const matted = options.frame && ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin)))));
         gl.uniform1f(u.reach, matted ? MATTE_REACH / Math.max(1e-6, Math.hypot(a, d) * hair.size) : 0);
+        gl.uniform4fv(u.under, hair.under);
+        gl.uniform3fv(u.strandTone, hair.strands);
       } else gl.uniform1f(u.reach, 0);
       const puller = options.frame ? ordered.find(({ spec }) => spec.pull) : undefined;
       const frame = options.frame && (puller || (hair && ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin))))))) ? options.frame : null;
@@ -1128,7 +1188,7 @@ export function createOverlay(): Overlay {
           const item = loaded.get(under.id);
           if (!item) continue;
           item.usedAt = now;
-          drawAsset(item, pose, options);
+          drawAsset(item, pose, under.skin || !spec.shaved ? options : { ...options, opacity: options.opacity * spec.shaved }, true);
         }
         drawAsset(item, pose, spec.pull ? { ...options, light: warp.light() ?? options.light } : options);
         if (spec.pull && warped) {

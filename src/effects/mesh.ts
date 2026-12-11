@@ -152,8 +152,10 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
       const v = row / rows;
       const px = u * width;
       const py = v * height;
-      const x = remap(spec.columns, px, a * px + b * py + c);
-      const y = remap(spec.rows, py, d * px + e * py + f) + (spec.bend ?? 0) * x * x;
+      const plain = a * px + b * py + c;
+      const shaped = remap(spec.columns, px, plain);
+      const y = remap(spec.rows, py, d * px + e * py + f) + (spec.bend ?? 0) * shaped * shaped;
+      const x = spec.lining && spec.body ? shaped + (plain - shaped) * ramp(y, spec.body.from, spec.body.to) : shaped;
       uv[vertex * 2] = u;
       uv[vertex * 2 + 1] = v;
       const fade = spec.fade;
