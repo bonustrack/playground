@@ -2872,6 +2872,7 @@ export function App(): React.ReactElement {
                 </div>
               ) : null}
               {notice ? <NoticeToast text={notice} /> : null}
+              {compact && activity ? null : (
               <ControlBar
                 joinedAt={joinedAt}
                 compact={compact}
@@ -2909,6 +2910,7 @@ export function App(): React.ReactElement {
                   showPanel('transcript');
                 }}
               />
+              )}
             </div>
             <RemoteAudio streams={remoteAudio} muted={floatingPlayer.carriesAudio} onBlockedChange={setAudioBlocked} />
           </div>
