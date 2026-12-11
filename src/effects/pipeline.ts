@@ -2,6 +2,7 @@ import type { NormalizedLandmark } from '@mediapipe/tasks-vision';
 import { ASSETS, underneath, type AssetSpec } from './assets';
 import { createShoulders } from './body';
 import { createFaceTracker, type Pose } from './face';
+import { createFit } from './fit';
 import { createHair, type StripMode } from './hair';
 import { maskScratch, refineMask, type MaskScratch } from './mask';
 import { createOverlay, type Overlay } from './overlay';
@@ -221,6 +222,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
   );
   const hair = createHair();
   const shoulders = createShoulders();
+  const fit = createFit();
   let frameIndex = 0;
   let frameCost = 0;
   let hairWantedAt = -Infinity;
@@ -379,6 +381,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       if (poseRuns > 0) {
         poseRuns = 0;
         shoulders.reset();
+        fit.reset();
       }
       if (poseModel.value && now - poseWantedAt > IDLE_MS) {
         vision?.releasePose();
@@ -715,7 +718,8 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     const stripMode = stripModeOf(shown);
     const opacity = faceAlpha * faceAlpha * (3 - 2 * faceAlpha);
     const stripped = view && stripMode && stripKey !== '' && faceAlpha > 0 ? view : null;
-    const extras: Extras = { body, stripMode };
+    const dressed = view && body && specs.some(needsPose) ? fit.frame(body, view, masked ? maskImage : null, w, h) : body;
+    const extras: Extras = { body: dressed, stripMode };
     stats.skin = hair.skinSource();
     stats.body = body ? (shoulders.trusted() ? 'pose' : 'face') : '';
 

@@ -1,7 +1,9 @@
 import { BEHIND_FACE, LAYERS, underneath, type AssetSpec, type Vec2 } from './assets';
 import type { Pose } from './face';
+import { createBeard, garmentTops } from './fit';
 import { bodyAnchor, buildMesh, placeBody, placeMesh, residualBuffer, type BodyFrame, type Mesh } from './mesh';
 import { rampOf, slotOf, tintOf, TINT_CONTRAST, type HairColor } from './settings';
+import { createWarp, WARP_FRAGMENT } from './warp';
 
 const VERTEX = `#version 300 es
 in vec2 position;
@@ -385,6 +387,7 @@ interface Loaded {
   fit: number | null;
   lift: number | null;
   reach: number;
+  tops: number[] | null;
   lining: Lining | null;
   usedAt: number;
 }
@@ -623,6 +626,7 @@ export function createOverlay(): Overlay {
   const program = compile(gl, VERTEX, FRAGMENT);
   const guardProgram = compile(gl, VERTEX, GUARD_FRAGMENT);
   const shapeProgram = compile(gl, VERTEX, SHAPE_FRAGMENT);
+  const warp = createWarp(gl, compile(gl, VERTEX, WARP_FRAGMENT));
   const shape = {
     size: gl.getUniformLocation(shapeProgram, 'size'),
     offset: gl.getUniformLocation(shapeProgram, 'offset'),
@@ -797,6 +801,7 @@ export function createOverlay(): Overlay {
   };
   const drawGuard = makeGuard(GUARD, 0.05);
   const cutFace = makeGuard(PROFILE, 0.08, true);
+  const beard = createBeard();
 
   const keepInside = (item: Loaded): void => {
     if (!item.lining) return;
@@ -859,7 +864,7 @@ export function createOverlay(): Overlay {
   const place = (item: Loaded, pose: Pose, options: DrawOptions): void => {
     if (item.mesh.spec.surface.kind === 'body') {
       if (!options.body) return;
-      placeBody(item.mesh, options.body, fitCostume(item, options.person, options.body));
+      placeBody(item.mesh, options.body, fitCostume(item, options.person, options.body), item.tops ?? undefined);
     } else {
       const [widen, lift] = fitBody(item, pose, options.person);
       placeMesh(item.mesh, pose, residuals, widen, lift);
@@ -999,6 +1004,7 @@ export function createOverlay(): Overlay {
         fit: null,
         lift: null,
         reach: spec.surface.kind === 'body' ? reachOf(image, spec) : 0,
+        tops: spec.surface.kind === 'body' ? garmentTops(image, spec) : null,
         lining,
         usedAt: performance.now(),
       });
@@ -1081,6 +1087,8 @@ export function createOverlay(): Overlay {
       gl.activeTexture(gl.TEXTURE0);
       const now = performance.now();
       let dressed = false;
+      const pull = options.frame ? ordered.find(({ spec }) => spec.pull)?.spec.pull : undefined;
+      let warped = false;
       for (const { spec, item } of ordered) {
         const layer = LAYERS[slotOf(spec.id)];
         if (dressed && layer > LAYERS.costume) {
@@ -1105,6 +1113,11 @@ export function createOverlay(): Overlay {
           guarded = true;
           gl.useProgram(program);
         }
+        if (pull && options.frame && !warped && layer >= LAYERS.beard) {
+          warped = true;
+          warp.draw(pose, pull, options.frame, width, height);
+          gl.useProgram(program);
+        }
         if (isBehind) behind = true;
         item.usedAt = now;
         if (options.dome) for (const under of underneath(spec)) {
@@ -1113,9 +1126,13 @@ export function createOverlay(): Overlay {
           item.usedAt = now;
           drawAsset(item, pose, options);
         }
-        drawAsset(item, pose, options);
+        drawAsset(item, pose, spec.pull ? { ...options, light: warp.light() ?? options.light } : options);
+        if (spec.pull && warped) {
+          warp.cover(pose, spec.pull, width, height);
+          gl.useProgram(program);
+        }
         if (layer === LAYERS.costume) {
-          cutFace(pose);
+          cutFace(beard(pose));
           gl.useProgram(program);
         }
       }
@@ -1142,6 +1159,7 @@ export function createOverlay(): Overlay {
       gl.deleteTexture(personTexture);
       gl.deleteTexture(hairTexture);
       gl.deleteTexture(frameTexture);
+      warp.dispose();
       gl.deleteTexture(fieldTexture);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },

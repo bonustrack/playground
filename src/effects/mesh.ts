@@ -279,14 +279,46 @@ export interface BodyFrame {
   uy: number;
   width: number;
   height: number;
+  profile?: ArrayLike<number>;
 }
 
-export function placeBody(mesh: Mesh, frame: BodyFrame, widen = 1): void {
+export const DRAPE_COLUMNS = [0.2, 0.28, 0.36, 0.44, 0.52, 0.6] as const;
+export const GARMENT_NECK = 0.19;
+const COLLAR = 0.45;
+const NECK_HOLD = 0.1;
+const HANG_FROM = 0.1;
+const HANG_TO = 0.9;
+const DRAPE_RANGE = [-0.12, 0.2] as const;
+const offsets = new Float64Array(DRAPE_COLUMNS.length * 2);
+
+const collar = (y: number): number => (y < -GARMENT_NECK ? -GARMENT_NECK + (y + GARMENT_NECK) * COLLAR : y);
+
+function drapeAt(gx: number): number {
+  const across = Math.abs(gx);
+  const side = gx < 0 ? 0 : DRAPE_COLUMNS.length;
+  const first = DRAPE_COLUMNS[0];
+  if (across <= first) return at(offsets, side) * smooth(NECK_HOLD, first, across);
+  for (let column = 1; column < DRAPE_COLUMNS.length; column++) {
+    const to = DRAPE_COLUMNS[column] ?? 1;
+    if (across > to) continue;
+    const from = DRAPE_COLUMNS[column - 1] ?? 0;
+    const t = (across - from) / (to - from);
+    return at(offsets, side + column - 1) + (at(offsets, side + column) - at(offsets, side + column - 1)) * t;
+  }
+  return at(offsets, side + DRAPE_COLUMNS.length - 1);
+}
+
+export function placeBody(mesh: Mesh, frame: BodyFrame, widen = 1, tops?: ArrayLike<number>): void {
   const { count, base, screen } = mesh;
-  const { x, y, ux, uy, width, height } = frame;
+  const { x, y, ux, uy, width, height, profile } = frame;
+  for (let slot = 0; slot < offsets.length; slot++) {
+    offsets[slot] = profile && tops ? Math.min(DRAPE_RANGE[1], Math.max(DRAPE_RANGE[0], at(profile, slot) - collar(-at(tops, slot % DRAPE_COLUMNS.length)))) : 0;
+  }
   for (let vertex = 0; vertex < count; vertex++) {
-    const bx = at(base, vertex * 3) * width * widen;
-    const by = at(base, vertex * 3 + 1) * height;
+    const gx = at(base, vertex * 3);
+    const gy = profile ? collar(at(base, vertex * 3 + 1)) : at(base, vertex * 3 + 1);
+    const bx = gx * width * widen;
+    const by = (gy + (profile ? drapeAt(gx) * (1 - smooth(HANG_FROM, HANG_TO, gy)) : 0)) * height;
     screen[vertex * 2] = x + ux * bx - uy * by;
     screen[vertex * 2 + 1] = y + uy * bx + ux * by;
   }

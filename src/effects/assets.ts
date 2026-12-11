@@ -10,6 +10,13 @@ export type Surface =
   | { kind: 'stick'; lift: number; slope: number }
   | { kind: 'body' };
 
+export interface Pull {
+  corner: number;
+  toward: Vec2;
+  strength: number;
+  tone: Vec3;
+}
+
 export interface AssetSpec {
   id: FilterId;
   size: Vec2;
@@ -33,6 +40,7 @@ export interface AssetSpec {
   clip?: { from: number; to: number };
   lining?: { patch: readonly [number, number, number, number]; shade: number };
   ember?: Vec2;
+  pull?: Pull;
 }
 
 export const LAYERS: Record<FilterSlot, number> = { costume: 0, hair: 1, headwear: 2, beard: 3, mustache: 4, face: 5, eyewear: 6, mouth: 7 };
@@ -300,6 +308,13 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   'musketeer-hat': item('musketeer-hat', 'hat', [760, 465], pins([178, 402, -1.3, -0.85], [588, 388, 1.3, -0.85]), { surface: { kind: 'shell', center: [0, -0.3, 1.35], radius: [2.6, 1.8, 1.7] }, shadow: HAT_SHADOW }),
   'chef-hat': item('chef-hat', 'hat', [640, 286], pins([81, 282, -1.3, -0.75], [550, 282, 1.3, -0.75]), { surface: { kind: 'shell', center: [0, -0.3, 1.35], radius: [1.8, 2.2, 1.6] }, shadow: HAT_SHADOW, grid: [16, 10] }),
   'samurai-helmet': item('samurai-helmet', 'hat', [760, 640], pins([235, 340, -1.3, -0.6], [525, 340, 1.3, -0.6]), { surface: { kind: 'shell', center: [0, -0.3, 1.35], radius: [1.9, 1.9, 1.7] }, body: { from: 0.6, to: 2 }, strip: 'outside' }),
+  'banana-hood': item('banana-hood', 'helmet', [760, 594], pins([277.6, 382.2, -1.3, 0.35], [471.3, 382.2, 1.3, 0.35], [374.4, 259.8, 0, -1.25], [374.4, 524, 0, 2.05]), {
+    surface: { kind: 'shell', center: [0, -0.2, 0.95], radius: [1.8, 2.4, 1.5], wrap: 0.6, hug: 0.1 },
+    fade: { bottom: 0.15 },
+    body: { from: 2.2, to: 3.2 },
+    clip: { from: 2.5, to: 3.2 },
+    lining: { patch: [495, 330, 30, 100], shade: 0.55 },
+  }),
   'costume-knight': item('costume-knight', 'costume', [768, 814], pins([156.3, 167, -0.5, 0], [611.7, 167, 0.5, 0])),
   'costume-king': item('costume-king', 'costume', [768, 880], pins([147.8, 158.1, -0.5, 0], [615.7, 158.1, 0.5, 0])),
   'costume-queen': item('costume-queen', 'costume', [768, 735], pins([124.9, 187.9, -0.5, 0], [643.1, 187.9, 0.5, 0])),
@@ -334,6 +349,7 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   'costume-princess': item('costume-princess', 'costume', [768, 1010], pins([160.1, 177.4, -0.5, 0], [603.3, 177.4, 0.5, 0])),
   'costume-archer': item('costume-archer', 'costume', [768, 1067], pins([151.4, 367.8, -0.5, 0], [615.9, 367.8, 0.5, 0])),
   'costume-blacksmith': item('costume-blacksmith', 'costume', [768, 1025], pins([157.6, 193.7, -0.5, 0], [606.6, 193.7, 0.5, 0])),
+  'costume-banana': item('costume-banana', 'costume', [768, 702], pins([150, 168.8, -0.5, 0], [618, 168.8, 0.5, 0])),
   'clothes-tee-white': item('clothes-tee-white', 'costume', [768, 933], pins([153.1, 171.5, -0.5, 0], [608.6, 171.5, 0.5, 0])),
   'clothes-tee-black': item('clothes-tee-black', 'costume', [768, 937], pins([162.2, 154.2, -0.5, 0], [606.5, 154.2, 0.5, 0])),
   'clothes-breton': item('clothes-breton', 'costume', [768, 826], pins([155.6, 157.3, -0.5, 0], [611.6, 157.3, 0.5, 0])),
@@ -395,6 +411,27 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
     grid: [12, 2],
     fade: { left: 0.03 },
     ember: [546, 36],
+  },
+  'finger-mouth': {
+    id: 'finger-mouth',
+    size: [640, 637],
+    pins: pins([31.5, 31.5, 0.68, 1.1], [287.5, 31.5, 1.68, 1.1]),
+    rows: [
+      [0, 0.977],
+      [470, 2.813],
+      [637, 10.8],
+    ],
+    columns: [
+      [0, 0.557],
+      [560, 2.744],
+      [640, 5.74],
+    ],
+    surface: { kind: 'plane', lift: 0.12, wrap: 0 },
+    controls: [291, 13, 14],
+    reach: 0.15,
+    grid: [12, 16],
+    shadow: { offset: 0.06, opacity: 0.28, blur: 4 },
+    pull: { corner: 291, toward: [0.98, 0.19], strength: 0.28, tone: [0.735, 0.509, 0.371] },
   },
   'beard-full': { id: 'beard-full', size: [600, 597], pins: pins([72, 18, -1.1, -0.08], [528, 20, 1.1, -0.08], [299, 246, 0, 1.08]), ...BEARD },
   'beard-boxed': { id: 'beard-boxed', size: [560, 434], pins: pins([10, 8, -1.1, 0.14], [550, 8, 1.1, 0.14], [280, 239, 0, 1.08]), ...BEARD },

@@ -78,7 +78,7 @@ export const FILTER_SLOTS = [
   { id: 'beard', label: 'Beard' },
   { id: 'mustache', label: 'Mustache' },
   { id: 'face', label: 'Face mask' },
-  { id: 'mouth', label: 'Smoking' },
+  { id: 'mouth', label: 'Mouth' },
 ] as const;
 
 export type FilterSlot = (typeof FILTER_SLOTS)[number]['id'];
@@ -119,6 +119,7 @@ export const FILTERS = [
   { id: 'musketeer-hat', slot: 'headwear', label: 'Musketeer hat' },
   { id: 'chef-hat', slot: 'headwear', label: 'Chef hat' },
   { id: 'samurai-helmet', slot: 'headwear', label: 'Samurai helmet' },
+  { id: 'banana-hood', slot: 'headwear', label: 'Banana peel hood' },
   { id: 'bald', slot: 'hair', label: 'Bald' },
   { id: 'hair-long', slot: 'hair', label: 'Long hair', tint: 'hair' },
   { id: 'hair-short', slot: 'hair', label: 'Short hair', tint: 'hair' },
@@ -170,6 +171,7 @@ export const FILTERS = [
   { id: 'costume-princess', slot: 'costume', label: 'Princess gown' },
   { id: 'costume-archer', slot: 'costume', label: 'Archer' },
   { id: 'costume-blacksmith', slot: 'costume', label: 'Blacksmith' },
+  { id: 'costume-banana', slot: 'costume', label: 'Banana suit' },
   { id: 'clothes-tee-white', slot: 'costume', label: 'White t-shirt' },
   { id: 'clothes-tee-black', slot: 'costume', label: 'Black t-shirt' },
   { id: 'clothes-breton', slot: 'costume', label: 'Breton striped top' },
@@ -224,6 +226,7 @@ export const FILTERS = [
   { id: 'mask', slot: 'face', label: 'Surgical mask' },
   { id: 'cigarette', slot: 'mouth', label: 'Cigarette' },
   { id: 'joint', slot: 'mouth', label: 'Joint' },
+  { id: 'finger-mouth', slot: 'mouth', label: 'Finger in mouth' },
 ] as const satisfies readonly FilterOption[];
 
 export type FilterId = (typeof FILTERS)[number]['id'];
@@ -251,6 +254,7 @@ export const LOOKS: readonly Look[] = [
   { id: 'look-samurai', label: 'Samurai', filters: ['samurai-helmet', 'costume-samurai'] },
   { id: 'look-gentleman', label: 'Gentleman', filters: ['top-hat', 'costume-tuxedo', 'mustache-handlebar'] },
   { id: 'look-astronaut', label: 'Astronaut', filters: ['costume-astronaut', 'hair-short'] },
+  { id: 'look-banana', label: 'Banana', filters: ['banana-hood', 'costume-banana'] },
 ];
 
 export const lookThumb = (id: string): string => `./effects/thumbs/${id}.webp`;
