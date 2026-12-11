@@ -7,6 +7,8 @@ export const BACKGROUNDS = [
 
 export const FUN_BACKGROUNDS = [
   { id: 'president', label: 'Presidential office' },
+  { id: 'jail', label: 'Jail cell' },
+  { id: 'mugshot', label: 'Mugshot' },
   { id: 'moon', label: 'On the Moon' },
   { id: 'sauna', label: 'Sauna' },
   { id: 'hammam', label: 'Hammam' },
