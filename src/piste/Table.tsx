@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { FLAT_MENU } from '../components/Select';
 import { Announce, Face, RoundButton, Sheet, TextInput, TimerRing, useClock, useSize } from '../misterwhite/parts';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { BACK_URL } from './cards';
 import { Badge, CARD_RATIO, EmptySlot, PictureCard, TimerChip, WordFace, preloadCards, useLook, useZoom } from './parts';
 import { DRUMROLL_MS, MAX_GUESS_LENGTH, REVEAL_INTRO_MS, VOTE_STAGGER_MS, explainOrder, tallyVotes } from './rules';
@@ -21,7 +21,6 @@ import { playOnce, playSound } from './sounds';
 import type { Actions, Model, PlayerView, TrailCard } from './useGame';
 import { MAX_WORD_LENGTH, cleanWord, suggestions, wordProblem } from './words';
 
-const TOP_RESERVED = 172;
 const TOP = 64;
 
 type Flow = NonNullable<Model['flow']>;
@@ -1355,7 +1354,7 @@ export function Table({
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <Announce text={title} />
-      <div style={{ position: 'absolute', top: 16, right: 16, left: TOP_RESERVED, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, zIndex: 30 }}>
+      <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, left: narrow ? 12 : 20, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, zIndex: 30 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: tight ? 10 : 8, overflow: 'hidden' }}>
           {flow.round > 0 && (!tight || width >= 760) ? (
             <span style={{ fontFamily: fontName.head, fontSize: 15, color: tight ? look.sub : look.text, whiteSpace: 'nowrap', flex: 'none' }}>
@@ -1377,7 +1376,7 @@ export function Table({
       <LeftNotice
         model={model}
         single={tight}
-        place={tight ? { top: 16, left: TOP_RESERVED, right: 64, height: 40 } : { top: top - 4, left: narrow ? 12 : 20, right: narrow ? 12 : 20, minHeight: narrow ? 88 : 44 }}
+        place={tight ? { top: 16, left: narrow ? 12 : 20, right: ACTIVITY_CLOSE_SPACE + 48, height: 40 } : { top: top - 4, left: narrow ? 12 : 20, right: narrow ? 12 : 20, minHeight: narrow ? 88 : 44 }}
       />
       <div style={{ position: 'absolute', top, left: 0, right: 0, bottom: footer, display: 'flex', flexDirection: 'column', gap: 8, padding: narrow ? '0 12px 8px' : '0 20px 10px' }}>
         {tight ? null : (

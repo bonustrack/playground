@@ -16,7 +16,7 @@ import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
 import { useElementSize } from '../meet/Stage';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { AddBotButton, BOT_MENU_WIDTH, BotMenu, botMenuAt } from './BotMenu';
 import { COURT_ART } from './cardArt';
 import { bestHand, drawNote, handName, handPhrase, shortHandName, startingHandName } from './cards';
@@ -1191,8 +1191,8 @@ export default function Poker(props: ActivityProps): React.ReactElement {
               style={{
                 position: 'absolute',
                 top: 16,
-                left: 232,
-                right: 232,
+                left: ACTIVITY_CLOSE_SPACE + 184,
+                right: ACTIVITY_CLOSE_SPACE + 184,
                 height: 40,
                 display: 'flex',
                 alignItems: 'center',
@@ -1264,7 +1264,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
             style={{
               position: 'absolute',
               top: 16,
-              right: layout.mode === 'short' ? 8 : 16,
+              right: ACTIVITY_CLOSE_SPACE,
               display: 'flex',
               alignItems: 'center',
               gap: 6,

@@ -11,7 +11,7 @@ import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { useDismiss } from '../components/useDismiss';
 import { PillButton, RoundButton, STYLES, useLook, useSize } from '../president/parts';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { Lobby, LobbySkeleton } from './Lobby';
 import { Boule, HERO, KIND_HINTS, KIND_NAMES, Plate, PLATE, PETANQUE_STYLES, TEAM_COLORS, teamLabel } from './parts';
 import { THROW_KINDS, type Kind } from './physics';
@@ -407,7 +407,6 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
   const starting = record !== null && flow === null;
   const inGame = showGame && flow.ph === 'play';
   const canLeave = record !== null && record.seats.some((seat, index) => seat !== null && !seat.bot && index !== t.mySeat && t.present(index));
-  const edge = size.width < 640 || size.height < 520 ? 8 : 16;
 
   const toggleMute = (): void => {
     setMuted(!muted);
@@ -445,7 +444,7 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
       <link rel="preload" as="image" href={HERO} />
       {screen}
       {t.ready ? (
-        <div style={{ position: 'absolute', top: edge, right: edge, display: 'flex', gap: 8, zIndex: 35 }}>
+        <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 35 }}>
           <RoundButton
             label="How to play"
             icon={IconQuestionmarkCircle}

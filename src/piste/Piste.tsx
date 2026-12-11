@@ -4,6 +4,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useState } from 'react';
 import type { ActivityProps } from '../activities/types';
 import { RoundButton, useSize } from '../misterwhite/parts';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { BACK_URL, HERO_URL, preload } from './cards';
 import { Lobby, LobbySkeleton } from './Lobby';
 import { Over } from './Over';
@@ -98,7 +99,7 @@ export default function Piste(props: ActivityProps): React.ReactElement {
         <style>{STYLES}</style>
         {screen}
         {ready && !playing && model.supported ? (
-          <div style={{ position: 'absolute', top: 16, right: 16, display: 'flex', gap: 8, zIndex: 30 }}>
+          <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 30 }}>
             <RoundButton
               label="How to play"
               icon={IconQuestionmarkCircle}

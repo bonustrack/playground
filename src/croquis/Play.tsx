@@ -11,7 +11,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { FLAT_MENU } from '../components/Select';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { Paper, Toolbar, railWidth, type Pen } from './Board';
 import type { WireOp } from './ink';
 import { LEVEL_MULT, MAX_GUESS_LENGTH, PICK_MS, SPIN_MS, TEAM_PICK_MS, teamOf, type Player, type Square, type Team } from './rules';
@@ -19,7 +19,6 @@ import { FaceBubble, LEVEL_NAMES, RoundButton, SQUARE_ICONS, SQUARE_NAMES, Sheet
 import type { ChatLine, CroquisModel } from './useCroquis';
 import { CATEGORIES } from './words';
 
-const TOP_RESERVED = 172;
 const REVEAL_WAIT_MS = 6000;
 const SIDE_WIDTH = 300;
 const SHORT_HEIGHT = 520;
@@ -969,10 +968,10 @@ export function Play({ model, width, height, onRules }: { model: CroquisModel; w
       <ChatInput model={model} narrow={narrow || short} />
     </div>
   );
-  const topWidth = width - TOP_RESERVED - 16;
+  const topWidth = width - pad - ACTIVITY_CLOSE_SPACE;
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <div style={{ position: 'absolute', top: 12, right: 16, left: TOP_RESERVED, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, zIndex: 30 }}>
+      <div style={{ position: 'absolute', top: 12, right: ACTIVITY_CLOSE_SPACE, left: pad, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, zIndex: 30 }}>
         {short ? (
           <WordBar model={model} narrow inline width={topWidth - (timed ? 170 : 56)} />
         ) : (

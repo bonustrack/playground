@@ -22,7 +22,7 @@ import type { ActivityProps } from '../activities/types';
 import { ContextMenu, type MenuEntry } from '../components/ContextMenu';
 import { Select } from '../components/Select';
 import { HoverTip } from '../components/Tips';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import type { FileEntry, FolderEntry } from './engine';
 import {
   COLUMN_WIDTHS,
@@ -58,7 +58,6 @@ const COLUMNS: { key: SortKey; label: string; width: number | null }[] = [
 ];
 const NOTHING: ReadonlySet<string> = new Set();
 const NARROW_BELOW = 640;
-const HEADER_PILL_SPACE = 196;
 const NOTICE_MS = 8000;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -964,9 +963,9 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
-                paddingLeft: HEADER_PILL_SPACE,
+                paddingRight: ACTIVITY_CLOSE_SPACE - 20,
                 justifyContent: 'flex-end',
-                minHeight: 44,
+                minHeight: ACTIVITY_CLOSE_SIZE,
               }}
             >
               {searchBox}

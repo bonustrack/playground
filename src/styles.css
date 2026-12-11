@@ -356,6 +356,30 @@ svg {
   outline-offset: 2px;
 }
 
+.pg-close {
+  outline: none;
+}
+
+.pg-close > span {
+  background-color: var(--pg-close-bg);
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+.pg-close:hover > span {
+  background-color: var(--pg-close-hover);
+}
+
+.pg-close:active > span {
+  transform: scale(0.96);
+}
+
+.pg-close:focus-visible > span {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .pg-stage-frame {
   transform: translateZ(0);
 }

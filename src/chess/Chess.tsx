@@ -4,6 +4,7 @@ import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { Board, type BoardArrow, type BoardBadge } from './Board';
 import { ENGINE_TASK, releaseEngines, sharedEngine } from './engine';
 import { GameActions, GameBanners, GameHeader, GameOverModal, GamePanel, NavButtons, PgnTools, ResultCard } from './GamePanel';
@@ -27,7 +28,6 @@ const HINT_ARROW = 'rgba(92, 176, 62, 0.9)';
 const BEST_ARROW = 'rgba(92, 176, 62, 0.85)';
 const TOP_CLEARANCE = 64;
 const HEADER_HEIGHT = 56;
-const PILL_SPACE = 216;
 const TOOLS_WIDTH = 88;
 
 let lastMode: PlayMode = 'friend';
@@ -47,6 +47,7 @@ interface Frame {
   pad: number;
   evalWidth: number;
   evalGap: number;
+  clearTop: boolean;
 }
 
 function frameFor(width: number, height: number, touchPortrait: boolean, overhang: number, withEval: boolean): Frame {
@@ -56,7 +57,7 @@ function frameFor(width: number, height: number, touchPortrait: boolean, overhan
   const stackGap = withEval ? 6 : 0;
   const chrome = HEADER_HEIGHT + 6 + 2 * (40 + 6) + 8;
   const controls = width >= 600 ? 38 + 40 + 50 + 3 * 6 + 4 : 0;
-  const stack: Frame = { layout: 'stack', board: fit(Math.min(width - 16 - stackEval - stackGap, (height - chrome - controls) / tall)), compact: true, panel: 0, pad: 8, evalWidth: stackEval, evalGap: stackGap };
+  const stack: Frame = { layout: 'stack', board: fit(Math.min(width - 16 - stackEval - stackGap, (height - chrome - controls) / tall)), compact: true, panel: 0, pad: 8, evalWidth: stackEval, evalGap: stackGap, clearTop: false };
   if (width < 600 || touchPortrait) return stack;
   const short = height < 480;
   const pad = short ? 8 : 16;
@@ -65,10 +66,14 @@ function frameFor(width: number, height: number, touchPortrait: boolean, overhan
   const panelWide = Math.round(Math.min(400, Math.max(310, width * 0.33)));
   const wide = fit(Math.min(width - panelWide - 3 * 16 - evalWidth - evalGap, (height - TOP_CLEARANCE - 16 - 2 * (48 + 12)) / tall));
   const tight = height < 560;
-  const side = fit(Math.min((height - 2 * pad) / tall, width - (tight ? 280 : 320) - 3 * pad - evalWidth - evalGap));
+  const sideBoard = (top: number, right: number): number => fit(Math.min((height - top - pad) / tall, width - (tight ? 280 : 320) - 2 * pad - right - evalWidth - evalGap));
+  const below = sideBoard(ACTIVITY_CLOSE_SPACE, pad);
+  const beside = sideBoard(pad, ACTIVITY_CLOSE_SPACE);
+  const side = Math.max(below, beside);
   if (height >= width && stack.board >= 1.2 * Math.max(wide, side)) return stack;
-  if (!short && (wide >= 640 || side <= wide * 1.1)) return { layout: 'wide', board: wide, compact: false, panel: panelWide, pad: 16, evalWidth, evalGap };
-  return { layout: 'side', board: side, compact: tight, panel: width - side - evalWidth - evalGap - 3 * pad, pad, evalWidth, evalGap };
+  if (!short && (wide >= 640 || side <= wide * 1.1)) return { layout: 'wide', board: wide, compact: false, panel: panelWide, pad: 16, evalWidth, evalGap, clearTop: false };
+  const clearTop = below >= beside;
+  return { layout: 'side', board: side, compact: tight, panel: width - side - evalWidth - evalGap - 2 * pad - (clearTop ? pad : ACTIVITY_CLOSE_SPACE), pad, evalWidth, evalGap, clearTop };
 }
 
 function lowThreshold(game: Game): number {
@@ -776,7 +781,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
           </div>
         </div>
         <div style={{ width: frame.panel, flex: 'none', display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingRight: ACTIVITY_CLOSE_SPACE - 16 }}>
             <div style={{ flex: 1, minWidth: 0 }}>{tabs}</div>
             {tools}
           </div>
@@ -788,13 +793,12 @@ export default function Chess(props: ActivityProps): React.ReactElement {
       </div>
     );
   } else if (layout === 'side') {
-    const tabsInHeader = frame.panel - (PILL_SPACE - pad) - TOOLS_WIDTH >= 180;
+    const tabsInHeader = frame.panel - TOOLS_WIDTH >= 180;
     const sideGame = compact && tab === 'game' && game && !loading;
     content = (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: pad, padding: pad }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: pad, padding: pad, paddingRight: frame.clearTop ? pad : ACTIVITY_CLOSE_SPACE }}>
         <div style={{ width: frame.panel, flex: 'none', display: 'flex', flexDirection: 'column', gap: compact ? 6 : 12, minHeight: 0 }}>
           <div style={{ height: HEADER_HEIGHT - pad, flex: 'none', display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-            <div style={{ width: PILL_SPACE - pad, flex: 'none' }} />
             <div style={{ flex: 1, minWidth: 0 }}>{tabsInHeader ? tabs : null}</div>
             {tools}
           </div>
@@ -825,7 +829,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
           </div>
           {barFor(bottomSide)}
         </div>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', paddingTop: frame.clearTop ? ACTIVITY_CLOSE_SPACE - pad : 0 }}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>{boardBlock}</div>
         </div>
       </div>
@@ -833,7 +837,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
   } else {
     content = (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ height: HEADER_HEIGHT, flex: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end', padding: '0 8px' }}>{tools}</div>
+        <div style={{ height: HEADER_HEIGHT, flex: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end', padding: `0 ${ACTIVITY_CLOSE_SPACE}px 0 8px` }}>{tools}</div>
         <div
           ref={scrollRef}
           className="pg-chess-scroll"

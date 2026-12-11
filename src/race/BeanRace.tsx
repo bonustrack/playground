@@ -22,7 +22,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import type { RaceFinish, RaceRecord } from '../board';
-import { ICON_SIZE, POINTER_CAN_HOVER } from '../ui';
+import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE, ICON_SIZE, POINTER_CAN_HOVER } from '../ui';
 import type { BeanPacket } from './bean';
 import { buildCourse, type Piece, type Pose } from './course';
 import { disposeFace, refreshFace, setFaceSource, type FaceInput } from './faces';
@@ -943,7 +943,7 @@ export default function BeanRace({
     >
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
 
-      <div style={{ position: 'absolute', top: 16, right: 16, pointerEvents: 'auto', display: 'flex', gap: 8 }}>
+      <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, height: ACTIVITY_CLOSE_SIZE, pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
         <Button
           size="sm"
           variant="outline"

@@ -7,6 +7,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { FLAT_MENU } from '../components/Select';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import type { TableActions, TableModel } from './model';
 import { MAX_CLUE_LENGTH, ROLE_NAMES, clueGivesAway, remainingCounts, type Role } from './rules';
 import {
@@ -27,7 +28,6 @@ import {
 import { CardsStage, CluesStage, DiscussStage, GuessStage, ResultStage, VoteStage } from './Stages';
 import { playOnce } from './sounds';
 
-const TOP_RESERVED = 172;
 const LOG_WIDTH = 300;
 const TIMER_WIDTH = 86;
 
@@ -686,7 +686,8 @@ export function Table({
     flow.ms > 0 && (['cards', 'clues', 'discuss', 'vote'].includes(flow.phase) || (flow.phase === 'guess' && flow.guess === null));
   const top = 64;
   const footer = short ? 64 : 76;
-  const barRoom = width - TOP_RESERVED - 16 - (timed ? TIMER_WIDTH + 8 : 0) - 48;
+  const barLeft = narrow || short ? 12 : 20;
+  const barRoom = width - barLeft - ACTIVITY_CLOSE_SPACE - (timed ? TIMER_WIDTH + 8 : 0) - 48;
   const logButton = !sideLog && barRoom - 48 >= 150;
   const stepsRoom = barRoom - (logButton ? 48 : 0);
   const stepsInBar = stepsRoom >= 150 || short;
@@ -708,8 +709,8 @@ export function Table({
         style={{
           position: 'absolute',
           top: 16,
-          right: 16,
-          left: TOP_RESERVED,
+          right: ACTIVITY_CLOSE_SPACE,
+          left: barLeft,
           height: 40,
           display: 'flex',
           alignItems: 'center',

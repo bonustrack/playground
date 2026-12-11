@@ -4,6 +4,7 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { Board, DARK_WOOD, fitBoard, boardHeight, WOOD } from './Board';
 import { releaseBot } from './bot';
 import {
@@ -53,13 +54,13 @@ function frameFor(width: number, height: number, touchPortrait: boolean): Frame 
   const short = height < 540;
   const pad = short ? 8 : 16;
   const sidePanel = Math.round(Math.min(380, Math.max(270, width * 0.36)));
-  const side = fitBoard(width - sidePanel - 3 * pad, height - 2 * pad);
+  const side = fitBoard(width - sidePanel - 2 * pad - ACTIVITY_CLOSE_SPACE, height - 2 * pad);
   const widePanel = Math.round(Math.min(380, Math.max(300, width * 0.3)));
   const wide = fitBoard(width - widePanel - 3 * 16, height - WIDE_TOP - 16 - 2 * (48 + 14));
   if (height >= width && stackBoard >= 1.15 * Math.max(wide, side))
     return { layout: 'stack', board: stackBoard, compact: true, panel: 0, pad: 8 };
   if (!short && wide >= side * 0.85) return { layout: 'wide', board: wide, compact: false, panel: widePanel, pad: 16 };
-  return { layout: 'side', board: side, compact: true, panel: width - side - 3 * pad, pad };
+  return { layout: 'side', board: side, compact: true, panel: width - side - 2 * pad - ACTIVITY_CLOSE_SPACE, pad };
 }
 
 function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
@@ -89,7 +90,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
   );
   if (frame.layout === 'side') {
     return (
-      <div role="status" aria-label="Loading the game" style={{ position: 'absolute', inset: 0, display: 'flex', gap: frame.pad, padding: frame.pad }}>
+      <div role="status" aria-label="Loading the game" style={{ position: 'absolute', inset: 0, display: 'flex', gap: frame.pad, padding: frame.pad, paddingRight: ACTIVITY_CLOSE_SPACE }}>
         <div style={{ width: frame.panel, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8, paddingTop: HEADER - frame.pad }}>
           {bar}
           {panel}
@@ -516,20 +517,9 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
     </>
   ) : null;
 
-  const tools = (
-    <div
-      style={{
-        position: 'absolute',
-        top: layout === 'side' ? pad : 16,
-        right: layout === 'side' ? pad : 16,
-        zIndex: 40,
-        display: 'flex',
-        gap: 8,
-      }}
-    >
-      <RoundButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
-    </div>
-  );
+  const sound = <RoundButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />;
+  const soundInPanel = game !== null && layout === 'side';
+  const tools = <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, zIndex: 40, display: 'flex', gap: 8 }}>{sound}</div>;
 
   let content: React.ReactElement;
   if (box.width === 0) {
@@ -561,7 +551,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
             paddingTop: 4,
           }}
         >
-          <div style={{ paddingRight: 52 }}>
+          <div style={{ paddingRight: ACTIVITY_CLOSE_SPACE + 36 }}>
             <GameHeader game={game} watchers={watchers} />
           </div>
           {details}
@@ -570,9 +560,9 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
     );
   } else if (layout === 'side') {
     content = (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: pad, padding: pad }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: pad, padding: pad, paddingRight: ACTIVITY_CLOSE_SPACE }}>
         <div style={{ width: frame.panel, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0 }}>
-          <div style={{ height: HEADER - pad, flex: 'none' }} />
+          <div style={{ height: HEADER - pad, flex: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end' }}>{sound}</div>
           {bar(topSide)}
           <div
             className="fr-scroll"
@@ -616,7 +606,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: look.bg, color: look.text, fontFamily: fontName.sans }}
     >
       {content}
-      {loading ? null : tools}
+      {loading || soundInPanel ? null : tools}
       {notice ? (
         <div
           role="status"

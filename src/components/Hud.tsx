@@ -9,7 +9,7 @@ import { Pressable } from 'react-native';
 import type { RoomLook } from '../board';
 import type { RemotePeer, UserProfile } from '../presence';
 import type { DrawTool, PenShape } from '../strokes';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { AddMenu, type AddMenuView } from './AddMenu';
 import { BottomBar, DrawPanel, PenOptions, ZoomControl } from './BottomBar';
 import { PlaygroundLook } from './PlaygroundLook';
@@ -174,7 +174,7 @@ export function Hud({
 
   return (
     <div style={HUD_LAYER_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', flex: 'none', minHeight: 32 }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flex: 'none', minHeight: ACTIVITY_CLOSE_SIZE, paddingRight: ACTIVITY_CLOSE_SPACE - HUD_EDGE }}>
         <PeerAvatars
           peers={peers.filter((peer) => peer.activity === 'playground')}
           peerIdsSeeingMe={new Set(seenByPeers.map((peer) => peer.id))}

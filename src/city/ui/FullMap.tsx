@@ -1,8 +1,6 @@
-import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { Button } from '@stage-labs/kit/react-native/button';
-import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useEffect, useRef, useState } from 'react';
-import { ICON_SIZE } from '../../ui';
+import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE } from '../../ui';
 import type { GameContext } from '../core/types';
 import { BOUNDS } from '../world/layout';
 import { HUD_FONT, HUD_HEAD, useHudLook } from './styles';
@@ -163,7 +161,7 @@ export function FullMap({ ctx, compact }: { ctx: GameContext; compact: boolean }
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }}
         />
       </div>
-      <div style={{ position: 'absolute', top: compact ? 72 : 16, right: 16, display: 'flex', gap: 8 }}>
+      <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, height: ACTIVITY_CLOSE_SIZE, display: 'flex', alignItems: 'center', gap: 8 }}>
         <Button
           size="sm"
           variant="outline"
@@ -186,14 +184,12 @@ export function FullMap({ ctx, compact }: { ctx: GameContext; compact: boolean }
           size="sm"
           variant="outline"
           color="secondary"
-          uniform
           pill
+          label="Close map"
           accessibility={{ label: 'Close the map' }}
           onPress={close}
           style={{ backgroundColor: look.palette.bg }}
-        >
-          <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={look.palette.link} />
-        </Button>
+        />
       </div>
       <div
         style={{

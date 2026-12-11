@@ -1,6 +1,6 @@
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconCallCancel } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCallCancel';
-import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
+import { IconCrossMedium } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossMedium';
 import { IconVolumeFull } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeFull';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
@@ -13,47 +13,76 @@ import { HoverTip } from '../components/Tips';
 import { BACKGROUNDS, FILTER_SLOTS, FILTERS, FUN_BACKGROUNDS, LOOKS } from '../effects/settings';
 import { LoadBar } from '../loading/LoadBar';
 import { PICKER_TASK, PickerBar } from './EffectsLoading';
-import { ICON_SIZE } from '../ui';
+import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { downloadTranscript } from './Transcript';
+
+const CLOSE_TARGET = 44;
 
 export function ActivityHeader({ name, onClose, extra }: { name: string; onClose: () => void; extra?: React.ReactNode }): React.ReactElement {
   const palette = useKitPalette();
+  const label = `Close ${name}`;
+  const edge = 16 - (CLOSE_TARGET - ACTIVITY_CLOSE_SIZE) / 2;
   return (
-    <div
-      style={{
-        position: 'absolute',
-        top: 16,
-        left: 16,
-        right: 16,
-        zIndex: 35,
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 8,
-        pointerEvents: 'none',
-      }}
-    >
-      <div
-        style={{
-          pointerEvents: 'auto',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          padding: '4px 4px 4px 14px',
-          borderRadius: 999,
-          backgroundColor: palette.bg,
-          border: `1px solid ${palette.border}`,
-        }}
-      >
-        <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.link, whiteSpace: 'nowrap' }}>{name}</span>
-        <HoverTip label={`Close ${name}`} placement="below">
-          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: `Close ${name}` }} onPress={onClose}>
-            <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
-          </Button>
+    <>
+      {extra ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 16,
+            left: 16,
+            right: ACTIVITY_CLOSE_SPACE,
+            zIndex: 35,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+            pointerEvents: 'none',
+          }}
+        >
+          {extra}
+        </div>
+      ) : null}
+      <div style={{ position: 'absolute', top: edge, right: edge, zIndex: 35 }}>
+        <HoverTip label={label} placement="below">
+          <button
+            type="button"
+            className="pg-close"
+            aria-label={label}
+            onClick={onClose}
+            style={{
+              width: CLOSE_TARGET,
+              height: CLOSE_TARGET,
+              padding: 0,
+              border: 'none',
+              background: 'none',
+              color: palette.link,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              touchAction: 'manipulation',
+              ['--pg-close-bg' as string]: palette.bg,
+              ['--pg-close-hover' as string]: palette.inputBg,
+            }}
+          >
+            <span
+              style={{
+                width: ACTIVITY_CLOSE_SIZE,
+                height: ACTIVITY_CLOSE_SIZE,
+                boxSizing: 'border-box',
+                borderRadius: 999,
+                border: `1px solid ${palette.border}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Glyph icon={IconCrossMedium} size={ICON_SIZE} color={palette.link} />
+            </span>
+          </button>
         </HoverTip>
       </div>
-      {extra}
-    </div>
+    </>
   );
 }
 

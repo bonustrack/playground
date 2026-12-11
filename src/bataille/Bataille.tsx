@@ -14,7 +14,7 @@ import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
 import { COURT_ART } from '../poker/cardArt';
-import { ICON_SIZE, POINTER_CAN_HOVER } from '../ui';
+import { ACTIVITY_CLOSE_SPACE, ICON_SIZE, POINTER_CAN_HOVER } from '../ui';
 import { Lobby, LobbySkeleton } from './Lobby';
 import { BACK_ART, RoundButton, STYLES, TABLE_ART, useLook, useSize } from './parts';
 import { Results, RulesSheet, SettingsSheet } from './Sheets';
@@ -138,7 +138,7 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
       <style>{STYLES}</style>
       {screen}
       {ready ? (
-        <div style={{ position: 'absolute', top: 16, right: 16, display: 'flex', gap: 8, zIndex: 45 }}>
+        <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 45 }}>
           <RoundButton
             label={muted ? 'Turn sounds on' : 'Mute sounds'}
             icon={muted ? IconVolumeOff : IconVolumeFull}

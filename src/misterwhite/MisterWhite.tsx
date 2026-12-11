@@ -3,6 +3,7 @@ import { IconSettingsSliderThree } from '@central-icons-react-native/round-outli
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { dealGame, openLedger, openSecret, reissueSecret } from './deal';
 import { Lobby, LobbySkeleton } from './Lobby';
 import type { LobbyModel, ResultsModel, SeatView, TableModel } from './model';
@@ -766,7 +767,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
       <style>{STYLES}</style>
       {screen}
       {ready && !showTable && keys !== false ? (
-        <div style={{ position: 'absolute', top: 16, right: 16, display: 'flex', gap: 8, zIndex: 30 }}>
+        <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 30 }}>
           <RoundButton
             label="How to play"
             icon={IconQuestionmarkCircle}

@@ -3,6 +3,7 @@ import { IconSettingsSliderThree } from '@central-icons-react-native/round-outli
 import { fontName } from '@stage-labs/kit/tokens';
 import { useState } from 'react';
 import type { ActivityProps } from '../activities/types';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { Lobby, LobbySkeleton } from './Lobby';
 import { HERO, RoundButton, STYLES, useLook, useSize } from './parts';
 import { Play } from './Play';
@@ -74,7 +75,7 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
       <DrawerSpotlight ids={spotlight} color={look.accent} />
       {screen}
       {ready && !playing ? (
-        <div style={{ position: 'absolute', top: 16, right: 16, display: 'flex', gap: 8, zIndex: 30 }}>
+        <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 30 }}>
           <RoundButton
             label="How to play"
             icon={IconQuestionmarkCircle}

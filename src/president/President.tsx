@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { COURT_ART } from '../poker/cardArt';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { computeLayout } from './layout';
 import { Lobby, LobbySkeleton, TOP_BAND } from './Lobby';
 import { PillButton, RoundButton, STYLES, useLook, useSize } from './parts';
@@ -177,7 +178,7 @@ export default function President(props: ActivityProps): React.ReactElement {
         <span style={{ position: 'absolute', left: '50%', top: 22, transform: 'translateX(-50%)', fontFamily: fontName.sans, fontSize: 14, color: look.sub, whiteSpace: 'nowrap', zIndex: 30 }}>{title}</span>
       ) : null}
       {t.supported && t.ready ? (
-        <div style={{ position: 'absolute', top: layout.short ? 8 : 16, right: layout.short ? 8 : 16, display: 'flex', gap: 8, zIndex: 35 }}>
+        <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 35 }}>
           <RoundButton
             label="How to play"
             icon={IconQuestionmarkCircle}

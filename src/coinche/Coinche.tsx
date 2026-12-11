@@ -10,6 +10,7 @@ import type { ActivityProps } from '../activities/types';
 import { FLAT_MENU } from '../components/Select';
 import { useDismiss } from '../components/useDismiss';
 import { COURT_ART } from '../poker/cardArt';
+import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { PillButton, RoundButton, STYLES, useLook, useSize } from '../president/parts';
 import { computeLayout, TOP_BAND } from './layout';
 import { Lobby, LobbySkeleton } from './Lobby';
@@ -188,7 +189,6 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
   const inGame = showTable && flow.ph !== 'end';
   const canLeave = game !== null && game.seats.some((seat, index) => !seat.bot && index !== t.mySeat && t.present(index));
   const hud = showTable && t.ready;
-  const edge = layout.short ? 8 : 16;
   return (
     <div
       ref={rootRef}
@@ -200,7 +200,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
       <link rel="preload" as="image" href={HERO} />
       {screen}
       {hud ? (
-        <div style={{ position: 'absolute', left: '50%', top: layout.narrow ? 62 : edge, transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 8, zIndex: 34, whiteSpace: 'nowrap' }}>
+        <div style={{ position: 'absolute', left: '50%', top: layout.narrow ? 62 : 16, transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 8, zIndex: 34, whiteSpace: 'nowrap' }}>
           <ScoreChip
             t={t}
             compact={hudCompact}
@@ -212,7 +212,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
         </div>
       ) : null}
       {t.supported && t.ready ? (
-        <div style={{ position: 'absolute', top: edge, right: edge, display: 'flex', gap: 8, zIndex: 35 }}>
+        <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 35 }}>
           <RoundButton
             label="How to play"
             icon={IconQuestionmarkCircle}

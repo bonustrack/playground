@@ -7,7 +7,7 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { HoverTip } from '../../components/Tips';
-import { ICON_SIZE, POINTER_CAN_HOVER } from '../../ui';
+import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE, ICON_SIZE, POINTER_CAN_HOVER } from '../../ui';
 import type { HudStores } from '../core/hud';
 import { useStore } from '../core/store';
 import type { GameContext, HudSlot } from '../core/types';
@@ -273,7 +273,16 @@ function TopRight({ ctx, stores, compact }: { ctx: GameContext; stores: HudStore
         maxWidth: '60%',
       }}
     >
-      <div style={{ display: 'flex', gap: 8, pointerEvents: 'auto' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          minHeight: ACTIVITY_CLOSE_SIZE,
+          marginRight: ACTIVITY_CLOSE_SPACE - 16,
+          pointerEvents: 'auto',
+        }}
+      >
         {POINTER_CAN_HOVER ? null : (
           <Button
             size="sm"
