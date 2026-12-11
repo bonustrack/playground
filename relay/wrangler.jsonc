@@ -1,0 +1,15 @@
+{
+  "name": "playground-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-11",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "relay.meet.metro.box", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RelayRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayRoom"] }],
+  "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false }, "traces": { "enabled": false } },
+  "logpush": false,
+  "tail_consumers": [],
+  "upload_source_maps": false,
+  "send_metrics": false,
+}

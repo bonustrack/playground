@@ -1,0 +1,11 @@
+{
+  "name": "playground-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun dev.ts",
+    "test": "bun test",
+    "check": "tsc -p .",
+    "deploy": "bunx wrangler@4 deploy"
+  }
+}

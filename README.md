@@ -75,3 +75,47 @@ Files never touch a server. Everything lives in `src/files/` and loads only when
 - Limits: 50 MB per file, 10 files per chat message, 200 files per person and 500 files per room, 100 folders, 8 folder levels. Only thumbnails (at most 64 KB, made by the uploader's browser for photos) download automatically; full files download when you open or download them. Each peer serves at most 8 chunks at once and about 16 MB/s to any one person, and accepts at most 30 availability messages per person every 10 s.
 - Safety: names are cleaned (no path characters, control or direction-override characters, 120 characters at most). HTML, SVG, XML and script files never get a preview, a thumbnail or a typed blob URL: they only download, as `application/octet-stream`, like every download. Photo previews are checked against their real format, PDFs must start with `%PDF-`, text is shown as plain text, and every incoming record, message and chunk is validated.
 - Older versions of the app keep working in the same room: they see a short "Shared report.pdf" line in the chat, keep and pass on the records, and ignore the rest.
+
+## Signaling relay
+
+`relay/` is Playground's own meeting point: a Cloudflare Worker with one Durable Object per room and per day. Browsers only use it to find each other. Calls, chat, names, avatars and files always go directly between browsers (or through TURN when a network blocks that), never through the relay.
+
+### What the relay sees, and what it cannot
+
+- A browser connects to `wss://relay.meet.metro.box/<route>`, one connection per room. The route is 43 random-looking characters: an HMAC of the date (UTC day) under a key that the browser derives from the room name with PBKDF2 (200,000 rounds of SHA-256) and HKDF. A new day gives an unrelated route, so the relay can't tell that two days belong to the same room, and it never gets the room name or a plain hash of it.
+- Every message is encrypted in the browser with AES-256-GCM under a second key from the room name, bound to the route, and padded to 4 KB (16 or 64 KB for the rare large one). Announcements, offers, answers and ICE candidates all look alike: the relay can't read them or tell them apart. The only other thing it receives is the word `ping` after 30 s of silence.
+- The relay doesn't route by topic: each message goes to everyone else in the room, so it can't tell who talks to whom.
+- Inside the encryption are trystero's own messages: random peer ids that are new on every join, and SDP and candidates that trystero encrypts once more. Names, avatars and chat are not in there.
+- What it can still learn: how many connections a room has, for how long, and when messages are sent. It could also drop or replay messages, which can delay a join but can't expose a call.
+- The Worker never reads `CF-Connecting-IP`, `request.cf` (location, network) or `User-Agent`, and the room object only gets a bare upgrade request without them. Nothing is stored or logged: observability, logs, traces, Logpush and tail Workers are all off in `relay/wrangler.jsonc`, and a room keeps nothing once it empties.
+- The honest floor: Cloudflare operates the edge, so like any website host it sees each connection's IP address and timing, and its dashboard still counts requests and messages (without their content). A VPN hides your IP address from Cloudflare too. And a guessable room name (like `team`) can be guessed by anyone, including whoever runs the relay; the random names the app makes can't.
+
+### Limits
+
+- Origins: `https://meet.metro.box`, plus `http://localhost` and `http://127.0.0.1` on any port for development. Anything else gets 403, a path that isn't a route gets 404, and a full room 503, all without a body.
+- 32 connections per room.
+- Binary frames of exactly 4, 16 or 64 KB. A text frame closes the connection with 1003, a frame of another size with 1008, a larger one with 1009, never with a reason.
+- Each connection may send 320 frames at once (a join into a full room) and 2 more per second after that; 16 and 64 KB frames count 4 and 16. Going over closes it with 1008.
+- `ping` is answered with `pong` by Cloudflare itself (`setWebSocketAutoResponse`), so keepalives don't wake the room, and idle rooms hibernate and cost nothing.
+
+### Local development and tests
+
+```sh
+bun relay/dev.ts                                 # ws://localhost:8787, or PORT=...
+VITE_SIGNAL_URL=ws://localhost:8787 bun run dev
+cd relay && bun test && bunx tsc -p .
+```
+
+`relay/src/core.ts` holds all the relay logic and runs the same under Workers (`src/worker.ts`) and Bun (`dev.ts`).
+
+### Deploy
+
+1. Wrangler, Cloudflare's command line tool, is a download, so it's your call. `cd relay && bunx wrangler@4 --version` fetches it into Bun's cache without adding anything to the repo.
+2. `bunx wrangler@4 login` opens the browser. Sign in to the Cloudflare account that has the `metro.box` zone and allow access.
+3. `bunx wrangler@4 deploy` uploads the Worker, creates the room class and adds `relay.meet.metro.box` as a custom domain on `metro.box`: Cloudflare creates the DNS record and its certificate (it covers two-level names like this one). Delete any existing DNS record with that name first. For another name, change `routes` in `relay/wrangler.jsonc`.
+4. Check it: `curl -i https://relay.meet.metro.box/` answers `404` with an empty body. Then run the app change locally (`bun run dev` uses the relay by default, and `localhost` is allowed), open the same room in two browsers and check that they see each other.
+5. Then ship the app change that switches signaling to the relay. It uses `wss://relay.meet.metro.box`; for another URL, set `VITE_SIGNAL_URL` in the Netlify environment and redeploy.
+
+### Cost
+
+The Workers Free plan is enough. It allows 100,000 Worker requests and 100,000 Durable Object requests a day, 13,000 GB-s of Durable Object time a day, and only SQLite-backed Durable Objects, which is what this uses (it stores nothing). Each connection is one request of each kind, incoming messages count 20 to a request, outgoing ones are free, and hibernating rooms cost no time. In a small call each join takes 10 to 25 messages in total, then each person sends one announcement every 5 minutes and a `ping` after 30 s of silence, which Cloudflare's auto-response answers without billing. A few hundred call-hours a month (say 300 hours with 3 people) come to roughly 2,000 connections and 25,000 messages, about 5,000 requests a month: a few percent of a single day's free allowance. Even if pings were billed it would stay around 10,000 a month. If a day's limit were ever reached, new connections would fail until midnight UTC; the Workers Paid plan ($5 a month) removes that and covers this usage within its included amounts.
