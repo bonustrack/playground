@@ -1,9 +1,6 @@
 import { createKey, isDeckKey } from '../poker/crypto';
 import { cryptoAvailable, openText, sealText } from '../misterwhite/seal';
 
-const PID_PREFIX = 'president.pid.';
-const SECRET_PREFIX = 'president.secret.';
-const IDENTITY_PREFIX = 'president.id.';
 const ID = /^[\w-]{6,64}$/;
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' } as const;
 
@@ -39,20 +36,20 @@ const local = (): Storage => localStorage;
 
 export const freshId = (): string => `p${crypto.randomUUID().replaceAll('-', '').slice(0, 15)}`;
 
-export function playerId(roomId: string): string {
-  const saved = read(session, PID_PREFIX + roomId);
+export function playerId(roomId: string, scope = 'president'): string {
+  const saved = read(session, `${scope}.pid.${roomId}`);
   if (saved && ID.test(saved)) return saved;
   const fresh = freshId();
-  write(session, PID_PREFIX + roomId, fresh);
+  write(session, `${scope}.pid.${roomId}`, fresh);
   return fresh;
 }
 
-export function adoptPlayerId(roomId: string, pid: string): void {
-  write(session, PID_PREFIX + roomId, pid);
+export function adoptPlayerId(roomId: string, pid: string, scope = 'president'): void {
+  write(session, `${scope}.pid.${roomId}`, pid);
 }
 
-export function roundSecrets(roomId: string, pid: string, h: string, positions: number): RoundSecrets {
-  const storageKey = `${SECRET_PREFIX}${roomId}.${pid}`;
+export function roundSecrets(roomId: string, pid: string, h: string, positions: number, scope = 'president'): RoundSecrets {
+  const storageKey = `${scope}.secret.${roomId}.${pid}`;
   const raw = read(local, storageKey);
   if (raw) {
     try {
@@ -79,8 +76,8 @@ export function identitySupported(): boolean {
   return cryptoAvailable();
 }
 
-export async function loadIdentity(roomId: string, pid: string): Promise<Identity> {
-  const storageKey = `${IDENTITY_PREFIX}${roomId}.${pid}`;
+export async function loadIdentity(roomId: string, pid: string, scope = 'president'): Promise<Identity> {
+  const storageKey = `${scope}.id.${roomId}.${pid}`;
   const saved = read(local, storageKey);
   if (saved) {
     try {
@@ -97,14 +94,28 @@ export async function loadIdentity(roomId: string, pid: string): Promise<Identit
   return { pub: toBase64(await crypto.subtle.exportKey('raw', pair.publicKey)), priv: pair.privateKey };
 }
 
-const label = (from: number, to: number): string => `president:${from}>${to}`;
-
-export async function sealKeys(me: Identity, toPub: string, h: string, from: number, to: number, keys: Record<number, string>): Promise<{ iv: string; ct: string }> {
-  return sealText(me.priv, toPub, h, label(from, to), JSON.stringify(keys), 256);
+export async function sealKeys(
+  me: Identity,
+  toPub: string,
+  h: string,
+  from: number,
+  to: number,
+  keys: Record<number, string>,
+  scope = 'president',
+): Promise<{ iv: string; ct: string }> {
+  return sealText(me.priv, toPub, h, `${scope}:${from}>${to}`, JSON.stringify(keys), 256);
 }
 
-export async function openKeys(me: Identity, fromPub: string, h: string, from: number, to: number, box: { iv: string; ct: string }): Promise<Record<number, string>> {
-  const plain = await openText(me.priv, fromPub, h, label(from, to), box);
+export async function openKeys(
+  me: Identity,
+  fromPub: string,
+  h: string,
+  from: number,
+  to: number,
+  box: { iv: string; ct: string },
+  scope = 'president',
+): Promise<Record<number, string>> {
+  const plain = await openText(me.priv, fromPub, h, `${scope}:${from}>${to}`, box);
   if (!plain) return {};
   try {
     const parsed = JSON.parse(plain) as Record<string, unknown>;

@@ -8,6 +8,7 @@ import { IconFlashcards } from '@central-icons-react-native/round-outlined-radiu
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
 import { IconGamepad } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGamepad';
 import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
+import { IconHandshake } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHandshake';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
 import { IconPaperclip1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaperclip1';
@@ -60,6 +61,7 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
   misterwhite: IconAnonymous,
   bataille: IconHand5Finger,
   president: IconTrophy,
+  coinche: IconHandshake,
   croquis: IconSketchbook,
   files: IconFolder1,
 };

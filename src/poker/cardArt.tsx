@@ -30,7 +30,7 @@ interface SuitMarkProps {
   fill?: string;
 }
 
-function SuitMark({ suit, x, y, size, flip = false, fill = suitInk(suit) }: SuitMarkProps): React.ReactElement {
+export function SuitMark({ suit, x, y, size, flip = false, fill = suitInk(suit) }: SuitMarkProps): React.ReactElement {
   const place = `${flip ? `rotate(180 ${x} ${y}) ` : ''}translate(${x - size / 2} ${y - size / 2}) scale(${size / 100})`;
   return (
     <g transform={place} fill={fill}>

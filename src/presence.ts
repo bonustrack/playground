@@ -107,9 +107,9 @@ export interface CursorPacket {
   prev?: string[];
 }
 
-export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'croquis' | 'files';
+export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'files';
 
-const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille', 'president', 'croquis', 'files']);
+const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille', 'president', 'coinche', 'croquis', 'files']);
 const WIRE_ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille']);
 
 function knownActivity(value: string | undefined): Activity | null {

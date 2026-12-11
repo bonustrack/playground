@@ -25,7 +25,7 @@ export function setMuted(next: boolean): void {
 
 let noise: AudioBuffer | null = null;
 
-function context(): AudioContext | null {
+export function context(): AudioContext | null {
   if (muted) return null;
   const audio = runningAudio();
   if (audio && !noise) {
@@ -36,7 +36,7 @@ function context(): AudioContext | null {
   return audio;
 }
 
-function burst(
+export function burst(
   audio: AudioContext,
   at: number,
   options: { duration: number; gain: number; type: BiquadFilterType; frequency: number; q?: number; sweep?: number },
@@ -58,7 +58,7 @@ function burst(
   source.start(at, Math.random() * 0.5, options.duration + 0.05);
 }
 
-function tone(audio: AudioContext, at: number, frequency: number, duration: number, gain: number, type: OscillatorType = 'sine', drop = 1): void {
+export function tone(audio: AudioContext, at: number, frequency: number, duration: number, gain: number, type: OscillatorType = 'sine', drop = 1): void {
   const oscillator = audio.createOscillator();
   oscillator.type = type;
   oscillator.frequency.setValueAtTime(frequency, at);
