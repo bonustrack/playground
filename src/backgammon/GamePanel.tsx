@@ -292,6 +292,7 @@ export function turnText(
   touch: boolean,
   stuck: boolean,
   hint: string | null = null,
+  rolloff = false,
 ): { title: string; detail: string; mine: boolean; warn?: boolean } {
   const role = roleIn(game, meId);
   if (game.status === 'pending')
@@ -305,7 +306,19 @@ export function turnText(
   if (game.status === 'over')
     return { title: resultTitle(game, role?.side ?? null), detail: resultReason(game, role?.side ?? null), mine: false };
   if (game.phase === 'opening')
-    return { title: 'Opening roll', detail: 'Each side rolls one die. The higher die moves first with both', mine: false };
+    return {
+      title: 'Opening roll',
+      detail: game.reroll
+        ? 'Each side rolls one die. The higher die starts and rolls both dice'
+        : 'Each side rolls one die. The higher die moves first with both',
+      mine: false,
+    };
+  const rolled = game.openings.at(-1);
+  const rolledText =
+    rolled && game.first
+      ? `Roll-off: ${sideName(game.first)} ${rolled[game.first]}, ${sideName(other(game.first))} ${rolled[other(game.first)]}`
+      : '';
+  if (rolloff && game.first) return { title: `${sideName(game.first)} starts`, detail: rolledText, mine: false };
   const turn = game.turn ?? 'a';
   const mine = role?.side === turn;
   const name = mine ? 'You' : playerName(game, turn);
@@ -334,7 +347,9 @@ export function turnText(
   const dice = game.dice ? `${game.dice[0]}-${game.dice[1]}` : '';
   const opening =
     game.t === 0 && game.dice && game.first
-      ? `Opening roll: ${sideName(game.first)} ${game.dice[0]}, ${sideName(other(game.first))} ${game.dice[1]}`
+      ? game.reroll
+        ? rolledText
+        : `Opening roll: ${sideName(game.first)} ${game.dice[0]}, ${sideName(other(game.first))} ${game.dice[1]}`
       : '';
   if (stuck)
     return { title: mine ? 'No legal moves' : `${name} cannot move`, detail: `${dice}: no checker can move, so the turn passes`, mine };
@@ -349,8 +364,8 @@ export function turnText(
     return {
       title: `Your turn · ${dice}`,
       detail:
-        opening ||
         (twice ? 'First roll: two checkers may leave the head' : '') ||
+        opening ||
         (touch ? 'Tap or drag a checker. Double-tap plays the higher die' : 'Drag or click a checker. Double-click plays the higher die'),
       mine: true,
     };
@@ -369,6 +384,7 @@ export function TurnCard({
   touch,
   stuck,
   hint = null,
+  rolloff = false,
 }: {
   game: Game;
   meId: string;
@@ -376,9 +392,10 @@ export function TurnCard({
   touch: boolean;
   stuck: boolean;
   hint?: string | null;
+  rolloff?: boolean;
 }): React.ReactElement {
   const look = useLook();
-  const text = turnText(game, meId, thinking, touch, stuck, hint);
+  const text = turnText(game, meId, thinking, touch, stuck, hint, rolloff);
   const turn = game.turn;
   const record = turn ? game[turn] : null;
   return (

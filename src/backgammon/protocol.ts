@@ -60,6 +60,7 @@ export interface SideRecord extends PersonInfo {
   rm: string;
   rx: string;
   vr: Variant;
+  ro: boolean;
 }
 
 export interface GameResult {
@@ -86,6 +87,7 @@ export interface TurnLog {
 export interface Game {
   gid: string;
   variant: Variant;
+  reroll: boolean;
   a: SideRecord | null;
   b: SideRecord | null;
   creator: SideRecord;
@@ -194,6 +196,7 @@ function parseSide(value: JsonValue | undefined, gid: string, side: Side, varian
     rm: nonce(value.rm),
     rx: nonce(value.rx),
     vr: variant,
+    ro: value.ro === true,
   };
 }
 
@@ -229,13 +232,14 @@ export function sideToJson(record: SideRecord): JsonValue {
     rm: record.rm,
     rx: record.rx,
     vr: record.vr,
+    ...(record.vr === 'long' ? { ro: record.ro } : {}),
   };
 }
 
-export type SideBase = Omit<SideRecord, 'v' | 'tk' | 'rv' | 't' | 'd' | 'r' | 'sn' | 'rs' | 'ab' | 'rm' | 'rx'>;
+export type SideBase = Omit<SideRecord, 'v' | 'tk' | 'rv' | 't' | 'd' | 'r' | 'sn' | 'rs' | 'ab' | 'rm' | 'rx' | 'ro'>;
 
 export function emptySide(base: SideBase): SideRecord {
-  return { ...base, v: 1, tk: null, rv: [], t: [], d: [], r: '', sn: -1, rs: null, ab: null, rm: '', rx: '' };
+  return { ...base, v: 1, tk: null, rv: [], t: [], d: [], r: '', sn: -1, rs: null, ab: null, rm: '', rx: '', ro: true };
 }
 
 const links = new Map<string, string>();
@@ -315,9 +319,11 @@ function deriveGame(gid: string, ivory: SideRecord | null, ebony: SideRecord | n
   const b = ebony?.vr === variant ? ebony : null;
   const botSide: Side | null = a && a.bot > 0 ? 'a' : b && b.bot > 0 ? 'b' : null;
   const match = matchOf(creator.ml, creator.sc, creator.cf);
+  const reroll = variant === 'long' && Boolean(a?.ro) && Boolean(b?.ro);
   const base = {
     gid,
     variant,
+    reroll,
     a,
     b,
     creator,
@@ -381,6 +387,7 @@ function deriveGame(gid: string, ivory: SideRecord | null, ebony: SideRecord | n
     if (da !== db) {
       first = da > db ? 'a' : 'b';
       dice = first === 'a' ? [da, db] : [db, da];
+      if (reroll) r++;
       break;
     }
     r++;
@@ -404,9 +411,9 @@ function deriveGame(gid: string, ivory: SideRecord | null, ebony: SideRecord | n
       result = resigned(t);
       if (result) break;
       let double: TurnLog['double'] = null;
-      if (t > 0) {
+      if (t > 0 || reroll) {
         dice = null;
-        if (records[mover].d.includes(t) && records[waiting].sn < t && canDouble(cube, mover, match, variant)) {
+        if (t > 0 && records[mover].d.includes(t) && records[waiting].sn < t && canDouble(cube, mover, match, variant)) {
           const answer = records[waiting].r[faced[waiting]];
           if (!answer) {
             phase = 'doubled';

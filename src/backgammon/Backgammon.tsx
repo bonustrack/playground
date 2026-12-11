@@ -40,7 +40,7 @@ import {
   type Variant,
 } from './rules';
 import { isMuted, setMuted } from './sounds';
-import { ACTIVITY, canOffer, expectsGame, roleIn, useBackgammon } from './useBackgammon';
+import { ACTIVITY, ROLLOFF_MS, canOffer, expectsGame, roleIn, rolloffShown, useBackgammon } from './useBackgammon';
 import './backgammon.css';
 
 type Layout = 'stack' | 'wide' | 'side';
@@ -413,6 +413,18 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     game && role && game.status === 'live' && game.phase === 'moving' && game.turn === role.side && game.dice && !reclaimBlocked,
   );
   const turnKey = myMove && game ? `${game.gid}:${game.t}` : '';
+  const rolloffKey = game && rolloffShown(game) ? `${game.gid}:${game.openings.length}` : '';
+  const [rolloffDone, setRolloffDone] = useState('');
+  useEffect(() => {
+    if (!rolloffKey || rolloffDone === rolloffKey) return;
+    const timer = window.setTimeout(() => {
+      setRolloffDone(rolloffKey);
+    }, ROLLOFF_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [rolloffKey, rolloffDone]);
+  const rolloff = rolloffKey !== '' && rolloffDone !== rolloffKey;
   const steps = local.key === turnKey && turnKey ? local.steps : NO_STEPS;
   const mySide = role?.side ?? null;
   const legal = myMove && game ? legalOf(game) : null;
@@ -614,7 +626,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
       controller,
       props,
       legal: legalPlays,
-      turn: caughtUp && !viewing ? turnState : null,
+      turn: caughtUp && !viewing && !rolloff ? turnState : null,
       next: nextSteps,
       refusal,
       playback: { shown: shownIndex, target, frames: frames.length },
@@ -756,6 +768,9 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     if (game.phase === 'opening') {
       return { opening: true, values: [null, null], roll: `${game.gid}:o${game.r}` };
     }
+    const last = game.openings.at(-1);
+    if (rolloff && last)
+      return { opening: true, values: [last[other(bottom)], last[bottom]], roll: `${game.gid}:o${game.openings.length - 1}` };
     const turn = game.turn;
     if (!turn) return null;
     if (game.phase === 'rolling' || (game.phase === 'preroll' && !canOffer(game, turn)))
@@ -801,14 +816,31 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
   let leftGap: React.ReactNode = null;
   let rightGap: React.ReactNode = null;
   if (diceView && 'opening' in diceView) {
-    leftGap = diceNode(other(bottom), [null], [false], `${diceView.roll}:l`);
-    rightGap = diceNode(bottom, [null], [false], `${diceView.roll}:r`);
+    leftGap = diceNode(other(bottom), [diceView.values[0]], [false], `${diceView.roll}:l`);
+    rightGap = diceNode(bottom, [diceView.values[1]], [false], `${diceView.roll}:r`);
+    if (rolloff && game?.first) {
+      const note = <BoardNote text={`${sideName(game.first)} starts`} height={buttonHeight} />;
+      if (game.first === bottom)
+        rightGap = (
+          <>
+            {rightGap}
+            {note}
+          </>
+        );
+      else
+        leftGap = (
+          <>
+            {leftGap}
+            {note}
+          </>
+        );
+    }
   } else if (diceView) {
     const node = diceNode(diceView.side, diceView.values, diceView.used, diceView.roll);
     if (diceView.side === bottom) rightGap = node;
     else leftGap = node;
   }
-  if (game && caughtUp && !viewing) {
+  if (game && caughtUp && !viewing && !rolloff) {
     if (canDoubleNow) {
       leftGap = (
         <BoardButton
@@ -926,7 +958,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
           .map((step) => ({ side: lastLog.side, point: step[0] }))
       : [];
 
-  const interactive = caughtUp && !viewing ? turnState : null;
+  const interactive = caughtUp && !viewing && !rolloff ? turnState : null;
   const boardBlock =
     game && boardWidth > 0 && shownFrame ? (
       <div style={{ position: 'relative', width: boardWidth, height: boardHeight(boardWidth), flex: 'none' }}>
@@ -1008,7 +1040,15 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
   const details = game ? (
     <>
       <GameBanners game={game} controller={controller} meId={me.id} onOpenGame={openGame} />
-      <TurnCard game={game} meId={me.id} thinking={thinking} touch={touch} stuck={stuck || opponentStuck} hint={refusedText} />
+      <TurnCard
+        game={game}
+        meId={me.id}
+        thinking={thinking}
+        touch={touch}
+        stuck={stuck || opponentStuck}
+        hint={refusedText}
+        rolloff={rolloff}
+      />
       {over ? (
         resultButtons
       ) : (

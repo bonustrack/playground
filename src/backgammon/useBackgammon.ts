@@ -43,6 +43,7 @@ const MAX_SECRETS = 40;
 const BACKUP_MAX_AGE_MS = 12 * 3600 * 1000;
 const MAX_SEATS = 30;
 export const GONE_GRACE_MS = 12000;
+export const ROLLOFF_MS = 1800;
 const SETTLE_MS = 1400;
 const BOT_MIN_THINK_MS = 450;
 const BOT_EXTRA_THINK_MS = 450;
@@ -164,6 +165,8 @@ export function roleIn(game: Game, meId: string): Role | null {
 }
 
 export const playedBy = (game: Game, side: Side): number => game.logs.filter((log) => log.side === side && log.dice !== null).length;
+
+export const rolloffShown = (game: Game): boolean => game.reroll && game.status === 'live' && game.first !== null && game.t === 0;
 
 export function canOffer(game: Game, side: Side): boolean {
   return game.phase === 'preroll' && game.turn === side && canDouble(game.cube, side, game.match, game.variant);
@@ -914,7 +917,7 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
           () => {
             play(current, role.side, forced);
           },
-          legal.max === 0 ? AUTO_PASS_MS : AUTO_FORCED_MS,
+          (legal.max === 0 ? AUTO_PASS_MS : AUTO_FORCED_MS) + (rolloffShown(game) ? ROLLOFF_MS : 0),
         ),
       );
     }
@@ -951,7 +954,9 @@ export function useBackgammon(props: ActivityProps, onJoinGame: (gid: string) =>
               yes: await askCube(phase === 'preroll' ? 'double' : 'take', game.board, botSide, game.cube, game.match, level),
             };
           setBotError(false);
-          const pause = phase === 'moving' ? BOT_MIN_THINK_MS + Math.random() * BOT_EXTRA_THINK_MS : BOT_CUBE_MS;
+          const pause =
+            (phase === 'moving' ? BOT_MIN_THINK_MS + Math.random() * BOT_EXTRA_THINK_MS : BOT_CUBE_MS) +
+            (rolloffShown(game) ? ROLLOFF_MS : 0);
           const wait = pause - (performance.now() - startedAt);
           if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
           const current = latest.current.games.find((item) => item.gid === game.gid);
