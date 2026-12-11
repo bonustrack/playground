@@ -151,6 +151,11 @@ function download(name: string, url: string, size: number | null, keep: boolean)
 
 export const hrefOf = (url: string): string => new URL(url, document.baseURI).href;
 
+export function versioned(url: string, versions: Record<string, string>): string {
+  const version = versions[url.replace(/^\.\//, '')];
+  return version ? `${url}?v=${version}` : url;
+}
+
 export function warm(name: string, url: string, size: number | null = null): Promise<void> {
   const href = hrefOf(url);
   if (warmed.has(href) || (!running.has(href) && performance.getEntriesByName(href).length > 0)) return Promise.resolve();

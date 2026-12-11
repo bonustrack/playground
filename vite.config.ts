@@ -1,4 +1,5 @@
-import { readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -26,15 +27,21 @@ const CHUNKS_SLOT = '__PG_CHUNKS__';
 const SRC = fileURLToPath(new URL('./src/', import.meta.url));
 const PUBLIC = fileURLToPath(new URL('./public/', import.meta.url));
 
-function publicSizes(path: string): Record<string, number> {
-  const stats = statSync(join(PUBLIC, path));
-  if (stats.isFile()) return { [path]: stats.size };
+function publicFiles(path: string): string[] {
+  if (statSync(join(PUBLIC, path)).isFile()) return [path];
+  return readdirSync(join(PUBLIC, path))
+    .map((name) => `${path}/${name}`)
+    .filter((file) => statSync(join(PUBLIC, file)).isFile());
+}
+
+function publicModule(path: string): string {
   const sizes: Record<string, number> = {};
-  for (const name of readdirSync(join(PUBLIC, path))) {
-    const file = statSync(join(PUBLIC, path, name));
-    if (file.isFile()) sizes[`${path}/${name}`] = file.size;
+  const versions: Record<string, string> = {};
+  for (const file of publicFiles(path)) {
+    sizes[file] = statSync(join(PUBLIC, file)).size;
+    versions[file] = createHash('sha1').update(readFileSync(join(PUBLIC, file))).digest('hex').slice(0, 8);
   }
-  return sizes;
+  return `export default ${JSON.stringify(sizes)};\nexport const versions = ${JSON.stringify(versions)};`;
 }
 
 function loadSizes(): Plugin {
@@ -49,7 +56,7 @@ function loadSizes(): Plugin {
     },
     load(id) {
       if (id === `\0${CHUNKS_ID}`) return build ? `export default JSON.parse('${CHUNKS_SLOT}');` : 'export default null;';
-      if (id.startsWith(`\0${SIZES_ID}`)) return `export default ${JSON.stringify(publicSizes(id.slice(SIZES_ID.length + 1)))};`;
+      if (id.startsWith(`\0${SIZES_ID}`)) return publicModule(id.slice(SIZES_ID.length + 1));
       return null;
     },
     generateBundle: {

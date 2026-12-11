@@ -10,7 +10,9 @@ import { backgroundPhoto, slotOf, type EffectSettings, type FilterId } from './s
 import { createSmoke } from './smoke';
 import { EFFECTS_TASK, retryRequests, setFailedEffects, setPendingEffects } from './status';
 import { loadChunk } from '../loading/chunks';
-import { fetchPicture } from '../loading/progress';
+import { fetchPicture, versioned } from '../loading/progress';
+import { versions as backgroundVersions } from 'virtual:public-sizes/backgrounds';
+import effectSizes, { versions as effectVersions } from 'virtual:public-sizes/effects';
 import type { BodyFrame } from './mesh';
 import type { PersonMask, Tracker } from './vision';
 
@@ -271,7 +273,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
         });
 
   const pictureSrc = (): string | null =>
-    settings.background === 'image' ? settings.image : isPhoto(settings.background) ? backgroundPhoto(settings.background) : null;
+    settings.background === 'image' ? settings.image : isPhoto(settings.background) ? versioned(backgroundPhoto(settings.background), backgroundVersions) : null;
 
   const prune = (keep: HTMLImageElement | null): void => {
     for (const [src, element] of pictures) {
@@ -411,7 +413,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     for (const spec of specs.flatMap(withUnder)) {
       if (target.has(spec) || loadingAssets.has(spec.id) || failedAssets.has(spec.id)) continue;
       loadingAssets.add(spec.id);
-      void fetchPicture(EFFECTS_TASK, `./effects/${spec.id}.webp`)
+      void fetchPicture(EFFECTS_TASK, versioned(`./effects/${spec.id}.webp`, effectVersions), effectSizes[`effects/${spec.id}.webp`] ?? null)
         .then((url) =>
           target.load(spec, url).finally(() => {
             URL.revokeObjectURL(url);

@@ -1,9 +1,9 @@
 import { FaceLandmarker, ImageSegmenter, PoseLandmarker, type NormalizedLandmark } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_internal.wasm?url';
-import modelSizes from 'virtual:public-sizes/models';
+import modelSizes, { versions as modelVersions } from 'virtual:public-sizes/models';
 import { builtSize } from '../loading/chunks';
-import { fetchBytes, warm } from '../loading/progress';
+import { fetchBytes, versioned, warm } from '../loading/progress';
 import { EFFECTS_TASK } from './status';
 
 const FILESET = { wasmLoaderPath, wasmBinaryPath };
@@ -141,7 +141,7 @@ let poseLoad: Promise<Tracker<Float32Array>> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
 function oneAtATime<T>(path: string, create: (model: Model) => Promise<T>): Promise<T> {
-  const files = Promise.all([fetchBytes(EFFECTS_TASK, `./${path}`, modelSizes[path] ?? null), engine()]);
+  const files = Promise.all([fetchBytes(EFFECTS_TASK, versioned(`./${path}`, modelVersions), modelSizes[path] ?? null), engine()]);
   files.catch(() => undefined);
   const task = (): Promise<T> => files.then(([model]) => create(model));
   const next = queue.then(task, task);

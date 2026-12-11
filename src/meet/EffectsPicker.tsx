@@ -34,10 +34,10 @@ import {
 } from '../effects/settings';
 import { EFFECTS_TASK, failedEffects, pendingEffects, retryFailedEffects, shownCamera } from '../effects/status';
 import { LoadRing } from '../loading/LoadBar';
-import { fetchPicture, useLoading } from '../loading/progress';
+import { fetchPicture, useLoading, versioned } from '../loading/progress';
 import { ICON_SIZE } from '../ui';
-import backgroundThumbSizes from 'virtual:public-sizes/backgrounds/thumbs';
-import effectThumbSizes from 'virtual:public-sizes/effects/thumbs';
+import backgroundThumbSizes, { versions as backgroundThumbVersions } from 'virtual:public-sizes/backgrounds/thumbs';
+import effectThumbSizes, { versions as effectThumbVersions } from 'virtual:public-sizes/effects/thumbs';
 import { StreamVideo } from './media';
 import { EffectsLoading, PickerBar, THUMBS_TASK } from './EffectsLoading';
 
@@ -65,7 +65,7 @@ function loadThumb(src: string): Promise<HTMLImageElement | null> {
   let load = loads.get(src);
   if (!load) {
     const local = /^(data|blob):/.test(src);
-    load = (local ? Promise.resolve(src) : fetchPicture(THUMBS_TASK, src, thumbSize(src)))
+    load = (local ? Promise.resolve(src) : fetchPicture(THUMBS_TASK, versioned(versioned(src, effectThumbVersions), backgroundThumbVersions), thumbSize(src)))
       .then(async (url) => {
         const image = new Image();
         image.decoding = 'async';
