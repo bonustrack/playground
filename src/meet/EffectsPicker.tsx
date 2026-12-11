@@ -99,19 +99,26 @@ function useThumbsReady(srcs: readonly string[]): boolean {
   return cached || readyKey === key;
 }
 
-let webgl2: boolean | null = null;
+type Graphics = 'ok' | 'blocked' | 'missing';
 
-function filtersSupported(): boolean {
-  if (webgl2 === null) {
-    try {
-      const context = document.createElement('canvas').getContext('webgl2');
-      webgl2 = context !== null;
-      context?.getExtension('WEBGL_lose_context')?.loseContext();
-    } catch {
-      webgl2 = false;
-    }
+let graphicsWorked = false;
+
+function checkGraphics(): Graphics {
+  if (graphicsWorked) return 'ok';
+  if (typeof WebGL2RenderingContext === 'undefined') return 'missing';
+  try {
+    const context = document.createElement('canvas').getContext('webgl2');
+    if (!context) return 'blocked';
+    context.getExtension('WEBGL_lose_context')?.loseContext();
+    graphicsWorked = true;
+    return 'ok';
+  } catch {
+    return 'blocked';
   }
-  return webgl2;
+}
+
+function reloadPage(): void {
+  window.location.reload();
 }
 
 const tinted = new Map<string, ImageData>();
@@ -477,7 +484,8 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
   const [notice, setNotice] = useState<string | null>(null);
   const itemBackdrop = scheme === 'dark' ? '#d8d4ce' : '#ece9e4';
   const iconBackdrop = palette.inputBg;
-  const supported = filtersSupported();
+  const [graphics] = useState(checkGraphics);
+  const supported = graphics === 'ok';
 
   useEffect(() => {
     if (!notice) return;
@@ -660,9 +668,14 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
             );
           })
         ) : (
-          <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '20px', color: palette.sub }}>
-            Filters do not work in this browser. Backgrounds still do.
-          </span>
+          <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+            <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '20px', color: palette.sub }}>
+              {graphics === 'blocked'
+                ? "Filters can't use your graphics card right now, so only backgrounds work. Reload the page to try again, or restart your browser if it keeps happening."
+                : 'Filters do not work in this browser. Backgrounds still do.'}
+            </span>
+            {graphics === 'blocked' ? <Button size="sm" variant="outline" color="secondary" pill label="Reload" onPress={reloadPage} /> : null}
+          </div>
         )}
       </div>
       <input
