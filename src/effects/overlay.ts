@@ -1179,7 +1179,7 @@ export function createOverlay(): Overlay {
         }
         if (puller?.spec.pull && options.frame && !warped && layer >= LAYERS.beard) {
           warped = true;
-          warp.draw(pose, puller.spec.pull, puller.spec.size, options.frame, puller.item.texture, width, height);
+          warp.draw(pose, puller.spec.pull, puller.spec.size, options.frame, puller.item.texture, width, height, options.light);
           gl.useProgram(program);
         }
         if (isBehind) behind = true;
