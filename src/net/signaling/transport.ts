@@ -1,4 +1,3 @@
-import type { EventSigner } from './events';
 import { healthChanged, trackRelay, untrackRelay, type RelayKind, type RelayRecord, type RelayState } from './health';
 
 export type TopicHandler = (topic: string, payload: string) => void;
@@ -7,13 +6,8 @@ export interface Transport {
   readonly kind: RelayKind | 'mesh';
   readonly url: string;
   subscribe(topic: string, handler: TopicHandler, own: boolean): () => void;
-  publish(topic: string, payload: string, announce: boolean, signer: EventSigner): boolean;
+  publish(topic: string, payload: string, announce: boolean): boolean;
   replay(topic?: string): void;
-}
-
-interface StoredAnnounce {
-  payload: string;
-  signer: EventSigner;
 }
 
 const CONNECT_TIMEOUT_MS = 10000;
@@ -32,7 +26,7 @@ export abstract class SocketTransport implements Transport {
   closed = false;
   retired = false;
   protected readonly topics = new Map<string, Set<TopicHandler>>();
-  protected readonly announces = new Map<string, StoredAnnounce>();
+  protected readonly announces = new Map<string, string>();
   protected readonly record: RelayRecord;
   protected lastRxAt = 0;
   private openedAt = 0;
@@ -64,10 +58,6 @@ export abstract class SocketTransport implements Transport {
     });
   }
 
-  resync(): void {
-    if (this.isOpen) this.opened();
-  }
-
   reconnectNow(): void {
     if (this.closed || this.retired || this.socket) return;
     this.attempts = Math.min(this.attempts, WAKE_ATTEMPTS);
@@ -86,33 +76,30 @@ export abstract class SocketTransport implements Transport {
 
   subscribe(topic: string, handler: TopicHandler): () => void {
     let handlers = this.topics.get(topic);
-    const added = !handlers;
     if (!handlers) {
       handlers = new Set();
       this.topics.set(topic, handlers);
     }
     handlers.add(handler);
-    if (added) this.topicsChanged(topic, true);
     return () => {
       const current = this.topics.get(topic);
       if (!current?.delete(handler) || current.size > 0) return;
       this.topics.delete(topic);
       this.announces.delete(topic);
-      this.topicsChanged(topic, false);
     };
   }
 
-  publish(topic: string, payload: string, announce: boolean, signer: EventSigner): boolean {
+  publish(topic: string, payload: string, announce: boolean): boolean {
     if (this.closed || this.retired) return false;
-    if (announce) this.announces.set(topic, { payload, signer });
-    if (this.isOpen) this.transmit(topic, payload, announce, signer);
+    if (announce) this.announces.set(topic, payload);
+    if (this.isOpen) this.transmit(topic, payload);
     return true;
   }
 
   replay(topic?: string): void {
     if (!this.isOpen) return;
-    for (const [key, stored] of this.announces) {
-      if (topic === undefined || key === topic) this.transmit(key, stored.payload, true, stored.signer);
+    for (const [key, payload] of this.announces) {
+      if (topic === undefined || key === topic) this.transmit(key, payload);
     }
   }
 
@@ -146,19 +133,24 @@ export abstract class SocketTransport implements Transport {
     if (this.socket) this.drop(this.socket, reason);
   }
 
-  protected dropped?(): void;
+  protected endpoint(): string | null {
+    return this.url;
+  }
+
   protected watch?(): void;
   protected abstract opened(): void;
-  protected abstract received(data: string): void;
-  protected abstract topicsChanged(topic: string, added: boolean): void;
-  protected abstract transmit(topic: string, payload: string, announce: boolean, signer: EventSigner): void;
+  protected abstract received(data: string | ArrayBuffer): void;
+  protected abstract transmit(topic: string, payload: string): void;
 
   private connect(): void {
     if (this.closed || this.retired || this.socket) return;
     this.clearRetry();
+    const target = this.endpoint();
+    if (!target) return;
     let ws: WebSocket;
     try {
-      ws = new WebSocket(this.url);
+      ws = new WebSocket(target);
+      ws.binaryType = 'arraybuffer';
     } catch (error) {
       this.fail(error instanceof Error ? error.message : 'could not connect');
       this.scheduleRetry();
@@ -182,7 +174,7 @@ export abstract class SocketTransport implements Transport {
     ws.onmessage = (event: MessageEvent) => {
       if (this.socket !== ws) return;
       this.lastRxAt = Date.now();
-      if (typeof event.data === 'string') this.received(event.data);
+      if (typeof event.data === 'string' || event.data instanceof ArrayBuffer) this.received(event.data);
     };
     ws.onclose = (event: CloseEvent) => {
       clearTimeout(timeout);
@@ -208,7 +200,6 @@ export abstract class SocketTransport implements Transport {
     if (this.watchTimer) clearInterval(this.watchTimer);
     this.watchTimer = null;
     this.record.subscribed = false;
-    this.dropped?.();
     healthChanged();
   }
 

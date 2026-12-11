@@ -15,21 +15,25 @@ export type DeviceTranscription = OnDeviceStatus | 'checking' | 'installing';
 
 const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export function transcriptText(lines: readonly TranscriptLine[], roomId: string, markdown: boolean): string {
+const escapeMarkdown = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\\`*_[\]<>|~&]/g, '\\$&');
+
+export function transcriptText(lines: readonly TranscriptLine[], markdown: boolean): string {
   const day = lines[0] ? new Date(lines[0].at).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-  const header = markdown ? [`# Transcript, ${roomId}`, '', day, ''] : [`Transcript, ${roomId}`, day, ''];
+  const header = markdown ? ['# Transcript', '', day, ''] : ['Transcript', day, ''];
   const body = lines.map((line) =>
-    markdown ? `**${clock(line.at)} ${line.name}:** ${line.text}` : `[${clock(line.at)}] ${line.name}: ${line.text}`,
+    markdown
+      ? `**${clock(line.at)} ${escapeMarkdown(line.name)}:** ${escapeMarkdown(line.text)}`
+      : `[${clock(line.at)}] ${line.name}: ${line.text}`,
   );
   return [...header, ...body, ''].join('\n');
 }
 
-export function downloadTranscript(lines: readonly TranscriptLine[], roomId: string, markdown: boolean): void {
-  const blob = new Blob([transcriptText(lines, roomId, markdown)], { type: markdown ? 'text/markdown' : 'text/plain' });
+export function downloadTranscript(lines: readonly TranscriptLine[], markdown: boolean): void {
+  const blob = new Blob([transcriptText(lines, markdown)], { type: markdown ? 'text/markdown' : 'text/plain' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `transcript-${roomId}-${new Date().toISOString().slice(0, 10)}.${markdown ? 'md' : 'txt'}`;
+  link.download = `transcript-${new Date().toISOString().slice(0, 10)}.${markdown ? 'md' : 'txt'}`;
   link.click();
   setTimeout(() => {
     URL.revokeObjectURL(url);
@@ -48,7 +52,6 @@ function deviceLine(status: DeviceTranscription, consent: boolean, helped: boole
 }
 
 export interface TranscriptViewProps {
-  roomId: string;
   lines: readonly TranscriptLine[];
   state: TranscriptState | null;
   device: DeviceTranscription;
@@ -62,7 +65,6 @@ export interface TranscriptViewProps {
 }
 
 export function TranscriptView({
-  roomId,
   lines,
   state,
   device,
@@ -171,7 +173,7 @@ export function TranscriptView({
           label="Markdown"
           accessibility={{ label: 'Download the transcript as Markdown' }}
           onPress={() => {
-            downloadTranscript(lines, roomId, true);
+            downloadTranscript(lines, true);
           }}
         />
         <Button
@@ -184,7 +186,7 @@ export function TranscriptView({
           label="Text"
           accessibility={{ label: 'Download the transcript as text' }}
           onPress={() => {
-            downloadTranscript(lines, roomId, false);
+            downloadTranscript(lines, false);
           }}
         />
         <Button
@@ -197,7 +199,7 @@ export function TranscriptView({
           label={copied ? 'Copied' : 'Copy'}
           accessibility={{ label: 'Copy the transcript' }}
           onPress={() => {
-            void navigator.clipboard?.writeText(transcriptText(lines, roomId, true)).then(() => {
+            void navigator.clipboard?.writeText(transcriptText(lines, true)).then(() => {
               setCopied(true);
               setTimeout(() => {
                 setCopied(false);

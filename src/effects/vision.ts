@@ -7,6 +7,23 @@ import { fetchBytes, versioned, warm } from '../loading/progress';
 import { EFFECTS_TASK } from './status';
 
 const FILESET = { wasmLoaderPath, wasmBinaryPath };
+const TELEMETRY_HOST = 'odml.pa.googleapis.com';
+
+function blockTelemetry(): void {
+  const send = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    let host = '';
+    try {
+      host = new URL(url, location.href).hostname;
+    } catch {
+      host = '';
+    }
+    return host === TELEMETRY_HOST ? Promise.reject(new TypeError('Blocked')) : send(input, init);
+  };
+}
+
+blockTelemetry();
 const SEGMENTER_MODEL = 'models/selfie_segmenter.tflite';
 const HAIR_MODEL = 'models/hair_segmenter.tflite';
 const FACE_MODEL = 'models/face_landmarker.task';

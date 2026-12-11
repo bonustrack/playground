@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useNewerBuild } from '../components/Guard';
 import { FAILED_TTL_MS, loadIceServers, netStore, onServerTime, PENDING_DELAY_MS, type NetSnapshot } from './ice';
 import {
   clockRejections,
@@ -57,7 +58,7 @@ const CLOCK_REJECTIONS_TO_WARN = 2;
 const ALONE_AFTER_MS = 5000;
 const OFFLINE_AFTER_MS = 12_000;
 const PROBE_DELAY_MS = 1500;
-const PROBE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+const PROBE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 
 const listeners = new Set<() => void>();
 let version = 0;
@@ -275,10 +276,37 @@ export function useConnectionStatus({ session, roomId, lobbyPeople }: Connection
   const localBlock = support.details.webrtc !== 'ok' ? 'no-webrtc' : (probe?.block ?? null);
   const clockOffsetMs = clockSample === null ? null : -clockSample;
   const clockWrong = clockSample === null && clockRejections() >= CLOCK_REJECTIONS_TO_WARN;
+  const updated = useNewerBuild(phase === 'alone') && phase === 'alone';
   const { reconnecting } = session;
   return useMemo(
-    () => ({ phase, openRelays, peersConnecting, peersFailed, reconnecting, turn, localBlock, clockOffsetMs, clockWrong, lobbyPeople, roomId }),
-    [phase, openRelays, peersConnecting, peersFailed, reconnecting, turn, localBlock, clockOffsetMs, clockWrong, lobbyPeople, roomId],
+    () => ({
+      phase,
+      openRelays,
+      peersConnecting,
+      peersFailed,
+      reconnecting,
+      turn,
+      localBlock,
+      clockOffsetMs,
+      clockWrong,
+      updated,
+      lobbyPeople,
+      roomId,
+    }),
+    [
+      phase,
+      openRelays,
+      peersConnecting,
+      peersFailed,
+      reconnecting,
+      turn,
+      localBlock,
+      clockOffsetMs,
+      clockWrong,
+      updated,
+      lobbyPeople,
+      roomId,
+    ],
   );
 }
 

@@ -1,6 +1,6 @@
 import { getClockOffset, onClockOffsetChange } from './clock';
 
-export type RelayKind = 'nostr' | 'ws';
+export type RelayKind = 'ws';
 
 export type RelayState = 'connecting' | 'open' | 'waiting' | 'retired';
 

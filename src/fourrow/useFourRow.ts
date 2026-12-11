@@ -418,6 +418,15 @@ export function useFourRow(props: ActivityProps, onJoinGame: (gid: string) => vo
     [send],
   );
 
+  const lookShownTo = useRef(new Set<string>());
+  useEffect(() => {
+    for (const id of peopleById.keys()) {
+      if (id === me.id || lookShownTo.current.has(id)) continue;
+      lookShownTo.current.add(id);
+      if (look.current.announced && look.current.gid) send({ t: 'look', g: look.current.gid }, id);
+    }
+  }, [me.id, peopleById, send]);
+
   const latestTurnStart = useCallback(
     (game: Game): number => {
       const entry = moments.get().turns.get(game.gid);

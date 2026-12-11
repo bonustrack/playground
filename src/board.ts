@@ -25,6 +25,9 @@ const MAX_ITEM_SIZE = 20000;
 const MAX_NAME_LENGTH = 28;
 const SHORT_ID = /^[\w-]{1,64}$/;
 export const MAX_CHAT_FILES = 10;
+const MAX_REV_STEP = 2 ** 24;
+const MAX_ERASED_STROKE_IDS = 10000;
+const MAX_REMOVED_ITEM_IDS = 4000;
 const YOUTUBE_VIDEO_ID = /^[\w-]{11}$/;
 
 export interface ChatMessage {
@@ -176,6 +179,7 @@ export interface AppRecord {
 
 const APP_NAMESPACE = /^[a-z][a-z0-9-]{0,23}$/;
 const APP_KEY = /^[\w:.-]{1,64}$/;
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_APP_RECORDS = 2000;
 const MAX_APP_VALUE_CHARS = 64_000;
 
@@ -185,7 +189,8 @@ export function isAppRecord(value: unknown): value is AppRecord {
   if (typeof value !== 'object' || value === null) return false;
   const r = value as Record<string, unknown>;
   if (typeof r.ns !== 'string' || !APP_NAMESPACE.test(r.ns) || typeof r.key !== 'string' || !APP_KEY.test(r.key)) return false;
-  if (typeof r.rev !== 'number' || !Number.isInteger(r.rev) || r.rev < 0 || typeof r.editorId !== 'string' || r.editorId.length > 64) return false;
+  if (RESERVED_KEYS.has(r.key)) return false;
+  if (!Number.isSafeInteger(r.rev) || (r.rev as number) < 0 || typeof r.editorId !== 'string' || r.editorId.length > 64) return false;
   try {
     return (JSON.stringify(r.value ?? null)?.length ?? 0) <= MAX_APP_VALUE_CHARS;
   } catch {
@@ -243,6 +248,17 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isShortId(value: unknown): value is string {
   return typeof value === 'string' && SHORT_ID.test(value);
+}
+
+function revAllowed(rev: number, known: number | undefined): boolean {
+  return Number.isSafeInteger(rev) && rev >= 0 && rev <= (known ?? 0) + MAX_REV_STEP;
+}
+
+function forgetOldest(set: Set<string>, limit: number): void {
+  for (const id of set) {
+    if (set.size <= limit) return;
+    set.delete(id);
+  }
 }
 
 function parseSecrets(value: unknown, participants: readonly string[]): Record<string, string> | null {
@@ -305,8 +321,8 @@ function isValidChatMessage(value: unknown): value is ChatMessage {
   if (typeof value !== 'object' || value === null) return false;
   const m = value as Record<string, unknown>;
   return (
-    typeof m.id === 'string' &&
-    typeof m.authorId === 'string' &&
+    isShortId(m.id) &&
+    isShortId(m.authorId) &&
     typeof m.name === 'string' &&
     m.name.length <= MAX_NAME_LENGTH &&
     typeof m.color === 'string' &&
@@ -315,7 +331,7 @@ function isValidChatMessage(value: unknown): value is ChatMessage {
     typeof m.text === 'string' &&
     m.text.length > 0 &&
     m.text.length <= MAX_CHAT_TEXT_LENGTH &&
-    typeof m.sentAt === 'number' &&
+    isFiniteNumber(m.sentAt) &&
     (m.files === undefined || (Array.isArray(m.files) && m.files.length <= MAX_CHAT_FILES && m.files.every(isShortId))) &&
     (m.bare === undefined || (m.bare === true && Array.isArray(m.files) && m.files.length > 0))
   );
@@ -352,8 +368,8 @@ function isValidStroke(value: unknown): value is Stroke {
   if (typeof value !== 'object' || value === null) return false;
   const s = value as Record<string, unknown>;
   return (
-    typeof s.id === 'string' &&
-    typeof s.authorId === 'string' &&
+    isShortId(s.id) &&
+    isShortId(s.authorId) &&
     typeof s.color === 'string' &&
     HEX_COLOR.test(s.color) &&
     typeof s.width === 'number' &&
@@ -439,7 +455,15 @@ function stampLocalClock(item: CanvasItem): CanvasItem {
   return item;
 }
 
+function itemRevsAllowed(incoming: CanvasItem, known: CanvasItem | undefined): boolean {
+  if (!revAllowed(incoming.rev, known?.rev)) return false;
+  if (incoming.kind === 'video') return revAllowed(incoming.playRev, known?.kind === 'video' ? known.playRev : undefined);
+  if (incoming.kind === 'timer') return revAllowed(incoming.timeRev, known?.kind === 'timer' ? known.timeRev : undefined);
+  return true;
+}
+
 function mergeItem(incoming: CanvasItem, known: CanvasItem | undefined): CanvasItem | null {
+  if (!itemRevsAllowed(incoming, known)) return null;
   if (!known) return stampLocalClock(incoming);
   const frameIsNewer = isNewer(incoming.rev, incoming.editorId, known.rev, known.editorId);
   if (incoming.kind === 'video' && known.kind === 'video') {
@@ -488,7 +512,7 @@ export function createBoard(listeners: BoardListeners): Board {
     let changed = false;
     for (const line of incoming) {
       if (!isValidTranscriptLine(line) || transcript.has(line.id)) continue;
-      transcript.set(line.id, line);
+      transcript.set(line.id, { ...line, at: Math.min(line.at, Date.now()) });
       changed = true;
     }
     return changed;
@@ -496,8 +520,8 @@ export function createBoard(listeners: BoardListeners): Board {
 
   const adoptTranscriptState = (value: unknown): boolean => {
     const incoming = parseTranscriptState(value);
-    if (!incoming || (transcriptState && !isNewer(incoming.rev, incoming.editorId, transcriptState.rev, transcriptState.editorId)))
-      return false;
+    if (!incoming || !revAllowed(incoming.rev, transcriptState?.rev)) return false;
+    if (transcriptState && !isNewer(incoming.rev, incoming.editorId, transcriptState.rev, transcriptState.editorId)) return false;
     transcriptState = incoming;
     return true;
   };
@@ -514,6 +538,7 @@ export function createBoard(listeners: BoardListeners): Board {
       const roll = parseRoll(raw);
       if (!roll) continue;
       const known = rolls.get(roll.itemId);
+      if (!revAllowed(roll.seq, known?.seq)) continue;
       if (!known || roll.seq > known.seq || (roll.seq === known.seq && roll.rollId > known.rollId)) {
         rolls.set(roll.itemId, roll);
         changed = true;
@@ -534,10 +559,14 @@ export function createBoard(listeners: BoardListeners): Board {
 
   const mergeApps = (incoming: unknown[]): boolean => {
     let changed = false;
+    const seen = new Set<string>();
     for (const raw of incoming) {
       if (!isAppRecord(raw)) continue;
       const id = `${raw.ns}/${raw.key}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
       const known = apps.get(id);
+      if (!revAllowed(raw.rev, known?.rev)) continue;
       if (known && !isNewer(raw.rev, raw.editorId, known.rev, known.editorId)) continue;
       if (!known && apps.size >= MAX_APP_RECORDS) continue;
       apps.set(id, { ns: raw.ns, key: raw.key, value: raw.value ?? null, rev: raw.rev, editorId: raw.editorId });
@@ -551,7 +580,8 @@ export function createBoard(listeners: BoardListeners): Board {
 
   const adoptRace = (value: unknown): boolean => {
     const incoming = parseRace(value);
-    if (!incoming || (race && !isNewer(incoming.rev, incoming.editorId, race.rev, race.editorId))) return false;
+    if (!incoming || !revAllowed(incoming.rev, race?.rev)) return false;
+    if (race && !isNewer(incoming.rev, incoming.editorId, race.rev, race.editorId)) return false;
     if (race?.raceId !== incoming.raceId) raceFinishes.clear();
     race = { ...incoming, startsAt: performance.now() + incoming.startsInMs };
     return true;
@@ -572,7 +602,8 @@ export function createBoard(listeners: BoardListeners): Board {
 
   const adoptRoom = (value: unknown): boolean => {
     const incoming = parseRoomLook(value);
-    if (!incoming || (room && !isNewer(incoming.rev, incoming.editorId, room.rev, room.editorId))) return false;
+    if (!incoming || !revAllowed(incoming.rev, room?.rev)) return false;
+    if (room && !isNewer(incoming.rev, incoming.editorId, room.rev, room.editorId)) return false;
     room = incoming;
     return true;
   };
@@ -586,18 +617,23 @@ export function createBoard(listeners: BoardListeners): Board {
   const eraseStrokes = (ids: unknown[]): boolean => {
     let changed = false;
     for (const id of ids) {
-      if (typeof id !== 'string') continue;
+      if (!isShortId(id)) continue;
+      erasedStrokeIds.delete(id);
       erasedStrokeIds.add(id);
       if (strokes.delete(id)) changed = true;
     }
+    forgetOldest(erasedStrokeIds, MAX_ERASED_STROKE_IDS);
     return changed;
   };
 
   const mergeStrokes = (incoming: unknown[]): boolean => {
     let changed = false;
+    const seen = new Set<string>();
     for (const stroke of incoming) {
-      if (!isValidStroke(stroke) || erasedStrokeIds.has(stroke.id)) continue;
+      if (!isValidStroke(stroke) || erasedStrokeIds.has(stroke.id) || seen.has(stroke.id)) continue;
+      seen.add(stroke.id);
       const known = strokes.get(stroke.id);
+      if (stroke.rev !== undefined && !revAllowed(stroke.rev, known?.rev)) continue;
       const isLongerVersion = known !== undefined && stroke.points.length > known.points.length;
       const isLaterVersion = known !== undefined && (stroke.rev ?? 0) > (known.rev ?? 0);
       const isNew = known === undefined && strokes.size < MAX_STROKES;
@@ -612,7 +648,7 @@ export function createBoard(listeners: BoardListeners): Board {
     let changed = false;
     for (const message of incoming) {
       if (!isValidChatMessage(message) || messages.has(message.id)) continue;
-      messages.set(message.id, message);
+      messages.set(message.id, { ...message, sentAt: Math.min(message.sentAt, Date.now()) });
       changed = true;
     }
     return changed;
@@ -622,17 +658,21 @@ export function createBoard(listeners: BoardListeners): Board {
     let changed = false;
     for (const id of ids) {
       if (!isShortId(id)) continue;
+      removedItemIds.delete(id);
       removedItemIds.add(id);
       if (items.delete(id)) changed = true;
     }
+    forgetOldest(removedItemIds, MAX_REMOVED_ITEM_IDS);
     return changed;
   };
 
   const mergeItems = (incoming: unknown[]): boolean => {
     let changed = false;
+    const seen = new Set<string>();
     for (const raw of incoming) {
       const parsed = parseItem(raw);
-      if (!parsed || removedItemIds.has(parsed.id)) continue;
+      if (!parsed || removedItemIds.has(parsed.id) || seen.has(parsed.id)) continue;
+      seen.add(parsed.id);
       const known = items.get(parsed.id);
       if (!known && items.size >= MAX_ITEMS) continue;
       const merged = mergeItem(parsed, known);

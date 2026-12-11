@@ -219,7 +219,7 @@ export function NoticeToast({ text }: { text: string }): React.ReactElement {
 
 export interface LeftScreenProps {
   minutes: number;
-  transcript: { roomId: string; lines: TranscriptLine[] } | null;
+  transcript: { lines: TranscriptLine[] } | null;
   onRejoin: () => void;
   onNewRoom: () => void;
 }
@@ -304,7 +304,7 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
                 iconStart={<Glyph icon={IconArrowDown} size={ICON_SIZE} color={palette.link} />}
                 label="Download the transcript"
                 onPress={() => {
-                  downloadTranscript(transcript.lines, transcript.roomId, true);
+                  downloadTranscript(transcript.lines, true);
                 }}
               />
               <Button
@@ -315,7 +315,7 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
                 label="As text"
                 accessibility={{ label: 'Download the transcript as text' }}
                 onPress={() => {
-                  downloadTranscript(transcript.lines, transcript.roomId, false);
+                  downloadTranscript(transcript.lines, false);
                 }}
               />
             </div>

@@ -1,40 +1,25 @@
 import {
-  createRelayManager,
   createTopicStrategy,
   type JoinRoom,
+  type JoinRoomConfig,
   type MessageAction,
   type Room,
   type TopicPublishContext,
   type TopicSubscriptionContext,
 } from '@trystero-p2p/core';
-import { onClockOffsetChange } from './clock';
-import { EventSigner } from './events';
+import { peerBudget } from './budget';
 import { healthChanged, trackRoom } from './health';
 import { MeshTransport, type MeshPacket } from './mesh';
-import { NostrRelay } from './nostr';
-import { liveSockets, type SocketTransport, type Transport } from './transport';
+import type { RoomKeys } from './seal';
+import { liveSockets, type Transport } from './transport';
 import { WsRelay } from './wsrelay';
-
-export const NOSTR_RELAYS: readonly string[] = [
-  'wss://nostr-01.yakihonne.com',
-  'wss://relay.guggero.org',
-  'wss://nostr.hifish.org',
-  'wss://relay.nostr.net',
-  'wss://no.str.cr',
-  'wss://relay.minibolt.info',
-  'wss://relay.ditto.pub',
-  'wss://relay.primal.net',
-  'wss://relay.snort.social',
-  'wss://relay.dwadziesciajeden.pl',
-  'wss://nostrelay.circum.space',
-  'wss://nostr.data.haus',
-];
 
 export const MESH_ACTION = 'signal-mesh';
 
 const FAST_ANNOUNCE_MS = 8000;
 const FAST_ANNOUNCE_JITTER_MS = 2000;
 const SLOW_ANNOUNCE_MS = 60000;
+const CONNECTED_RELAY_ANNOUNCE_MS = 300000;
 const ALONE_ANNOUNCE_MS = 30000;
 const ALONE_ANNOUNCE_JITTER_MS = 5000;
 const FAST_WINDOW_MS = 120000;
@@ -42,10 +27,14 @@ const FAST_AFTER_FAILURE_MS = 90000;
 const FIRST_ANNOUNCE_AFTER_FAILURE_MS = 2500;
 const RECONNECT_DEBOUNCE_MS = 2000;
 const LONG_HIDDEN_MS = 20000;
+const MESH_MAX_BYTES = 128 * 1024;
+const MESH_WINDOW_BYTES = 4 * 1024 * 1024;
+const MESH_WINDOW_MS = 10000;
 
-const SIGNAL_URLS: readonly string[] = String(import.meta.env.VITE_SIGNAL_URL ?? '')
-  .split(/[\s,]+/)
-  .filter((url) => /^wss?:\/\/\S+$/.test(url));
+const CONFIGURED_SIGNAL_URL = String(import.meta.env.VITE_SIGNAL_URL ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+const SIGNAL_URL = /^wss?:\/\/\S+$/.test(CONFIGURED_SIGNAL_URL) ? CONFIGURED_SIGNAL_URL : 'wss://relay.meet.metro.box';
 
 const noop = (): void => undefined;
 const fastDelay = () => FAST_ANNOUNCE_MS + Math.random() * FAST_ANNOUNCE_JITTER_MS;
@@ -53,8 +42,9 @@ const roomKey = (appId: string, roomId: string) => `${appId}\n${roomId}`;
 
 class RoomSession {
   readonly peers = new Set<string>();
-  readonly signer = new EventSigner();
+  readonly keys: RoomKeys;
   readonly mesh: MeshTransport;
+  relay: WsRelay | null = null;
   transports: Transport[] = [];
   rootTopic: string | null = null;
   detachMesh: (() => void) | null = null;
@@ -65,8 +55,9 @@ class RoomSession {
   private readonly offs: Array<() => void> = [];
   private disposed = false;
 
-  constructor(appId: string, roomId: string) {
-    this.key = roomKey(appId, roomId);
+  constructor(appId: string, keys: RoomKeys) {
+    this.key = roomKey(appId, keys.joinId);
+    this.keys = keys;
     this.mesh = new MeshTransport(this.peers, healthChanged);
     this.offs.push(trackRoom(() => this.stats()));
   }
@@ -96,8 +87,8 @@ class RoomSession {
     );
   }
 
-  announceDelay(): number {
-    if (this.peers.size > 0) return SLOW_ANNOUNCE_MS;
+  announceDelay(transport: Transport): number {
+    if (this.peers.size > 0) return transport.kind === 'ws' ? CONNECTED_RELAY_ANNOUNCE_MS : SLOW_ANNOUNCE_MS;
     return Date.now() < this.aloneFastUntil ? fastDelay() : ALONE_ANNOUNCE_MS + Math.random() * ALONE_ANNOUNCE_JITTER_MS;
   }
 
@@ -117,6 +108,7 @@ class RoomSession {
     if (sessions.get(this.key) === this) sessions.delete(this.key);
     if (this.fastTimer) clearTimeout(this.fastTimer);
     this.detachMesh?.();
+    this.relay?.close();
     this.mesh.clear();
     this.offs.splice(0).forEach((off) => off());
   }
@@ -155,46 +147,19 @@ class RoomSession {
 const sessions = new Map<string, RoomSession>();
 const sessionByConfig = new WeakMap<object, RoomSession>();
 const sessionByRoom = new WeakMap<object, RoomSession>();
-let spareSigner: EventSigner | null = null;
 
 const sessionOf = (context: TopicSubscriptionContext | TopicPublishContext) => sessions.get(roomKey(context.appId, context.roomId));
-
-const nostrPool = createRelayManager<NostrRelay>(
-  (relay) => relay.socket ?? undefined,
-  (relay) => relay.close(),
-  (relay) => relay.closed,
-);
-
-const wsPool = createRelayManager<WsRelay>(
-  (relay) => relay.socket ?? undefined,
-  (relay) => relay.close(),
-  (relay) => relay.closed,
-);
-
-function leaseAll<T extends SocketTransport>(
-  pool: ReturnType<typeof createRelayManager<T>>,
-  urls: readonly string[],
-  make: (url: string) => T,
-) {
-  return [...new Set(urls)].map((url) => {
-    const relay = pool.register(url, () => make(url).start());
-    return { relay, leased: pool.lease(relay, relay.whenOpen()) };
-  });
-}
 
 const createStrategy = (): JoinRoom =>
   createTopicStrategy<Transport>({
     steadyAnnounceIntervalMs: SLOW_ANNOUNCE_MS,
     init: (config) => {
       const session = sessionByConfig.get(config);
-      const urls = config.relayConfig?.urls?.length ? config.relayConfig.urls : NOSTR_RELAYS;
-      const leases = [
-        ...leaseAll(nostrPool, urls, (url) => new NostrRelay(url)),
-        ...leaseAll(wsPool, SIGNAL_URLS, (url) => new WsRelay(url)),
-      ];
-      if (!session) return leases.map(({ leased }) => leased);
-      session.transports = [...leases.map(({ relay }) => relay), session.mesh];
-      return [...leases.map(({ leased }) => leased), session.mesh];
+      if (!session) return [];
+      const relay = new WsRelay(SIGNAL_URL, session.keys).start();
+      session.relay = relay;
+      session.transports = [relay, session.mesh];
+      return [relay.whenOpen(), session.mesh];
     },
     subscribeTopic: (transport, topic, onMessage, context) => {
       const session = sessionOf(context);
@@ -212,11 +177,10 @@ const createStrategy = (): JoinRoom =>
       const session = sessionOf(context);
       const announce = context.kind === 'announce';
       const payload = typeof message === 'string' ? message : JSON.stringify(message);
-      const signer = session?.signer ?? (spareSigner ??= new EventSigner());
-      const alive = transport.publish(topic, payload, announce, signer);
+      const alive = transport.publish(topic, payload, announce);
       if (!announce) return undefined;
       if (!alive) return { stopAnnouncing: true };
-      return { nextAnnounceMs: session ? session.announceDelay() : SLOW_ANNOUNCE_MS };
+      return { nextAnnounceMs: session ? session.announceDelay(transport) : SLOW_ANNOUNCE_MS };
     },
   });
 
@@ -243,10 +207,6 @@ function watchNetwork(): void {
   (navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener('change', reconnectSignaling);
 }
 
-onClockOffsetChange(() => {
-  for (const relay of liveSockets) relay.resync();
-});
-
 export function reconnectSignaling(): void {
   const now = Date.now();
   if (now - lastReconnectAt < RECONNECT_DEBOUNCE_MS) return;
@@ -255,13 +215,13 @@ export function reconnectSignaling(): void {
   for (const session of sessions.values()) session.wake();
 }
 
-export const joinRoom: JoinRoom = (config, roomId) => {
+export function joinRoom(config: JoinRoomConfig, keys: RoomKeys): Room {
   watchNetwork();
-  const session = new RoomSession(config.appId, roomId);
+  const session = new RoomSession(config.appId, keys);
   const effective = { ...config };
   sessionByConfig.set(effective, session);
   try {
-    const room = createStrategy()(effective, roomId);
+    const room = createStrategy()(effective, keys.joinId);
     session.bind(room);
     sessionByRoom.set(room, session);
     return room;
@@ -269,13 +229,15 @@ export const joinRoom: JoinRoom = (config, roomId) => {
     session.dispose();
     throw error;
   }
-};
+}
 
 export function attachMesh(room: Room, action?: MessageAction<MeshPacket>): () => void {
   const session = sessionByRoom.get(room);
   if (!session) return noop;
   if (session.detachMesh) return session.detachMesh;
   const channel = action ?? room.makeAction<MeshPacket>(MESH_ACTION);
+  const budget = peerBudget(MESH_MAX_BYTES, MESH_WINDOW_BYTES, MESH_WINDOW_MS);
+  const offGate = channel.onReceive(budget.allow);
   const unlink = session.mesh.link((packet, targets) => {
     channel.send(packet, { target: targets }).catch(noop);
   });
@@ -283,10 +245,9 @@ export function attachMesh(room: Room, action?: MessageAction<MeshPacket>): () =
   const detach = () => {
     unlink();
     off();
+    offGate();
     if (session.detachMesh === detach) session.detachMesh = null;
   };
   session.detachMesh = detach;
   return detach;
 }
-
-export const getRelaySockets = (): Record<string, WebSocket> => ({ ...nostrPool.getSockets(), ...wsPool.getSockets() });

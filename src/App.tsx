@@ -102,6 +102,7 @@ import {
 } from './items';
 import {
   buildRoomUrl,
+  createAssetId,
   createId,
   createPresenceSession,
   loadOrCreateProfile,
@@ -413,7 +414,7 @@ export function App(): React.ReactElement {
   const transcriptStateRef = useRef<TranscriptState | null>(null);
   const [joinedAt, setJoinedAt] = useState(() => Date.now());
   const [leftAfterMinutes, setLeftAfterMinutes] = useState(0);
-  const [leftTranscript, setLeftTranscript] = useState<{ roomId: string; lines: TranscriptLine[] } | null>(null);
+  const [leftTranscript, setLeftTranscript] = useState<{ lines: TranscriptLine[] } | null>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [moreView, setMoreView] = useState<'menu' | 'profile' | 'layout' | 'devices' | null>(null);
@@ -1200,7 +1201,7 @@ export function App(): React.ReactElement {
             const image = await prepareImage(file);
             const { width, height } = initialImageSize(image);
             const stackedCenter = { x: center.x + placed * STACK_OFFSET, y: center.y + placed * STACK_OFFSET };
-            const assetId = createId();
+            const assetId = await createAssetId(image.bytes);
             const itemId = sessionRef.current?.addImage(image, placeAround(stackedCenter, width, height), assetId);
             if (!itemId) continue;
             const name = file instanceof File && file.name ? file.name : 'Pasted photo';
@@ -1990,11 +1991,11 @@ export function App(): React.ReactElement {
     releaseLocalMedia();
     setReactionsOpen(false);
     setMoreView(null);
-    setLeftTranscript(transcriptLines.length > 0 ? { roomId, lines: transcriptLines } : null);
+    setLeftTranscript(transcriptLines.length > 0 ? { lines: transcriptLines } : null);
     resetRoomState();
     setLeftAfterMinutes(Math.floor((Date.now() - joinedAt) / 60_000));
     setPhase('left');
-  }, [handleStopScreenShare, joinedAt, releaseLocalMedia, resetRoomState, roomId, transcriptLines]);
+  }, [handleStopScreenShare, joinedAt, releaseLocalMedia, resetRoomState, transcriptLines]);
 
   const handleRejoin = useCallback((): void => {
     cameraDismissedRef.current = false;
@@ -2726,7 +2727,6 @@ export function App(): React.ReactElement {
                   }
                   transcript={
                     <TranscriptView
-                      roomId={roomId}
                       lines={transcriptLines}
                       state={transcriptState}
                       device={deviceTranscription}

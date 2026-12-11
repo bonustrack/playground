@@ -8,8 +8,9 @@ type Env = (name: string) => string | undefined;
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 type Provider = [name: string, load: (fetchImpl: Fetch) => Promise<unknown>];
 
-const TTL_SECONDS = 86_400;
+const TTL_SECONDS = 21_600;
 const PROVIDER_TIMEOUT_MS = 2000;
+const STUN_HOST = 'stun.cloudflare.com';
 const ALLOWED_HOSTNAMES = new Set(['meet.metro.box', 'localhost', '127.0.0.1', '[::1]']);
 const APP_HEADER = 'x-playground';
 const ICE_URL = /^(stuns?|turns?):(\[[^\]\s]+\]|[^:?\s]+)(?::(\d+))?(\?\S*)?$/i;
@@ -57,7 +58,8 @@ function keepUrl(url: string, auth: boolean): boolean {
   if (!match || !scheme) return false;
   const turn = scheme.startsWith('turn');
   const port = match[3] ? Number(match[3]) : scheme.endsWith('s') ? 5349 : 3478;
-  if (port === 53 || (turn && !auth)) return false;
+  if (!turn) return scheme === 'stun' && match[2]?.toLowerCase() === STUN_HOST && port === 3478;
+  if (port === 53 || !auth) return false;
   return scheme !== 'turns' || port === 443;
 }
 

@@ -46,11 +46,8 @@ export interface NetSnapshot {
   connections: readonly ConnectionInfo[];
 }
 
-const DEFAULT_ICE_SERVERS: readonly RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-];
+const STUN_URL = 'stun:stun.cloudflare.com:3478';
+const DEFAULT_ICE_SERVERS: readonly RTCIceServer[] = [{ urls: STUN_URL }];
 
 const ENDPOINT = '/api/ice';
 const CACHE_KEY = 'playground.ice';
@@ -148,7 +145,7 @@ function cleanServers(value: unknown): RTCIceServer[] | null {
     const auth = typeof username === 'string' && typeof credential === 'string';
     const list = [urls]
       .flat()
-      .filter((url): url is string => typeof url === 'string' && ICE_URL.test(url) && (auth || !TURN_URL.test(url)));
+      .filter((url): url is string => typeof url === 'string' && ICE_URL.test(url) && (TURN_URL.test(url) ? auth : url === STUN_URL));
     if (list.length === 0) return [];
     return [auth ? { urls: list, username, credential } : { urls: list }];
   });

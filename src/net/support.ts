@@ -40,6 +40,7 @@ export interface ConnectionStatus {
   localBlock: LocalBlock;
   clockOffsetMs: number | null;
   clockWrong: boolean;
+  updated: boolean;
   lobbyPeople: readonly StatusPerson[];
   roomId: string;
 }
@@ -77,6 +78,7 @@ export const INITIAL_CONNECTION_STATUS: ConnectionStatus = {
   localBlock: null,
   clockOffsetMs: null,
   clockWrong: false,
+  updated: false,
   lobbyPeople: [],
   roomId: '',
 };
@@ -320,7 +322,7 @@ function appBuild(): string {
 }
 
 function roomFingerprint(roomId: string): string {
-  return roomId ? `${roomId.slice(0, 3)}… (${roomId.length} characters)` : 'none';
+  return roomId ? `set (${roomId.length} characters)` : 'none';
 }
 
 function signedSeconds(ms: number): string {

@@ -18,6 +18,8 @@ interface GuardState {
   attempt: number;
 }
 
+const UPDATE_CHECK_AFTER_MS = 20_000;
+const UPDATE_CHECK_EVERY_MS = 300_000;
 const LOAD_FAILURE = /dynamically imported module|module script failed|importing a module script|error loading dynamically|failed to fetch|load failed|networkerror|chunk/i;
 
 function isLoadFailure(error: unknown): boolean {
@@ -42,6 +44,27 @@ async function newerBuildLive(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export function useNewerBuild(waiting: boolean): boolean {
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    if (!waiting || newer) return;
+    let live = true;
+    const check = (): void => {
+      void newerBuildLive().then((found) => {
+        if (live && found) setNewer(true);
+      });
+    };
+    const first = setTimeout(check, UPDATE_CHECK_AFTER_MS);
+    const every = setInterval(check, UPDATE_CHECK_EVERY_MS);
+    return () => {
+      live = false;
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [waiting, newer]);
+  return newer;
 }
 
 function reload(): void {

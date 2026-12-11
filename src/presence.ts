@@ -32,12 +32,23 @@ import { isKnownEmoji } from './emoji';
 import { MAX_ASSET_BYTES, type ItemPatch, type PreparedImage } from './items';
 import { prepareNetwork, type SessionDetails, type SessionSignals } from './net/connection';
 import { describeConnection, getIceState, loadIceServers, netStore, requestIceRetry, trackedPeerConnection } from './net/ice';
-import { attachMesh, joinRoom, reconnectSignaling, type MessageAction, type RequestAction, type Room, type RoomError } from './net/signaling';
+import {
+  attachMesh,
+  joinRoom,
+  peerBudget,
+  reconnectSignaling,
+  roomKeys,
+  type MessageAction,
+  type RequestAction,
+  type Room,
+  type RoomError,
+  type RoomKeys,
+} from './net/signaling';
 import { checkSupport, type PeerReport } from './net/support';
 
 export const CURSOR_COLORS = ['#EB6834', '#7F3BF5', '#2E8540', '#1D64E8', '#DB2777', '#D97706', '#0891B2', '#4F46E5'] as const;
 
-const APP_ID = 'playground-v3';
+const APP_ID = 'playground-v4';
 const PROFILE_STORAGE_KEY = 'playground.profile';
 const OLD_PROFILE_STORAGE_KEY = 'keta.profile.v4';
 const RANDOM_ROOM_ID_LENGTH = 10;
@@ -71,6 +82,15 @@ const MIN_VIDEO_BITRATE = 250_000;
 const SESSION_ICE_WAIT_MS = 1500;
 const MAX_PREVIOUS_PEER_IDS = 4;
 const MAX_ALIAS_PEER_IDS = 256;
+const MAX_CLIENT_ID_LENGTH = 64;
+const MAX_WIRE_NAME_LENGTH = 64;
+const MAX_WIRE_NOTE_LENGTH = 200;
+const MAX_RECEIVE_BYTES = 32 * 1024 * 1024;
+const SNAPSHOT_GRACE_MS = 15000;
+const SNAPSHOT_PART_CHARS = 1_000_000;
+const MAX_HELD_PER_PEER = 8;
+const KB = 1024;
+const MB = 1024 * KB;
 
 export interface UserProfile {
   id: string;
@@ -265,6 +285,26 @@ export function createId(): string {
     return crypto.randomUUID();
   }
   return `peer-${Math.random().toString(36).slice(2, 11)}-${Date.now().toString(36)}`;
+}
+
+const ASSET_DIGEST = /^[a-z0-9]{12}-([\w-]{43})$/;
+
+async function digestOf(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return btoa(String.fromCharCode(...digest))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+export async function createAssetId(bytes: ArrayBuffer): Promise<string> {
+  const salt = [...crypto.getRandomValues(new Uint8Array(12))].map((byte) => ROOM_ID_ALPHABET[byte % ROOM_ID_ALPHABET.length]).join('');
+  return `${salt}-${await digestOf(bytes)}`;
+}
+
+async function assetMatches(assetId: string, bytes: ArrayBuffer): Promise<boolean> {
+  const digest = ASSET_DIGEST.exec(assetId)?.[1];
+  return digest === undefined || digest === (await digestOf(bytes));
 }
 
 export function generateAvatar(): string {
@@ -482,35 +522,38 @@ function roundRect(rect: WorldRect): WorldRect {
   };
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isClientId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_CLIENT_ID_LENGTH;
+}
+
 function isValidWorldRect(value: unknown): value is WorldRect {
   if (typeof value !== 'object' || value === null) return false;
   const r = value as Record<string, unknown>;
-  return (
-    typeof r.x === 'number' &&
-    typeof r.y === 'number' &&
-    typeof r.width === 'number' &&
-    typeof r.height === 'number' &&
-    r.width > 0 &&
-    r.height > 0
-  );
+  return isFiniteNumber(r.x) && isFiniteNumber(r.y) && isFiniteNumber(r.width) && isFiniteNumber(r.height) && r.width > 0 && r.height > 0;
 }
 
 function isValidCursorPacket(value: unknown): value is CursorPacket {
   if (typeof value !== 'object' || value === null) return false;
   const p = value as Record<string, unknown>;
   return (
-    typeof p.id === 'string' &&
+    isClientId(p.id) &&
     typeof p.name === 'string' &&
+    p.name.length <= MAX_WIRE_NAME_LENGTH &&
     typeof p.color === 'string' &&
-    typeof p.x === 'number' &&
-    typeof p.y === 'number' &&
+    HEX_COLOR.test(p.color) &&
+    isFiniteNumber(p.x) &&
+    isFiniteNumber(p.y) &&
     typeof p.visible === 'boolean' &&
     typeof p.pressed === 'boolean' &&
     isValidWorldRect(p.viewport) &&
-    typeof p.seq === 'number' &&
-    (p.sessionAgeMs === undefined || typeof p.sessionAgeMs === 'number') &&
-    (p.avatar === undefined || typeof p.avatar === 'string') &&
-    (p.note === undefined || typeof p.note === 'string') &&
+    isFiniteNumber(p.seq) &&
+    (p.sessionAgeMs === undefined || isFiniteNumber(p.sessionAgeMs)) &&
+    (p.avatar === undefined || isAvatarRef(p.avatar)) &&
+    (p.note === undefined || (typeof p.note === 'string' && p.note.length <= MAX_WIRE_NOTE_LENGTH)) &&
     (p.hand === undefined || typeof p.hand === 'boolean') &&
     (p.activity === undefined || (typeof p.activity === 'string' && p.activity.length <= 24)) &&
     (p.act === undefined || (typeof p.act === 'string' && p.act.length <= 24)) &&
@@ -528,10 +571,8 @@ function isValidReaction(value: unknown): value is Reaction {
   const kindIsKnown = r.kind === undefined || r.kind === 'wave' || r.kind === 'confetti';
   return (
     isKnownEmoji(r.emoji) &&
-    typeof r.x === 'number' &&
-    typeof r.y === 'number' &&
-    Number.isFinite(r.x) &&
-    Number.isFinite(r.y) &&
+    isFiniteNumber(r.x) &&
+    isFiniteNumber(r.y) &&
     kindIsKnown &&
     (r.name === undefined || (typeof r.name === 'string' && r.name.length <= 28))
   );
@@ -554,17 +595,21 @@ function isValidCameraPacket(value: unknown): value is CameraTileState {
   const c = value as Record<string, unknown>;
   return (
     typeof c.id === 'string' &&
+    c.id.length > 0 &&
+    c.id.length <= MAX_CLIENT_ID_LENGTH + SCREEN_TILE_SUFFIX.length &&
     typeof c.name === 'string' &&
+    c.name.length <= MAX_WIRE_NAME_LENGTH &&
     typeof c.color === 'string' &&
-    (c.avatar === undefined || typeof c.avatar === 'string') &&
-    typeof c.x === 'number' &&
-    typeof c.y === 'number' &&
-    typeof c.width === 'number' &&
-    typeof c.height === 'number' &&
+    HEX_COLOR.test(c.color) &&
+    (c.avatar === undefined || isAvatarRef(c.avatar)) &&
+    isFiniteNumber(c.x) &&
+    isFiniteNumber(c.y) &&
+    isFiniteNumber(c.width) &&
+    isFiniteNumber(c.height) &&
     typeof c.micEnabled === 'boolean' &&
     typeof c.camEnabled === 'boolean' &&
     typeof c.active === 'boolean' &&
-    typeof c.seq === 'number' &&
+    isFiniteNumber(c.seq) &&
     (c.screen === undefined || typeof c.screen === 'boolean')
   );
 }
@@ -588,6 +633,55 @@ function routeOf(pc: RTCPeerConnection | null): string | undefined {
   if (!pair) return undefined;
   const local = `${pair.local}/${pair.relayProtocol ?? pair.protocol ?? '?'}`;
   return pair.remote ? `${local} to ${pair.remote}` : local;
+}
+
+function snapshotParts(snapshot: BoardDelta): BoardDelta[] {
+  const { items = [], rolls = [], messages = [], transcript = [], strokes = [], apps = [], ...rest } = snapshot;
+  const parts: BoardDelta[] = [rest];
+  const split = <T,>(list: readonly T[], wrap: (batch: T[]) => BoardDelta): void => {
+    let batch: T[] = [];
+    let size = 0;
+    for (const entry of list) {
+      const length = JSON.stringify(entry).length;
+      if (batch.length > 0 && size + length > SNAPSHOT_PART_CHARS) {
+        parts.push(wrap(batch));
+        batch = [];
+        size = 0;
+      }
+      batch.push(entry);
+      size += length;
+    }
+    if (batch.length > 0) parts.push(wrap(batch));
+  };
+  split(items, (batch) => ({ items: batch }));
+  split(rolls, (batch) => ({ rolls: batch }));
+  split(messages, (batch) => ({ messages: batch }));
+  split(transcript, (batch) => ({ transcript: batch }));
+  split(strokes, (batch) => ({ strokes: batch }));
+  split(apps, (batch) => ({ apps: batch }));
+  return parts;
+}
+
+function screenDelta(delta: unknown, from: string | undefined, self: string, history: boolean): unknown {
+  if (typeof delta !== 'object' || delta === null) return delta;
+  const d = delta as Record<string, unknown>;
+  const field = (entry: unknown, key: string): unknown =>
+    typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>)[key] : undefined;
+  const authored = (author: unknown): boolean => author !== self && (history || author === from);
+  const messages = Array.isArray(d.messages) ? d.messages.filter((message: unknown) => authored(field(message, 'authorId'))) : d.messages;
+  const transcript = Array.isArray(d.transcript)
+    ? d.transcript.filter((line: unknown) => history || field(line, 'by') === from)
+    : d.transcript;
+  const strokes = Array.isArray(d.strokes)
+    ? d.strokes.filter((stroke: unknown) => history || field(stroke, 'authorId') === from)
+    : d.strokes;
+  const keysOf = (part: unknown): string[] => (typeof part === 'object' && part !== null ? Object.keys(part) : []);
+  const ownRollPart = (roll: unknown): boolean => {
+    const keys = [...keysOf(field(roll, 'commits')), ...keysOf(field(roll, 'reveals'))];
+    return keys.length === 0 ? field(roll, 'by') === from : keys.every((key) => key === from);
+  };
+  const rolls = Array.isArray(d.rolls) ? d.rolls.filter((roll: unknown) => history || ownRollPart(roll)) : d.rolls;
+  return { ...d, messages, transcript, strokes, rolls };
 }
 
 export function createPresenceSession(options: PresenceOptions): PresenceSession {
@@ -643,8 +737,40 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   const remoteCameras = new Map<string, RemoteCameraTile>();
   const remoteStreams = new Map<string, MediaStream>();
   const webrtcPeerToClient = new Map<string, string>();
+  const clientToWebrtcPeer = new Map<string, string>();
   const webrtcPeerIds = new Set<string>();
   const memberPeerIds = new Set<string>();
+  const memberSince = new Map<string, number>();
+  const heldBoards = new Map<string, unknown[]>();
+  const heldStreams = new Map<string, Array<{ stream: MediaStream; meta: StreamMetadata | undefined }>>();
+  const heldAvatars = new Map<string, AvatarImage>();
+  const avatarOwners = new Map<string, string>();
+  const introducedPeerIds = (): string[] => [...webrtcPeerToClient.keys()].filter((peerId) => webrtcPeerIds.has(peerId));
+  const bindPeer = (peerId: string, clientId: string): boolean => {
+    if (clientId === sessionId || clientId === screenTileId) return false;
+    const known = webrtcPeerToClient.get(peerId);
+    if (known !== undefined) return known === clientId;
+    const holder = clientToWebrtcPeer.get(clientId);
+    if (holder !== undefined && holder !== peerId && webrtcPeerToClient.has(holder)) return false;
+    webrtcPeerToClient.set(peerId, clientId);
+    clientToWebrtcPeer.set(clientId, peerId);
+    return true;
+  };
+  const unbindPeer = (peerId: string): string | undefined => {
+    const clientId = webrtcPeerToClient.get(peerId);
+    webrtcPeerToClient.delete(peerId);
+    if (clientId !== undefined && clientToWebrtcPeer.get(clientId) === peerId) clientToWebrtcPeer.delete(clientId);
+    memberSince.delete(peerId);
+    heldBoards.delete(peerId);
+    heldStreams.delete(peerId);
+    heldAvatars.delete(peerId);
+    return clientId;
+  };
+  const hold = <T,>(held: Map<string, T[]>, peerId: string, entry: T): void => {
+    const list = held.get(peerId) ?? [];
+    list.push(entry);
+    held.set(peerId, list.slice(-MAX_HELD_PER_PEER));
+  };
   const memberTarget = (): string[] | null => (inLobby || memberPeerIds.size === 0 ? null : [...memberPeerIds]);
   const sendToMembers = <T,>(action: MessageAction<T> | null, data: T): void => {
     const target = memberTarget();
@@ -896,7 +1022,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   function welcome(peerId: string): void {
     if (destroyed || inLobby || !room) return;
     if (localCamera?.active) sendCameraNow(peerId);
-    if (!board.isEmpty()) broadcastBoard(board.snapshot(), peerId);
+    if (!board.isEmpty()) for (const part of snapshotParts(board.snapshot())) broadcastBoard(part, peerId);
     syncAssets();
     if (outgoing) shareOutgoing([peerId]);
     sendScreenNow(peerId);
@@ -925,8 +1051,18 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   let captionAction: MessageAction<Caption> | null = null;
   const avatarImages = new Map<string, string>();
 
-  const receiveAvatarImage = (value: unknown): void => {
-    if (destroyed || !isValidAvatarImage(value) || avatarImages.get(value.id) === value.image) return;
+  const receiveAvatarImage = (value: unknown, owner?: string): void => {
+    if (destroyed || !isValidAvatarImage(value)) return;
+    if (owner !== undefined) {
+      const current = avatarOwners.get(value.id);
+      if (current !== undefined && current !== owner && peers.get(current)?.avatar === value.id) return;
+      avatarOwners.set(value.id, owner);
+      if (avatarOwners.size > MAX_KNOWN_AVATAR_IMAGES * 2) {
+        const oldest = avatarOwners.keys().next().value;
+        if (oldest !== undefined) avatarOwners.delete(oldest);
+      }
+    }
+    if (avatarImages.get(value.id) === value.image) return;
     const oldestId = avatarImages.keys().next().value;
     if (avatarImages.size >= MAX_KNOWN_AVATAR_IMAGES && oldestId !== undefined) avatarImages.delete(oldestId);
     avatarImages.set(value.id, value.image);
@@ -940,7 +1076,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       void avatarAction?.send(packet, { target: targetPeerId }).catch(() => undefined);
       return;
     }
-    if (avatarAction && webrtcPeerIds.size > 0) void avatarAction.send(packet).catch(() => undefined);
+    const introduced = introducedPeerIds();
+    if (avatarAction && introduced.length > 0) void avatarAction.send(packet, { target: introduced }).catch(() => undefined);
     localChannel?.postMessage({ type: 'avatar', avatarImage: packet } satisfies LocalChannelMessage);
   };
   let assetAction: RequestAction<string, ArrayBuffer | null> | null = null;
@@ -1035,7 +1172,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (destroyed || assets.has(assetId)) break;
       try {
         const bytes = toArrayBuffer(await assetAction?.request(assetId, { target: peerId, timeoutMs: ASSET_REQUEST_TIMEOUT_MS }));
-        if (bytes) storeAsset(assetId, bytes);
+        if (bytes && (await assetMatches(assetId, bytes))) storeAsset(assetId, bytes);
       } catch {
         everyPeerAnswered = false;
       }
@@ -1119,7 +1256,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       return;
     }
     if (everyone || inLobby) {
-      if (cursorAction && webrtcPeerIds.size > 0) void cursorAction.send(packet).catch(() => undefined);
+      const introduced = introducedPeerIds();
+      if (cursorAction && introduced.length > 0) void cursorAction.send(packet, { target: introduced }).catch(() => undefined);
     } else {
       sendToMembers(cursorAction, packet);
     }
@@ -1240,7 +1378,10 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
           localChannel.postMessage({ type: 'asset', assetId: msg.assetId, bytes: asset.bytes, to: msg.id } satisfies LocalChannelMessage);
         }
       } else if (msg.type === 'asset' && msg.to === sessionId && typeof msg.assetId === 'string' && msg.bytes instanceof ArrayBuffer) {
-        storeAsset(msg.assetId, msg.bytes);
+        const { assetId, bytes } = msg;
+        void assetMatches(assetId, bytes).then((matches) => {
+          if (matches) storeAsset(assetId, bytes);
+        });
       } else if (msg.type === 'cursor' && isValidCursorPacket(msg.packet)) {
         upsertPeer(msg.packet, 'local');
       } else if (msg.type === 'camera' && isValidCameraPacket(msg.camera)) {
@@ -1254,6 +1395,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     localChannel.postMessage({ type: 'cursor', packet: makePacket() } satisfies LocalChannelMessage);
   }
 
+  let keys: RoomKeys | null = null;
   const connect = (): void => {
     if (destroyed) return;
     if (checkSupport().details.webrtc !== 'ok') {
@@ -1262,13 +1404,23 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       emitStatus();
       return;
     }
+    if (!keys) {
+      phase = 'failed';
+      recordError('join-failed room-key');
+      emitStatus();
+      return;
+    }
     turnAtJoin = getIceState().turn;
     let joined: Room;
     try {
-      joined = joinRoom(
-        { appId: APP_ID, identity: 'none', rtcConfig: { iceServers: getIceState().iceServers }, rtcPolyfill: trackedPeerConnection() },
-        options.roomId,
-      );
+      const config = {
+        appId: APP_ID,
+        identity: 'none' as const,
+        maxReceiveBytes: MAX_RECEIVE_BYTES,
+        rtcConfig: { iceServers: getIceState().iceServers },
+        rtcPolyfill: trackedPeerConnection(),
+      };
+      joined = joinRoom(config, keys);
     } catch (error) {
       phase = 'failed';
       recordError(`join-failed ${error instanceof Error ? error.message.slice(0, 120) : 'unknown'}`);
@@ -1301,6 +1453,11 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     webrtcPeerIds.clear();
     memberPeerIds.clear();
     webrtcPeerToClient.clear();
+    clientToWebrtcPeer.clear();
+    memberSince.clear();
+    heldBoards.clear();
+    heldStreams.clear();
+    heldAvatars.clear();
     joinedPeersAt.clear();
     failures.clear();
     outgoingShared = false;
@@ -1379,94 +1536,165 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       })
       .catch(() => undefined);
 
-    const cAction = room.makeAction<CursorPacket>('cursor');
+    const budgets: Array<{ forget: (peerId: string) => void }> = [];
+    const limit = <T extends { onReceive: (gate: (context: { peerId: string; byteLength: number }) => boolean) => () => void }>(
+      action: T,
+      perMessage: number,
+      perWindow: number,
+      windowMs: number,
+    ): T => {
+      const budget = peerBudget(perMessage, perWindow, windowMs);
+      budgets.push(budget);
+      unsubscribes.push(action.onReceive(budget.allow));
+      return action;
+    };
+    const fromMember = (peerId: string): string | undefined => (memberPeerIds.has(peerId) ? webrtcPeerToClient.get(peerId) : undefined);
+
+    const cAction = limit(room.makeAction<CursorPacket>('cursor'), 8 * KB, 2 * MB, 10000);
     cursorAction = cAction;
 
-    const camAction = room.makeAction<CameraTileState>('camera');
+    const camAction = limit(room.makeAction<CameraTileState>('camera'), 8 * KB, 2 * MB, 10000);
     cameraAction = camAction;
 
-    const bAction = room.makeAction<BoardDelta>('board');
+    const applyRemoteBoard = (peerId: string, data: unknown): void => {
+      const history = Date.now() - (memberSince.get(peerId) ?? 0) <= SNAPSHOT_GRACE_MS;
+      board.apply(screenDelta(data, webrtcPeerToClient.get(peerId), sessionId, history));
+    };
+    const bAction = limit(room.makeAction<BoardDelta>('board'), 4 * MB, 64 * MB, 30000);
     boardAction = bAction;
     unsubscribes.push(
-      bAction.onMessage((data) => {
-        board.apply(data);
+      bAction.onMessage((data, context) => {
+        if (fromMember(context.peerId) === undefined) hold(heldBoards, context.peerId, data);
+        else applyRemoteBoard(context.peerId, data);
       }),
     );
 
-    const rAction = room.makeAction<Reaction>('reaction');
+    const rAction = limit(room.makeAction<Reaction>('reaction'), 4 * KB, 256 * KB, 10000);
     reactionAction = rAction;
     unsubscribes.push(
-      rAction.onMessage((data) => {
-        if (isValidReaction(data)) options.onReaction(data);
+      rAction.onMessage((data, context) => {
+        const from = fromMember(context.peerId);
+        if (from === undefined || !isValidReaction(data)) return;
+        const name = peers.get(from)?.name;
+        options.onReaction(name === undefined ? data : { ...data, name });
       }),
     );
 
-    const ccAction = room.makeAction<Caption>('caption');
+    const ccAction = limit(room.makeAction<Caption>('caption'), 8 * KB, 1 * MB, 10000);
     captionAction = ccAction;
     unsubscribes.push(
-      ccAction.onMessage((data) => {
-        if (isCaption(data)) options.onCaption(data);
+      ccAction.onMessage((data, context) => {
+        if (fromMember(context.peerId) === undefined || !isCaption(data)) return;
+        const name = data.speakerId === sessionId ? profile.name.slice(0, 28) : peers.get(data.speakerId)?.name;
+        options.onCaption(name === undefined ? data : { ...data, name });
       }),
     );
 
-    const apAction = room.makeAction<AppMessage>('app');
+    const apAction = limit(room.makeAction<AppMessage>('app'), 256 * KB, 16 * MB, 10000);
     appAction = apAction;
     unsubscribes.push(
       apAction.onMessage((data, context) => {
-        const from = webrtcPeerToClient.get(context.peerId);
-        if (from && isAppMessage(data)) receiveApp({ ...data, from });
+        const from = fromMember(context.peerId);
+        if (from !== undefined && isAppMessage(data)) receiveApp({ ...data, from });
       }),
     );
 
-    const ctAction = room.makeAction<CityPacket>('city');
+    const ctAction = limit(room.makeAction<CityPacket>('city'), 64 * KB, 8 * MB, 10000);
     cityAction = ctAction;
     unsubscribes.push(
-      ctAction.onMessage((data) => {
-        if (isCityPacket(data) && data.id !== sessionId) options.onCity(data);
+      ctAction.onMessage((data, context) => {
+        const from = fromMember(context.peerId);
+        if (from !== undefined && isCityPacket(data) && data.id === from) options.onCity(data);
       }),
     );
 
-    const bnAction = room.makeAction<BeanPacket>('bean');
+    const bnAction = limit(room.makeAction<BeanPacket>('bean'), 64 * KB, 8 * MB, 10000);
     beanAction = bnAction;
     unsubscribes.push(
-      bnAction.onMessage((data) => {
-        if (isBeanPacket(data) && data.id !== sessionId) options.onBean(data);
+      bnAction.onMessage((data, context) => {
+        const from = fromMember(context.peerId);
+        if (from !== undefined && isBeanPacket(data) && data.id === from) options.onBean(data);
       }),
     );
 
-    const avAction = room.makeAction<AvatarImage>('avatar');
+    const avAction = limit(room.makeAction<AvatarImage>('avatar'), 128 * KB, 2 * MB, 10000);
     avatarAction = avAction;
-    unsubscribes.push(avAction.onMessage(receiveAvatarImage));
+    unsubscribes.push(
+      avAction.onMessage((data, context) => {
+        const owner = webrtcPeerToClient.get(context.peerId);
+        if (owner === undefined || !isValidAvatarImage(data)) return;
+        if (peers.get(owner)?.avatar === data.id) receiveAvatarImage(data, owner);
+        else heldAvatars.set(context.peerId, data);
+      }),
+    );
 
     const aAction = room.makeAction<string, ArrayBuffer | null>('asset', { kind: 'request' });
     assetAction = aAction;
     unsubscribes.push(
       aAction.onRequest((assetId, context) => {
-        if (typeof assetId !== 'string' || assetId.length > MAX_ASSET_KEY_LENGTH) return null;
+        const from = fromMember(context.peerId);
+        if (from === undefined || typeof assetId !== 'string' || assetId.length > MAX_ASSET_KEY_LENGTH) return null;
         const legacy = assets.get(assetId)?.bytes;
         if (legacy) return legacy;
-        return options.onAssetRequest?.(assetId, webrtcPeerToClient.get(context.peerId) ?? null) ?? null;
+        return options.onAssetRequest?.(assetId, from) ?? null;
       }),
       aAction.onReceive(({ byteLength }) => byteLength <= MAX_ASSET_BYTES),
     );
 
+    const attachStream = (ownerId: string, stream: MediaStream, meta: StreamMetadata | undefined): void => {
+      remoteStreams.set(meta?.screen === true ? `${ownerId}${SCREEN_TILE_SUFFIX}` : ownerId, stream);
+      if (!watchedStreams.has(stream)) {
+        watchedStreams.add(stream);
+        stream.addEventListener('addtrack', emitStreams);
+        stream.addEventListener('removetrack', emitStreams);
+      }
+      emitStreams();
+    };
+    const acceptStream = (peerId: string, stream: MediaStream, meta: StreamMetadata | undefined): void => {
+      const ownerId = fromMember(peerId);
+      if (ownerId === undefined) {
+        hold(heldStreams, peerId, { stream, meta });
+        return;
+      }
+      if (meta?.sessionId === undefined || meta.sessionId === ownerId) attachStream(ownerId, stream, meta);
+    };
+
     unsubscribes.push(
       cAction.onMessage((data, context) => {
-        if (!isValidCursorPacket(data)) return;
+        const { peerId } = context;
+        const fresh = !webrtcPeerToClient.has(peerId);
+        if (!isValidCursorPacket(data) || !bindPeer(peerId, data.id)) return;
         rememberAliases(data.prev);
-        webrtcPeerToClient.set(context.peerId, data.id);
-        upsertPeer(data, 'webrtc');
-        if (webrtcPeerIds.has(context.peerId)) setReconnecting(data.id, false);
-        if (data.lobby === true || memberPeerIds.has(context.peerId)) return;
-        memberPeerIds.add(context.peerId);
-        welcome(context.peerId);
+        const member = memberPeerIds.has(peerId);
+        upsertPeer(member && data.lobby === true ? { ...data, lobby: undefined } : data, 'webrtc');
+        const heldAvatar = heldAvatars.get(peerId);
+        if (heldAvatar && heldAvatar.id === data.avatar) {
+          heldAvatars.delete(peerId);
+          receiveAvatarImage(heldAvatar, data.id);
+        }
+        if (fresh) {
+          sendCursorNow(peerId);
+          sendAvatarImageNow(peerId);
+        }
+        if (webrtcPeerIds.has(peerId)) setReconnecting(data.id, false);
+        if (data.lobby === true || member) return;
+        memberPeerIds.add(peerId);
+        memberSince.set(peerId, Date.now());
+        welcome(peerId);
+        const boards = heldBoards.get(peerId) ?? [];
+        heldBoards.delete(peerId);
+        for (const held of boards) applyRemoteBoard(peerId, held);
+        const streams = heldStreams.get(peerId) ?? [];
+        heldStreams.delete(peerId);
+        for (const held of streams) acceptStream(peerId, held.stream, held.meta);
       }),
     );
 
     unsubscribes.push(
       camAction.onMessage((data, context) => {
-        if (!isValidCameraPacket(data)) return;
-        webrtcPeerToClient.set(context.peerId, data.id);
+        const owner = fromMember(context.peerId);
+        if (owner === undefined || !isValidCameraPacket(data)) return;
+        if (data.id !== owner && data.id !== `${owner}${SCREEN_TILE_SUFFIX}`) return;
         upsertCamera(data);
       }),
     );
@@ -1474,19 +1702,10 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     unsubscribes.push(
       room.onPeerStream((stream, context) => {
         const meta = context.metadata as StreamMetadata | undefined;
-        const ownerId =
-          typeof meta?.sessionId === 'string' && meta.sessionId
-            ? meta.sessionId
-            : (webrtcPeerToClient.get(context.peerId) ?? context.peerId);
-        if (ownerId === sessionId) return;
-        webrtcPeerToClient.set(context.peerId, ownerId);
-        remoteStreams.set(meta?.screen === true ? `${ownerId}${SCREEN_TILE_SUFFIX}` : ownerId, stream);
-        if (!watchedStreams.has(stream)) {
-          watchedStreams.add(stream);
-          stream.addEventListener('addtrack', emitStreams);
-          stream.addEventListener('removetrack', emitStreams);
-        }
-        emitStreams();
+        acceptStream(context.peerId, stream, {
+          sessionId: typeof meta?.sessionId === 'string' ? meta.sessionId : undefined,
+          screen: meta?.screen === true,
+        });
       }),
     );
 
@@ -1498,7 +1717,6 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         failures.delete(peerId);
         emitStatus();
         sendCursorNow(peerId);
-        sendAvatarImageNow(peerId);
         const retryTimer = setTimeout(() => {
           peerTimers.delete(retryTimer);
           if (!destroyed && webrtcPeerIds.has(peerId)) {
@@ -1516,9 +1734,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         const pc = unwatchPeer(peerId);
         webrtcPeerIds.delete(peerId);
         joinedPeersAt.delete(peerId);
-        const clientId = webrtcPeerToClient.get(peerId);
-        webrtcPeerToClient.delete(peerId);
+        const clientId = unbindPeer(peerId);
         memberPeerIds.delete(peerId);
+        for (const budget of budgets) budget.forget(peerId);
         if (clientId && !connectedClientIds().has(clientId)) {
           if (wasMember && (reconnecting.has(clientId) || (pc && interrupted(pc)))) {
             setReconnecting(clientId, true);
@@ -1548,10 +1766,17 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     );
   };
 
-  void prepareNetwork()
-    .then(() => loadIceServers({ timeoutMs: SESSION_ICE_WAIT_MS }))
-    .catch(() => undefined)
-    .then(connect);
+  void Promise.all([
+    prepareNetwork()
+      .then(() => loadIceServers({ timeoutMs: SESSION_ICE_WAIT_MS }))
+      .catch(() => undefined),
+    roomKeys(options.roomId).then(
+      (derived) => {
+        keys = derived;
+      },
+      () => undefined,
+    ),
+  ]).then(connect);
 
   const offNet = netStore.subscribe(() => {
     if (destroyed || !room || turnAtJoin || !netStore.getSnapshot().turn) return;
@@ -1635,7 +1860,10 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       inLobby = false;
       startedAt = performance.now();
       sendCursorNow(undefined, true);
-      for (const peerId of memberPeerIds) welcome(peerId);
+      for (const peerId of memberPeerIds) {
+        memberSince.set(peerId, Date.now());
+        welcome(peerId);
+      }
       localChannel?.postMessage({ type: 'hello', id: sessionId } satisfies LocalChannelMessage);
       if (localCamera?.active) localChannel?.postMessage({ type: 'camera', camera: makeCameraPacket(localCamera) } satisfies LocalChannelMessage);
       sendScreenNow();

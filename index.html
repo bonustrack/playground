@@ -24,6 +24,21 @@
     <div id="root"></div>
     <script>
       (function () {
+        try {
+          var params = new URLSearchParams(location.search);
+          var room = params.get('room');
+          if (room === null) return;
+          var hash = location.hash.replace(/^#/, '');
+          var keep = hash.charAt(0) === '/' || new URLSearchParams(hash).get('room') || (hash !== '' && hash.indexOf('=') === -1);
+          params.delete('room');
+          var query = params.toString();
+          var target = keep ? '#' + hash : room ? '#/' + encodeURIComponent(room) : '';
+          history.replaceState(history.state, '', location.pathname + (query ? '?' + query : '') + target);
+        } catch (error) {
+          return;
+        }
+      })();
+      (function () {
         var ready =
           typeof Object.hasOwn === 'function' &&
           typeof Array.prototype.at === 'function' &&

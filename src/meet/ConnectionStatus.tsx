@@ -1,3 +1,4 @@
+import { IconArrowRotateClockwise } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateClockwise';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
 import { IconChevronDownSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronDownSmall';
@@ -17,7 +18,7 @@ import { AvatarStack, listNames } from './Shell';
 
 type IconType = Parameters<typeof Glyph>[0]['icon'];
 type Tone = 'danger' | 'warning';
-type NoticeAction = 'copy-link' | 'copy-details' | 'retry';
+type NoticeAction = 'copy-link' | 'copy-details' | 'retry' | 'reload';
 
 interface Notice {
   tone: Tone;
@@ -140,6 +141,14 @@ const CLOCK_NOTICE: Notice = {
   actions: ['retry', 'copy-details'],
 };
 
+const UPDATED_NOTICE: Notice = {
+  tone: 'warning',
+  icon: IconArrowRotateClockwise,
+  title: 'Playground was updated',
+  body: 'Reload the page to get the new version.',
+  actions: ['reload'],
+};
+
 const JOIN_FAILED_NOTICE: Notice = {
   tone: 'danger',
   icon: IconExclamationTriangle,
@@ -171,6 +180,7 @@ function lobbyNotice(status: ConnectionStatus, support: SupportResult, known: bo
   if (status.phase === 'failed') return JOIN_FAILED_NOTICE;
   if (status.phase === 'offline' && !known) return OFFLINE_NOTICE;
   if (clockSkewed(status)) return CLOCK_NOTICE;
+  if (status.updated) return UPDATED_NOTICE;
   if (status.peersFailed > 0) {
     const title = known
       ? `Can't connect to ${plural(status.peersFailed, '1 more person', 'more people')}`
@@ -219,6 +229,7 @@ function pillView(status: ConnectionStatus, support: SupportResult, others: numb
   if (status.peersFailed > 0) {
     return noticePill(failedNotice(status, support.details, `Can't connect to ${plural(status.peersFailed, 'someone', 'people')}`));
   }
+  if (others === 0 && status.updated) return noticePill(UPDATED_NOTICE);
   const blocked = others === 0 ? localBlockNotice(status, support.details) : null;
   if (blocked) return noticePill(blocked);
   if (status.peersConnecting > 0)
@@ -318,6 +329,7 @@ function NoticeCard({
     }
     if (action === 'retry')
       return [<Button key={action} size="sm" variant="outline" color="secondary" pill label="Try again" onPress={onRetry} />];
+    if (action === 'reload') return [<Button key={action} size="sm" variant="primary" pill label="Reload" onPress={reload} />];
     return [];
   });
   return (

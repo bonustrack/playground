@@ -5,8 +5,6 @@ const rejectionListeners = new Set<() => void>();
 
 export const clockNow = (): number => Date.now() + offsetMs;
 
-export const clockSeconds = (): number => Math.floor(clockNow() / 1000);
-
 export const getClockOffset = (): number => offsetMs;
 
 export function setClockOffset(ms: number): void {
@@ -50,6 +48,7 @@ export async function measureClockOffset(options: ClockMeasureOptions = {}): Pro
   if (typeof fetch !== 'function' || typeof location === 'undefined') return null;
   const target = new URL(options.url ?? location.href, location.href);
   target.hash = '';
+  target.search = '';
   target.searchParams.set('clock', Date.now().toString(36));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
