@@ -146,8 +146,8 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
           <div style={{ minWidth: 0, flexShrink: 1 }}>
             <Text text={name} size="xs" fontWeight="semibold" color="link" truncate />
           </div>
-          <div aria-label={playersLabel(players)} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Glyph icon={IconPeople} size={ICON_SIZE} color={palette.sub} />
+          <div aria-label={playersLabel(players)} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 3 }}>
+            <Glyph icon={IconPeople} size={14} color={palette.sub} />
             <Text text={players} size="3xs" color="secondary" />
           </div>
         </div>
