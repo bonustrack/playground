@@ -4,13 +4,14 @@ import coincheArt from 'virtual:public-sizes/coinche/hero.webp';
 import croquisArt from 'virtual:public-sizes/croquis/hero.webp';
 import fourrowArt from 'virtual:public-sizes/fourrow/hero.webp';
 import misterWhiteArt from 'virtual:public-sizes/misterwhite/hero.webp';
+import petanqueArt from 'virtual:public-sizes/petanque';
 import pisteArt from 'virtual:public-sizes/piste/hero.webp';
 import pokerArt from 'virtual:public-sizes/poker/table.webp';
 import presidentArt from 'virtual:public-sizes/president/hero.webp';
 import { lazyChunk } from '../loading/chunks';
 import type { ActivityProps } from './types';
 
-export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'fourrow' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'files';
+export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'fourrow' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'petanque' | 'files';
 
 export interface GenericActivityDefinition {
   name: string;
@@ -101,6 +102,14 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     players: '3–8',
     tint: '#0e7490',
     ...code('piste/Piste', () => import('../piste/Piste'), pisteArt),
+  },
+  petanque: {
+    name: 'La Pétanque',
+    detail: 'Point or shoot on a sunny gravel court',
+    action: 'Play',
+    players: '1–6',
+    tint: '#b7792f',
+    ...code('petanque/Petanque', () => import('../petanque/Petanque'), petanqueArt),
   },
   files: {
     name: 'File explorer',

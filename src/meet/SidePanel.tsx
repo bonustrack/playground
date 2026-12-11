@@ -2,6 +2,7 @@ import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconAnonymous } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconAnonymous';
+import { IconCirclesThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCirclesThree';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { IconDotGrid3x3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid3x3';
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
@@ -70,6 +71,7 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
   coinche: IconHandshake,
   croquis: IconSketchbook,
   piste: IconFootsteps,
+  petanque: IconCirclesThree,
   files: IconFolder1,
 };
 

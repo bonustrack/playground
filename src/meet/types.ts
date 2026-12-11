@@ -36,5 +36,6 @@ export const ACTIVITY_NAMES: Record<Activity, string> = {
   coinche: 'La Coinche',
   croquis: 'Croquis',
   piste: 'Fausse piste',
+  petanque: 'La Pétanque',
   files: 'File explorer',
 };
