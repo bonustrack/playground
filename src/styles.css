@@ -407,7 +407,7 @@ svg {
   background-color: transparent;
 }
 
-.pg-scroll:hover::-webkit-scrollbar-thumb {
+.pg-scroll.pg-scroll-on::-webkit-scrollbar-thumb {
   background-color: var(--pg-scrollbar-thumb, #8a8f98);
 }
 
@@ -416,7 +416,7 @@ svg {
     scrollbar-color: transparent transparent;
   }
 
-  .pg-scroll:hover {
+  .pg-scroll.pg-scroll-on {
     scrollbar-color: var(--pg-scrollbar-thumb, #8a8f98) transparent;
   }
 }
