@@ -8,6 +8,7 @@ import { IconLayoutDashboard } from '@central-icons-react-native/round-outlined-
 import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPencil';
 import { IconPictureInPicture } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPictureInPicture';
 import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
+import { IconSettingsGear1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsGear1';
 import { IconShareScreen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShareScreen';
 import { IconShuffle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconShuffle';
 import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
@@ -42,6 +43,7 @@ export interface MoreMenuProps {
   onTogglePresent?: () => void;
   onEditProfile: () => void;
   onChangeLayout: () => void;
+  onOpenDevices: () => void;
   onOpenEffects: () => void;
   onCopyLink: () => void;
   onCopyDetails?: () => Promise<boolean>;
@@ -60,6 +62,7 @@ export function MoreMenu({
   onTogglePresent,
   onEditProfile,
   onChangeLayout,
+  onOpenDevices,
   onOpenEffects,
   onCopyLink,
   onCopyDetails,
@@ -89,6 +92,7 @@ export function MoreMenu({
         {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
         {floating ? row(IconPictureInPicture, floating.on ? 'Close the floating window' : 'Floating window', floating.onToggle) : null}
         {row(IconPencil, 'Your name and avatar', onEditProfile)}
+        {row(IconSettingsGear1, 'Audio and video settings', onOpenDevices)}
         {row(IconSparkle, 'Visual effects', onOpenEffects)}
         {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
         {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}

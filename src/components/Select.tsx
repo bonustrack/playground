@@ -3,6 +3,7 @@ import { withAlpha } from '@stage-labs/kit/badge';
 import { DropdownMenu, DropdownMenuItem } from '@stage-labs/kit/react-native/dropdown-menu';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { FORM_FIELD_RADIUS } from '@stage-labs/kit/react-native/text-field';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useRef, useState } from 'react';
 import { ICON_SIZE } from '../ui';
@@ -21,10 +22,11 @@ export interface SelectProps {
   value: string | undefined;
   disabled?: boolean;
   compact?: boolean;
+  stacked?: boolean;
   onChange: (value: string) => void;
 }
 
-export function Select({ label, options, value, disabled = false, compact = false, onChange }: SelectProps): React.ReactElement {
+export function Select({ label, options, value, disabled = false, compact = false, stacked = false, onChange }: SelectProps): React.ReactElement {
   const palette = useKitPalette();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -61,14 +63,14 @@ export function Select({ label, options, value, disabled = false, compact = fals
         }}
         style={{
           width: '100%',
-          height: compact ? 30 : 36,
+          height: stacked ? undefined : compact ? 30 : 36,
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
-          padding: '0 10px 0 14px',
-          borderRadius: 999,
+          gap: 8,
+          padding: stacked ? '8px 12px 12px 16px' : '0 10px 0 14px',
+          borderRadius: FORM_FIELD_RADIUS,
           border: 'none',
-          backgroundColor: open ? withAlpha(palette.link, 0.16) : withAlpha(palette.link, 0.08),
+          backgroundColor: open ? withAlpha(palette.link, 0.16) : palette.border,
           color: palette.link,
           fontFamily: fontName.sans,
           fontSize: compact ? 13 : 14,
@@ -76,9 +78,16 @@ export function Select({ label, options, value, disabled = false, compact = fals
           opacity: disabled ? 0.6 : 1,
         }}
       >
-        <span style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {selected?.label ?? ''}
-        </span>
+        {stacked ? (
+          <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
+            <span style={{ fontSize: 14, lineHeight: '20px', color: palette.sub }}>{label}</span>
+            <span style={{ fontSize: 16, lineHeight: '24px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected?.label ?? ''}</span>
+          </span>
+        ) : (
+          <span style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {selected?.label ?? ''}
+          </span>
+        )}
         <Glyph icon={IconChevronDownSmall} size={ICON_SIZE} color={palette.sub} />
       </button>
       {open ? (

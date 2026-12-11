@@ -289,6 +289,7 @@ function ChatView({
         ref={historyRef}
         role="log"
         aria-label="Room conversation"
+        className="pg-scroll"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14, padding: '4px 2px' }}
       >
         {messages.length === 0 ? (
@@ -498,6 +499,7 @@ function PeopleView({
       <div
         role="list"
         aria-label="People in the room"
+        className="pg-scroll"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}
       >
         {participants.map((person) => (
@@ -667,7 +669,7 @@ export function SidePanel({
       {notice}
 
       {view === 'activities' ? (
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="pg-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {orderedCards.map((card) => (
             <ActivityCard
               key={card.activity}

@@ -53,6 +53,7 @@ import { ConnectionPill, type PillPlacement } from './meet/ConnectionStatus';
 import { ControlBar } from './meet/ControlBar';
 import { FloatingReactions } from './meet/FloatingReactions';
 import { RemoteAudio, useSpeaking, useVisibleViewport } from './meet/media';
+import { DeviceSettings } from './meet/DeviceSettings';
 import { MoreMenu, ProfileSettings } from './meet/ProfileSettings';
 import { SidePanel, type RaceSummary } from './meet/SidePanel';
 import { ActivityHeader, ActivityLoading, AudioBlockedPill, LeftScreen, NoticeToast, TilesLoading } from './meet/Shell';
@@ -415,7 +416,7 @@ export function App(): React.ReactElement {
   const [leftTranscript, setLeftTranscript] = useState<{ roomId: string; lines: TranscriptLine[] } | null>(null);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
-  const [moreView, setMoreView] = useState<'menu' | 'profile' | 'layout' | null>(null);
+  const [moreView, setMoreView] = useState<'menu' | 'profile' | 'layout' | 'devices' | null>(null);
   const [layout, setLayout] = useState<LayoutSettings>(readLayout);
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -495,6 +496,10 @@ export function App(): React.ReactElement {
   const messagesRef = useRef<ChatMessage[]>([]);
 
   const palette = useMemo(() => kitPalette(scheme), [scheme]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--pg-scrollbar-thumb', palette.sub);
+  }, [palette]);
 
   useEffect(() => {
     profileRef.current = profile;
@@ -1804,7 +1809,7 @@ export function App(): React.ReactElement {
     setReactionsOpen(false);
     setMoreView(null);
   }, []);
-  useDismiss(popoverRef, reactionsOpen || moreView === 'menu' || moreView === 'layout', closePopover, POPOVER_TOGGLES);
+  useDismiss(popoverRef, reactionsOpen || moreView === 'menu' || moreView === 'layout' || moreView === 'devices', closePopover, POPOVER_TOGGLES);
 
   const support = checkSupport();
   const connection = useConnectionStatus({ session: status, roomId, lobbyPeople: lobbyPeers });
@@ -2711,7 +2716,7 @@ export function App(): React.ReactElement {
                   onCopyLink={handleCopyLink}
                   showTranscriptTab={transcriptOn || transcriptLines.length > 0}
                   effects={
-                    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                    <div className="pg-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
                       <Guard label="Visual effects" look="inline">
                         <Suspense fallback={<TilesLoading panel />}>
                           <EffectsPicker settings={effects} onChange={handleChangeEffects} />
@@ -2782,6 +2787,17 @@ export function App(): React.ReactElement {
                         setMoreView(null);
                       }}
                     />
+                  ) : moreView === 'devices' ? (
+                    <DeviceSettings
+                      stream={localStream}
+                      microphone={chosenDevices.audio}
+                      camera={chosenDevices.video}
+                      busy={cameraBusy}
+                      onChoose={handleChooseDevice}
+                      onClose={() => {
+                        setMoreView(null);
+                      }}
+                    />
                   ) : moreView === 'profile' ? (
                     <ProfileSettings
                       profile={profile}
@@ -2835,6 +2851,9 @@ export function App(): React.ReactElement {
                       }}
                       onChangeLayout={() => {
                         setMoreView('layout');
+                      }}
+                      onOpenDevices={() => {
+                        setMoreView('devices');
                       }}
                       onOpenEffects={() => {
                         setMoreView(null);

@@ -235,8 +235,8 @@ export interface DeviceChoice {
   label: string;
 }
 
-export function useMediaDevices(stream: MediaStream | null): { microphones: DeviceChoice[]; cameras: DeviceChoice[] } {
-  const [devices, setDevices] = useState<{ microphones: DeviceChoice[]; cameras: DeviceChoice[] }>({ microphones: [], cameras: [] });
+export function useMediaDevices(stream: MediaStream | null): { microphones: DeviceChoice[]; cameras: DeviceChoice[]; ready: boolean } {
+  const [devices, setDevices] = useState<{ microphones: DeviceChoice[]; cameras: DeviceChoice[]; ready: boolean }>({ microphones: [], cameras: [], ready: false });
   useEffect(() => {
     const media = navigator.mediaDevices;
     if (!media || typeof media.enumerateDevices !== 'function') return;
@@ -248,7 +248,7 @@ export function useMediaDevices(stream: MediaStream | null): { microphones: Devi
           all
             .filter((device) => device.kind === kind && device.deviceId)
             .map((device, index) => ({ id: device.deviceId, label: device.label || `${fallback} ${index + 1}` }));
-        setDevices({ microphones: pick('audioinput', 'Microphone'), cameras: pick('videoinput', 'Camera') });
+        setDevices({ microphones: pick('audioinput', 'Microphone'), cameras: pick('videoinput', 'Camera'), ready: true });
       });
     };
     list();

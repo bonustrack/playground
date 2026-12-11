@@ -102,12 +102,11 @@ function DeviceSelect({
   disabled: boolean;
   onChange: (id: string) => void;
 }): React.ReactElement | null {
-  const palette = useKitPalette();
   if (devices.length === 0) return null;
   return (
-    <div style={{ flex: '1 1 180px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{label}</span>
+    <div style={{ flex: '1 1 180px', minWidth: 0 }}>
       <Select
+        stacked
         label={label}
         options={devices.map((device) => ({ value: device.id, label: device.label }))}
         value={value}

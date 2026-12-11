@@ -137,6 +137,7 @@ export function TranscriptView({
         ref={listRef}
         role="log"
         aria-label="Transcript"
+        className="pg-scroll"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}
       >
         {lines.length === 0 ? (
