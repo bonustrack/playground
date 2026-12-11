@@ -61,7 +61,7 @@ const MAX_SYNC_MS = 24 * 3600 * 1000;
 
 function loadSeats(): Record<string, Seat> {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(SEATS_KEY) ?? '{}');
+    const raw: unknown = JSON.parse(sessionStorage.getItem(SEATS_KEY) ?? '{}');
     if (typeof raw !== 'object' || raw === null) return {};
     const seats: Record<string, Seat> = {};
     for (const [gid, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -82,7 +82,7 @@ function storeSeat(gid: string, seat: Seat): void {
     .sort((left, right) => right[1].at - left[1].at)
     .slice(0, MAX_SEATS);
   try {
-    localStorage.setItem(SEATS_KEY, JSON.stringify(Object.fromEntries(kept)));
+    sessionStorage.setItem(SEATS_KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     return;
   }
@@ -96,7 +96,7 @@ interface Backup {
 
 function loadBackups(): Record<string, Backup> {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? '{}');
+    const raw: unknown = JSON.parse(sessionStorage.getItem(BACKUP_KEY) ?? '{}');
     if (typeof raw !== 'object' || raw === null) return {};
     const backups: Record<string, Backup> = {};
     for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -118,7 +118,7 @@ function storeBackup(roomId: string, key: string, value: JsonValue): void {
     .sort((left, right) => right[1].at - left[1].at)
     .slice(0, MAX_BACKUPS);
   try {
-    localStorage.setItem(BACKUP_KEY, JSON.stringify(Object.fromEntries(kept)));
+    sessionStorage.setItem(BACKUP_KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     return;
   }
@@ -126,7 +126,7 @@ function storeBackup(roomId: string, key: string, value: JsonValue): void {
 
 function loadTurns(): Record<string, { key: string; wall: number }> {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(TURN_KEY) ?? '{}');
+    const raw: unknown = JSON.parse(sessionStorage.getItem(TURN_KEY) ?? '{}');
     if (typeof raw !== 'object' || raw === null) return {};
     const turns: Record<string, { key: string; wall: number }> = {};
     for (const [gid, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -152,7 +152,7 @@ function storeTurnStart(gid: string, key: string, startedAt: number): void {
     .sort((left, right) => right[1].wall - left[1].wall)
     .slice(0, MAX_TURNS);
   try {
-    localStorage.setItem(TURN_KEY, JSON.stringify(Object.fromEntries(kept)));
+    sessionStorage.setItem(TURN_KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     return;
   }

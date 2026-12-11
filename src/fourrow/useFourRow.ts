@@ -56,7 +56,7 @@ const PENDING_STALE_MS = 5000;
 
 function readJson(key: string): Record<string, unknown> {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const raw: unknown = JSON.parse(sessionStorage.getItem(key) ?? '{}');
     return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -68,7 +68,7 @@ function writeKept<T extends { at: number }>(key: string, entries: Record<string
     .sort((left, right) => right[1].at - left[1].at)
     .slice(0, limit);
   try {
-    localStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)));
+    sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     return;
   }

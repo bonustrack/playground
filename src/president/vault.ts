@@ -32,7 +32,6 @@ function write(storage: () => Storage, key: string, value: string): void {
 }
 
 const session = (): Storage => sessionStorage;
-const local = (): Storage => localStorage;
 
 export const freshId = (): string => `p${crypto.randomUUID().replaceAll('-', '').slice(0, 15)}`;
 
@@ -48,9 +47,12 @@ export function adoptPlayerId(roomId: string, pid: string, scope = 'president'):
   write(session, `${scope}.pid.${roomId}`, pid);
 }
 
+export const hasIdentity = (roomId: string, pid: string, scope = 'president'): boolean =>
+  Boolean(read(session, `${scope}.id.${roomId}.${pid}`));
+
 export function roundSecrets(roomId: string, pid: string, h: string, positions: number, scope = 'president'): RoundSecrets {
   const storageKey = `${scope}.secret.${roomId}.${pid}`;
-  const raw = read(local, storageKey);
+  const raw = read(session, storageKey);
   if (raw) {
     try {
       const saved = JSON.parse(raw) as Partial<RoundSecrets>;
@@ -58,11 +60,11 @@ export function roundSecrets(roomId: string, pid: string, h: string, positions: 
         return { h, shuffle: saved.shuffle, positions: saved.positions };
       }
     } catch {
-      write(local, storageKey, '');
+      write(session, storageKey, '');
     }
   }
   const secrets: RoundSecrets = { h, shuffle: createKey(), positions: Array.from({ length: positions }, () => createKey()) };
-  write(local, storageKey, JSON.stringify(secrets));
+  write(session, storageKey, JSON.stringify(secrets));
   return secrets;
 }
 
@@ -78,7 +80,7 @@ export function identitySupported(): boolean {
 
 export async function loadIdentity(roomId: string, pid: string, scope = 'president'): Promise<Identity> {
   const storageKey = `${scope}.id.${roomId}.${pid}`;
-  const saved = read(local, storageKey);
+  const saved = read(session, storageKey);
   if (saved) {
     try {
       const jwk = JSON.parse(saved) as JsonWebKey;
@@ -86,11 +88,11 @@ export async function loadIdentity(roomId: string, pid: string, scope = 'preside
       const pub = await crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true }, CURVE, true, []);
       return { pub: toBase64(await crypto.subtle.exportKey('raw', pub)), priv };
     } catch {
-      write(local, storageKey, '');
+      write(session, storageKey, '');
     }
   }
   const pair = await crypto.subtle.generateKey(CURVE, true, ['deriveBits']);
-  write(local, storageKey, JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey)));
+  write(session, storageKey, JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey)));
   return { pub: toBase64(await crypto.subtle.exportKey('raw', pair.publicKey)), priv: pair.privateKey };
 }
 

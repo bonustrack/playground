@@ -28,7 +28,6 @@ function write(storage: Storage | undefined, key: string, value: string | null):
 }
 
 const session = (): Storage | undefined => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage);
-const local = (): Storage | undefined => (typeof localStorage === 'undefined' ? undefined : localStorage);
 
 export function playerId(roomId: string): string {
   const saved = read(session(), PID_PREFIX + roomId);
@@ -44,7 +43,7 @@ export function adoptPlayerId(roomId: string, pid: string): void {
 
 export function savedSecrets(roomId: string, pid: string, h: string, positions: number): HandSecrets | null {
   const storageKey = `${SECRET_PREFIX}${roomId}.${pid}`;
-  const raw = read(local(), storageKey);
+  const raw = read(session(), storageKey);
   if (!raw) return null;
   try {
     const saved = JSON.parse(raw) as Partial<HandSecrets>;
@@ -58,13 +57,13 @@ export function savedSecrets(roomId: string, pid: string, h: string, positions: 
       return { h, shuffle: saved.shuffle, positions: saved.positions };
     }
   } catch {
-    write(local(), storageKey, null);
+    write(session(), storageKey, null);
   }
   return null;
 }
 
 export function keepSecrets(roomId: string, pid: string, secrets: HandSecrets): void {
-  write(local(), `${SECRET_PREFIX}${roomId}.${pid}`, JSON.stringify(secrets));
+  write(session(), `${SECRET_PREFIX}${roomId}.${pid}`, JSON.stringify(secrets));
 }
 
 export function handSecrets(roomId: string, pid: string, h: string, positions: number): HandSecrets {

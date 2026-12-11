@@ -1,6 +1,6 @@
 import type { AppRecord } from '../board';
+import { filesDb } from '../history';
 
-const DB_NAME = 'playground-files';
 const DB_VERSION = 1;
 const META = 'meta';
 const CONTENT = 'content';
@@ -61,10 +61,11 @@ export function contentId(room: string, hash: string): string {
 }
 
 export async function openStore(): Promise<FileStore | null> {
-  if (typeof indexedDB === 'undefined') return null;
+  const name = await filesDb();
+  if (!name) return null;
   let db: IDBDatabase;
   try {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(name, DB_VERSION);
     request.onupgradeneeded = () => {
       const upgrade = request.result;
       upgrade.createObjectStore(META, { keyPath: 'id' }).createIndex('room', 'room');
@@ -75,6 +76,9 @@ export async function openStore(): Promise<FileStore | null> {
   } catch {
     return null;
   }
+  db.onversionchange = () => {
+    db.close();
+  };
   const tx = (stores: string[], mode: IDBTransactionMode): IDBTransaction => db.transaction(stores, mode);
 
   return {

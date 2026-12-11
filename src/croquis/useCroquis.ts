@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
+import { callCache } from '../history';
 import { InkStore, readWire, type WireOp } from './ink';
 import {
   KEYS,
@@ -122,8 +123,8 @@ export interface Reveal {
 
 type Body = Record<string, JsonValue>;
 
-const STORES = new Map<string, InkStore>();
-const MOUNTED = new Map<string, number>();
+const STORES = callCache(new Map<string, InkStore>());
+const MOUNTED = callCache(new Map<string, number>());
 
 function storeFor(roomId: string, g: string, n: number, drawer: string, mine: boolean): InkStore {
   const key = `${roomId}:${g}:${n}:${drawer}`;

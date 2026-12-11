@@ -1,4 +1,5 @@
 import { sha256 } from '../misterwhite/rules';
+import { callCache } from '../history';
 import { createKey, isLockKey } from './lock';
 
 const PID_PREFIX = 'piste.pid.';
@@ -52,11 +53,10 @@ function write(storage: () => Storage, key: string, value: string | null): void 
 }
 
 const session = (): Storage => sessionStorage;
-const local = (): Storage => localStorage;
 
 export function knownPids(roomId: string): string[] {
   try {
-    const parsed = JSON.parse(read(local, KNOWN_PREFIX + roomId) ?? '[]') as unknown;
+    const parsed = JSON.parse(read(session, KNOWN_PREFIX + roomId) ?? '[]') as unknown;
     return Array.isArray(parsed) ? parsed.filter((pid): pid is string => typeof pid === 'string' && ID.test(pid)) : [];
   } catch {
     return [];
@@ -65,7 +65,7 @@ export function knownPids(roomId: string): string[] {
 
 function remember(roomId: string, pid: string): void {
   const known = [pid, ...knownPids(roomId).filter((other) => other !== pid)].slice(0, MAX_KNOWN);
-  write(local, KNOWN_PREFIX + roomId, JSON.stringify(known));
+  write(session, KNOWN_PREFIX + roomId, JSON.stringify(known));
 }
 
 export function playerId(roomId: string): string {
@@ -82,7 +82,7 @@ export function adoptPlayerId(roomId: string, pid: string): void {
   remember(roomId, pid);
 }
 
-const cache = new Map<string, Store>();
+const cache = callCache(new Map<string, Store>());
 
 function validKeys(value: unknown, size: number): value is EpochKeys {
   if (typeof value !== 'object' || value === null) return false;
@@ -96,7 +96,7 @@ function storeFor(roomId: string, pid: string, gameId: string): Store {
   if (cached?.g === gameId) return cached;
   let store: Store = { g: gameId, e: {}, r: {} };
   try {
-    const parsed = JSON.parse(read(local, storageKey) ?? 'null') as Partial<Store> | null;
+    const parsed = JSON.parse(read(session, storageKey) ?? 'null') as Partial<Store> | null;
     if (parsed?.g === gameId && typeof parsed.e === 'object' && typeof parsed.r === 'object' && parsed.e && parsed.r) {
       store = { g: gameId, e: parsed.e, r: parsed.r };
     }
@@ -108,7 +108,7 @@ function storeFor(roomId: string, pid: string, gameId: string): Store {
 }
 
 function save(roomId: string, pid: string, store: Store): void {
-  write(local, `${STORE_PREFIX}${roomId}.${pid}`, JSON.stringify(store));
+  write(session, `${STORE_PREFIX}${roomId}.${pid}`, JSON.stringify(store));
 }
 
 export function hasSecrets(roomId: string, pid: string, gameId: string): boolean {

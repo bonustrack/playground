@@ -791,11 +791,20 @@ export function usePokerTable({ roomId, me, people, state, setState, send, subsc
 
   const reclaim = useMemo(() => {
     if (mySeat !== null || !me.avatar) return null;
+    const playable = (seat: number, owner: string): boolean =>
+      !hand?.order.includes(seat) ||
+      !hand.seats.some((snap) => snap.s === seat && snap.pid === owner) ||
+      savedSecrets(roomId, owner, hand.h, positions) !== null;
     const seat = view.seats.findIndex(
-      (record, index) => record !== null && record.av === me.avatar && !presentIds.has(record.sid) && absentFor(index) > RECLAIM_MS,
+      (record, index) =>
+        record !== null &&
+        record.av === me.avatar &&
+        !presentIds.has(record.sid) &&
+        absentFor(index) > RECLAIM_MS &&
+        playable(index, record.pid),
     );
     return seat >= 0 ? (view.seats[seat]?.pid ?? null) : null;
-  }, [absentFor, me.avatar, mySeat, presentIds, view.seats]);
+  }, [absentFor, hand, me.avatar, mySeat, positions, presentIds, roomId, view.seats]);
 
   useEffect(() => {
     if (!reclaim || reclaim === pid) return;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
 import { createDeckClient, type DeckClient } from '../poker/deckClient';
-import { adoptPlayerId, freshId, identitySupported, loadIdentity, openKeys, playerId, roundSecrets, sealKeys, type Identity, type RoundSecrets } from '../president/vault';
+import { adoptPlayerId, freshId, hasIdentity, identitySupported, loadIdentity, openKeys, playerId, roundSecrets, sealKeys, type Identity, type RoundSecrets } from '../president/vault';
 import { botAction } from './bots';
 import {
   GENERALE,
@@ -747,9 +747,11 @@ export function useCoinche({ roomId, me, people, state, setState, send, subscrib
 
   const reclaim = useMemo(() => {
     if (!game || mySeat >= 0 || !me.avatar || now - loadedAt < RECLAIM_MS) return null;
-    const seat = game.seats.findIndex((info, index) => !info.bot && info.av === me.avatar && info.nm === me.name && !here(index));
+    const seat = game.seats.findIndex(
+      (info, index) => !info.bot && info.av === me.avatar && info.nm === me.name && !here(index) && hasIdentity(roomId, info.pid, SCOPE),
+    );
     return seat >= 0 ? (game.seats[seat]?.pid ?? null) : null;
-  }, [game, here, loadedAt, me.avatar, me.name, mySeat, now]);
+  }, [game, here, loadedAt, me.avatar, me.name, mySeat, now, roomId]);
 
   useEffect(() => {
     if (!reclaim || reclaim === pid) return;

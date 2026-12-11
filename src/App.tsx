@@ -49,6 +49,7 @@ import { AvatarImagesContext, avatarSource } from './components/Avatar';
 import { ChatOverlay } from './components/ChatOverlay';
 import { Guard } from './components/Guard';
 import { ReactionPicker } from './components/BottomBar';
+import { forgetCall } from './history';
 import { ConnectionPill, type PillPlacement } from './meet/ConnectionStatus';
 import { ControlBar } from './meet/ControlBar';
 import { FloatingReactions } from './meet/FloatingReactions';
@@ -138,6 +139,7 @@ const JOINED_STORAGE_KEY = 'playground.joined';
 const TRANSCRIBE_ME_KEY = 'playground.transcribeMe';
 const TRANSCRIPT_LANG_KEY = 'playground.transcriptLang';
 const CAPTION_LIFETIME_MS = 4000;
+const LATE_FORGET_MS = 5000;
 
 function readStored(key: string): string | null {
   try {
@@ -850,13 +852,22 @@ export function App(): React.ReactElement {
     if (phase === 'joined') sessionRef.current?.join();
   }, [mySessionId, phase]);
 
+  const callRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    const call = phase === 'joined' ? roomId : null;
+    if (call !== callRef.current && (call === null || callRef.current)) forgetCall();
+    callRef.current = call;
     try {
-      if (phase === 'joined') sessionStorage.setItem(JOINED_STORAGE_KEY, roomId);
+      if (call) sessionStorage.setItem(JOINED_STORAGE_KEY, call);
       else sessionStorage.removeItem(JOINED_STORAGE_KEY);
     } catch {
       return;
     }
+    if (phase !== 'left') return;
+    const late = setTimeout(forgetCall, LATE_FORGET_MS);
+    return () => {
+      clearTimeout(late);
+    };
   }, [phase, roomId]);
 
   useEffect(() => {
@@ -1370,7 +1381,7 @@ export function App(): React.ReactElement {
     if (mySessionId) {
       faces[mySessionId] = {
         stream: showsCamera ? shownStream : null,
-        image: avatarSource(profile.avatar, avatarImages, 128) ?? null,
+        image: avatarSource(profile.avatar, avatarImages) ?? null,
         mirror: true,
       };
     }
@@ -1379,7 +1390,7 @@ export function App(): React.ReactElement {
       const webcam = remoteWebcams.find((cam) => cam.id === id);
       faces[id] = {
         stream: webcam?.active === true && webcam.camEnabled ? (remoteStreams[id] ?? null) : null,
-        image: avatarSource(avatar, avatarImages, 128) ?? null,
+        image: avatarSource(avatar, avatarImages) ?? null,
       };
     }
     return faces;
@@ -1999,12 +2010,14 @@ export function App(): React.ReactElement {
 
   const handleRejoin = useCallback((): void => {
     cameraDismissedRef.current = false;
+    setLeftTranscript(null);
     setJoinedAt(Date.now());
     setPhase('joined');
   }, []);
 
   const handleNewRoom = useCallback((): void => {
     cameraDismissedRef.current = false;
+    setLeftTranscript(null);
     handleChangeRoom(normalizeRoomId(''));
     setPhase('lobby');
   }, [handleChangeRoom]);

@@ -1,7 +1,7 @@
 import { fontName, kitPalette, readableForeground } from '@stage-labs/kit/tokens';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { avatarSource } from '../components/Avatar';
+import { avatarSource, BlockieImage, isBlockie } from '../components/Avatar';
 import { tileColors } from '../meet/ParticipantTile';
 import type { Participant } from '../meet/types';
 import { arrange, showsVideo } from './arrange';
@@ -76,7 +76,7 @@ function Feed({ stream, mirrored, contain = false }: { stream: MediaStream; mirr
 
 function Face({ person, size, call }: { person: Participant; size: 48 | 64; call: FloatingCall }): React.ReactElement {
   const palette = kitPalette(call.scheme);
-  const source = avatarSource(person.avatar, call.avatarImages, size);
+  const source = avatarSource(person.avatar, call.avatarImages);
   const [state, setState] = useState<{ source: string; loaded: boolean } | null>(null);
   const outcome = state !== null && state.source === source ? state.loaded : null;
   const failed = source === undefined || outcome === false;
@@ -97,6 +97,8 @@ function Face({ person, size, call }: { person: Participant; size: 48 | 64; call
     >
       {failed ? (
         (person.name.trim()[0] ?? 'G').toUpperCase()
+      ) : isBlockie(person.avatar) ? (
+        <BlockieImage address={person.avatar} size={size} />
       ) : (
         <img
           src={source}

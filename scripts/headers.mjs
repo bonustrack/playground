@@ -31,7 +31,7 @@ const policy = [
   `script-src 'self' 'wasm-unsafe-eval' ${inline.join(' ')}`.trim(),
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://cdn.stamp.fyi https://i.ytimg.com",
+  "img-src 'self' data: blob: https://i.ytimg.com",
   "media-src 'self' data: blob:",
   "font-src 'self' data:",
   `connect-src 'self' data: blob: https: ${[...new Set([...relays, ...signals])].join(' ')}`,

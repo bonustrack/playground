@@ -39,7 +39,7 @@ A serverless multiplayer dot-grid playground built as a static site with `@stage
 - Webcams in a fixed strip at the top left, outside the canvas; the camera is requested as soon as you join a room
 - An obstacle race in 3D (Three.js and cannon-es, loaded on demand): everyone in the room races jelly beans over moving platforms, sweepers, punching walls, falling tiles, spinning disks and fake doors, with checkpoints, a shared countdown and a finish order (`src/race/`)
 - Sunset City, an open-world 3D game loaded on demand: everyone plays a jelly bean wearing their camera face, with cars to drive or steal, weapons, pedestrians, traffic, police and a wanted level, day and night, and buildings to walk into (gun stores, 24/7 markets, a club, a hotel with a rooftop, a bank, a car garage and a barber with a dozen beard and mustache styles); every sound is generated in the browser (`src/city/`)
-- Profile with a name, a color and an avatar (a blockie from Stamp or an uploaded image), saved in `localStorage`
+- Profile with a name, a color and an avatar (a blockie drawn in the browser, or an uploaded image), saved in `localStorage`
 - Responsive HUD for phones and tablets: one top bar and one bottom bar
 - Light and dark themes powered by `@stage-labs/kit` (`KitThemeProvider`, Calibre typography, Central Icons, and Kit components)
 - Formatting, typechecking, and type-aware linting configured via `@stage-labs/config`
@@ -68,13 +68,20 @@ Deploy on Netlify: `netlify.toml` builds `dist/` and ships the `GET /api/ice` fu
 
 Files never touch a server. Everything lives in `src/files/` and loads only when a room has files or you share one.
 
-- Each file is a record in the room's shared state (`files` namespace of the board app records): name, size, type, content hash, uploader, time, source (chat, playground or explorer) and folder. Records reach late joiners with the rest of the room and are also kept on the device, so a reload or an empty room still lists them. Folders are records too.
+- Each file is a record in the room's shared state (`files` namespace of the board app records): name, size, type, content hash, uploader, time, source (chat, playground or explorer) and folder. Records reach late joiners with the rest of the room and are also kept by the tab during the call, so a reload or an empty room still lists them. Folders are records too.
 - Content is addressed by hash: the file is cut into 256 KB chunks, each chunk is hashed with SHA-256, and the file id is the SHA-256 of that list. Peers fetch the list first, check it against the id, then pull chunks from every online peer that has the file (up to 4 requests per peer and 16 at once, with the data channel's own backpressure underneath) and check each chunk before keeping it. A peer that sends a bad chunk is dropped for that file. Chunks travel on the existing `asset` request channel that Playground photos use, under `f:<hash>:<chunk>` keys that older versions simply answer with nothing.
 - Peers announce which files they hold (24-character hash prefixes) and answer a newcomer's request for that list, which gives "On 3 devices" and "Not available right now". A transfer with nobody to ask waits and resumes by itself when someone who has the file comes back.
-- Downloaded and shared files are cached per room in IndexedDB (`playground-files`), at most 512 MB across rooms, least recently used first, never evicting your own uploads in the current room.
+- Downloaded and shared files are cached in an IndexedDB database of the tab's own (`playground-call-files-<random id>`, guarded by a Web Lock of the same name), at most 512 MB, least recently used first, never evicting your own uploads. Leaving the call deletes it; a database whose tab was closed is deleted the next time Playground opens. Browsers without Web Locks or `indexedDB.databases()` keep the files in memory only.
 - Limits: 50 MB per file, 10 files per chat message, 200 files per person and 500 files per room, 100 folders, 8 folder levels. Only thumbnails (at most 64 KB, made by the uploader's browser for photos) download automatically; full files download when you open or download them. Each peer serves at most 8 chunks at once and about 16 MB/s to any one person, and accepts at most 30 availability messages per person every 10 s.
 - Safety: names are cleaned (no path characters, control or direction-override characters, 120 characters at most). HTML, SVG, XML and script files never get a preview, a thumbnail or a typed blob URL: they only download, as `application/octet-stream`, like every download. Photo previews are checked against their real format, PDFs must start with `%PDF-`, text is shown as plain text, and every incoming record, message and chunk is validated.
 - Older versions of the app keep working in the same room: they see a short "Shared report.pdf" line in the chat, keep and pass on the records, and ignore the rest.
+
+## On the device
+
+- Nothing about a room outlives the call. Seats, game secrets, the chess, backgammon and Four in a Row backups, Sunset City progress and the files owner key live in the tab's `sessionStorage`, only so a reload picks the call back up; the rest stays in memory. Leaving the call, switching rooms or closing the tab clears all of it, memory caches included (`src/history.ts`).
+- `localStorage` only keeps device settings: the profile, camera, microphone and device choices, layout, color scheme, visual effects, transcription, sound switches, poker four colors and odds, backgammon variant and auto-confirm, explorer view, coach hints, chess theme, Sunset City settings and the TURN credentials cache.
+- Coming back in a new tab or on another device makes you a new player. Poker, Président and La Coinche only hand a seat back by name and avatar when the tab still holds that seat's keys; otherwise the bot or the skipped turns carry on, Poker gives the seat back once the hand is over, and you play again with fresh keys at the next hand or game. Mister White only offers a seat back when the dealer is there to seal the word again, and Fausse piste deals you in at the next round.
+- On start, Playground deletes what older versions kept: remembered rooms, seats, backups, secrets, Sunset City progress and the `playground-files` database.
 
 ## Signaling relay
 

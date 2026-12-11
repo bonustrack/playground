@@ -2,6 +2,7 @@ import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radiu
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { callCache } from '../history';
 import { sharedEngine } from './engine';
 import { ClassIcon, SanText } from './MoveList';
 import { PersonAvatar } from './PlayerBar';
@@ -21,7 +22,7 @@ export interface ReviewState {
   evals: readonly PositionEval[];
 }
 
-const reviews = new Map<string, GameReview>();
+const reviews = callCache(new Map<string, GameReview>());
 
 export function useReview(game: Game | null, active: boolean): ReviewState {
   const key = game ? gameKey(game) : '';

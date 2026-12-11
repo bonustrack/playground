@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { AppRecord, JsonValue } from '../board';
+import { hasFilesDb } from '../history';
 import type { PresenceSession, UserProfile } from '../presence';
 import type { FilesEngine, FilesSnapshot, PlaygroundImage } from './engine';
-import { cachedRooms } from './rooms';
 
 export const FILES_NS = 'files';
 
@@ -111,7 +111,7 @@ export function useRoomFiles(
     return loading;
   }, [roomId, sessionRef]);
 
-  const cached = useMemo(() => scope !== null && cachedRooms().includes(roomId), [scope, roomId]);
+  const cached = useMemo(() => scope !== null && hasFilesDb(), [scope]);
   const needed = scope !== null && (records.length > 0 || cached);
   useEffect(() => {
     if (needed) void ensure().catch(() => undefined);

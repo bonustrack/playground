@@ -90,7 +90,7 @@ function writeStorage(storage: () => Storage, key: string, value: string): void 
 
 function readRing(key: string): Stored[] {
   try {
-    const parsed = JSON.parse(readStorage(() => localStorage, key) ?? '[]') as unknown;
+    const parsed = JSON.parse(readStorage(() => sessionStorage, key) ?? '[]') as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
       (item): item is Stored => typeof item === 'object' && item !== null && 'jwk' in item && typeof (item as Stored).at === 'number',
@@ -128,7 +128,7 @@ export async function loadKeyRing(roomId: string): Promise<KeyRing> {
   const stored = readRing(ringKey);
   const ownD = ownJwk.d;
   const kept = [{ jwk: ownJwk, at: Date.now() }, ...stored.filter((item) => item.jwk.d !== ownD)].slice(0, RING_SIZE);
-  writeStorage(() => localStorage, ringKey, JSON.stringify(kept));
+  writeStorage(() => sessionStorage, ringKey, JSON.stringify(kept));
   const others = await Promise.all(kept.slice(1).map((item) => safeImport(item.jwk)));
   return { own, ring: [own, ...others.filter((pair) => pair !== null)] };
 }
@@ -138,7 +138,7 @@ export async function adoptKey(roomId: string, pair: KeyPair): Promise<void> {
   writeStorage(() => sessionStorage, `${SESSION_PREFIX}${roomId}`, JSON.stringify(jwk));
   const ringKey = `${RING_PREFIX}${roomId}`;
   const kept = [{ jwk, at: Date.now() }, ...readRing(ringKey).filter((item) => item.jwk.d !== jwk.d)].slice(0, RING_SIZE);
-  writeStorage(() => localStorage, ringKey, JSON.stringify(kept));
+  writeStorage(() => sessionStorage, ringKey, JSON.stringify(kept));
 }
 
 export async function ephemeralKeyPair(): Promise<KeyPair> {

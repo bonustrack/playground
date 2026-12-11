@@ -16,7 +16,7 @@ interface Saved {
 
 function readAll(): Record<string, Saved> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
     return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, Saved>) : {};
   } catch {
@@ -69,7 +69,7 @@ export function createProgressSystem(): System {
       .sort(([, a], [, b]) => b.at - a.at)
       .slice(0, MAX_ROOMS);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(kept)));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(kept)));
     } catch {
       return;
     }

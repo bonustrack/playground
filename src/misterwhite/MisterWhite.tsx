@@ -639,10 +639,12 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
   const showResults = game !== null && flow !== null && flow.phase === 'over' && lobbyFor !== game.id;
   const n = lobbyPlayers.length;
   const offers =
-    flow && mySeat < 0 && !myPending
+    game && flow && mySeat < 0 && !myPending
       ? seats.filter(
           (seat) =>
             !seat.present &&
+            seat.index !== game.dealer &&
+            seats[game.dealer]?.present === true &&
             sameName(seat.name, me.name) &&
             (seat.alive || (flow.phase === 'guess' && flow.elim === seat.index && flow.guess === null)),
         )

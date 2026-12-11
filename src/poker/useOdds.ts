@@ -1,9 +1,10 @@
 import { useEffect, useReducer, useRef } from 'react';
+import { callCache } from '../history';
 import type { Odds, OddsInput } from './odds';
 
 const MAX_CACHE = 64;
 const SLICE_MS = 8;
-const cache = new Map<string, Odds>();
+const cache = callCache(new Map<string, Odds>());
 
 function oddsKey(input: OddsInput): string {
   const sorted = (cards: readonly number[]): string => [...cards].sort((a, b) => a - b).join('.');

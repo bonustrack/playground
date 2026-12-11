@@ -1,4 +1,5 @@
 import type { JsonValue } from '../activities/types';
+import { callCache } from '../history';
 import { CHAIN, LINK_PATTERN, diceOf, link } from './hash';
 import {
   BAR,
@@ -242,7 +243,7 @@ export function emptySide(base: SideBase): SideRecord {
   return { ...base, v: 1, tk: null, rv: [], t: [], d: [], r: '', sn: -1, rs: null, ab: null, rm: '', rx: '', ro: true };
 }
 
-const links = new Map<string, string>();
+const links = callCache(new Map<string, string>());
 
 function linkOf(value: string): string {
   const known = links.get(value);
@@ -267,7 +268,7 @@ export function validReveals(record: SideRecord): number {
   return valid;
 }
 
-const checked = new Map<string, boolean>();
+const checked = callCache(new Map<string, boolean>());
 
 function validTurn(
   board: Board,
@@ -493,7 +494,7 @@ function deriveGame(gid: string, ivory: SideRecord | null, ebony: SideRecord | n
 }
 
 const parsedSides = new WeakMap<object, { gid: string; side: Side; variant: Variant; record: SideRecord | null }>();
-const derivedGames = new Map<string, { a: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>();
+const derivedGames = callCache(new Map<string, { a: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>());
 const DERIVED_LIMIT = 200;
 
 function readSide(value: JsonValue, gid: string, side: Side, variant: Variant): SideRecord | null {

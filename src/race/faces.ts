@@ -184,6 +184,10 @@ export function setFaceSource(face: Face, input: FaceInput | undefined, name: st
         face.shown = '';
       };
       image.src = imageUrl;
+      if (image.complete && image.naturalWidth > 0) {
+        face.image = image;
+        face.imageState = 'ready';
+      }
     }
   }
 }

@@ -50,7 +50,7 @@ import {
   type SeatInfo,
   type Swap,
 } from './state';
-import { adoptPlayerId, freshId, identitySupported, loadIdentity, openKeys, playerId, roundSecrets, sealKeys, type Identity, type RoundSecrets } from './vault';
+import { adoptPlayerId, freshId, hasIdentity, identitySupported, loadIdentity, openKeys, playerId, roundSecrets, sealKeys, type Identity, type RoundSecrets } from './vault';
 
 export const ACTIVITY = 'president';
 const TICK_MS = 400;
@@ -727,9 +727,11 @@ export function usePresident({ roomId, me, people, state, setState, send, subscr
 
   const reclaim = useMemo(() => {
     if (!game || mySeat >= 0 || !me.avatar || now - loadedAt < RECLAIM_MS) return null;
-    const seat = game.seats.findIndex((info, index) => !info.bot && info.av === me.avatar && info.nm === me.name && !here(index));
+    const seat = game.seats.findIndex(
+      (info, index) => !info.bot && info.av === me.avatar && info.nm === me.name && !here(index) && hasIdentity(roomId, info.pid),
+    );
     return seat >= 0 ? (game.seats[seat]?.pid ?? null) : null;
-  }, [game, here, loadedAt, me.avatar, me.name, mySeat, now]);
+  }, [game, here, loadedAt, me.avatar, me.name, mySeat, now, roomId]);
 
   useEffect(() => {
     if (!reclaim || reclaim === pid) return;

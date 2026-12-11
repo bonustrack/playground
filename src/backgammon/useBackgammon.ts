@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
+import { callCache } from '../history';
 import { askCube, askMove, botName, isBotLevel } from './bot';
 import { commitOf, newSeed, revealOf } from './hash';
 import {
@@ -59,7 +60,7 @@ const PENDING_STALE_MS = 5000;
 
 function readJson(key: string): Record<string, unknown> {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const raw: unknown = JSON.parse(sessionStorage.getItem(key) ?? '{}');
     return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -71,7 +72,7 @@ function writeKept<T extends { at: number }>(key: string, entries: Record<string
     .sort((left, right) => right[1].at - left[1].at)
     .slice(0, limit);
   try {
-    localStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)));
+    sessionStorage.setItem(key, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     return;
   }
@@ -93,7 +94,7 @@ function storeSeat(gid: string, seat: Seat): void {
   writeKept(SEATS_KEY, { ...loadSeats(), [gid]: seat }, MAX_SEATS);
 }
 
-const secretMemory = new Map<string, string>();
+const secretMemory = callCache(new Map<string, string>());
 
 function loadSecrets(): Record<string, { seed: string; at: number }> {
   const secrets: Record<string, { seed: string; at: number }> = {};

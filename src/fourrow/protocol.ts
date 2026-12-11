@@ -1,4 +1,5 @@
 import type { JsonValue } from '../activities/types';
+import { callCache } from '../history';
 import { CELLS, isColumn, other, replay, sideAt, sideName, type Replay, type Side } from './rules';
 
 type EndReason = 'four' | 'full' | 'resign' | 'timeout' | 'abandon' | 'abandon-draw' | 'abort';
@@ -280,7 +281,7 @@ function deriveGame(gid: string, a: SideRecord | null, b: SideRecord | null, ori
 }
 
 const parsedSides = new WeakMap<object, { gid: string; side: Side; record: SideRecord | null }>();
-const derivedGames = new Map<string, { a: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>();
+const derivedGames = callCache(new Map<string, { a: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>());
 const DERIVED_LIMIT = 200;
 
 function readSide(value: JsonValue, gid: string, side: Side): SideRecord | null {

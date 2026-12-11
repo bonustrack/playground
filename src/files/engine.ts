@@ -29,7 +29,6 @@ import {
   type PreviewKind,
   type Uploader,
 } from './model';
-import { rememberRoom } from './rooms';
 import { contentId, openStore, type FileStore, type StoredMeta } from './store';
 import { makeThumbnail } from './thumbs';
 
@@ -199,10 +198,10 @@ function createId(): string {
 
 function ownerSecret(): string {
   try {
-    const stored = localStorage.getItem(OWNER_SECRET_KEY);
+    const stored = sessionStorage.getItem(OWNER_SECRET_KEY);
     if (stored && /^[0-9a-f]{64}$/.test(stored)) return stored;
     const fresh = toHex(crypto.getRandomValues(new Uint8Array(32)));
-    localStorage.setItem(OWNER_SECRET_KEY, fresh);
+    sessionStorage.setItem(OWNER_SECRET_KEY, fresh);
     return fresh;
   } catch {
     return toHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -558,7 +557,6 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     if (!store) return;
     try {
       await store.writeContent(meta, blob);
-      rememberRoom(roomId, true);
       if (!(blob instanceof File)) {
         const stored = await store.readContent(roomId, hash);
         if (stored && local.has(hash)) memory.set(hash, stored);

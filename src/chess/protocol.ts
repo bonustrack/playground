@@ -1,4 +1,5 @@
 import type { JsonValue } from '../activities/types';
+import { callCache } from '../history';
 import { canMate, isUci, other, replay, sideName, type Replay, type Side } from './rules';
 
 export type TimeControl = readonly [number, number];
@@ -378,7 +379,7 @@ export interface RoomState {
 }
 
 const parsedSides = new WeakMap<object, { gid: string; side: Side; record: SideRecord | null }>();
-const derivedGames = new Map<string, { w: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>();
+const derivedGames = callCache(new Map<string, { w: SideRecord | null; b: SideRecord | null; rematchKey: string; game: Game | null }>());
 const DERIVED_LIMIT = 400;
 
 function readSide(value: JsonValue, gid: string, side: Side): SideRecord | null {

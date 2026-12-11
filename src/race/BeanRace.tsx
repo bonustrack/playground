@@ -23,6 +23,7 @@ import {
 } from 'three';
 import type { RaceFinish, RaceRecord } from '../board';
 import { ACTIVITY_CLOSE_SIZE, ACTIVITY_CLOSE_SPACE, ICON_SIZE, POINTER_CAN_HOVER } from '../ui';
+import { callCache } from '../history';
 import type { BeanPacket } from './bean';
 import { buildCourse, type Piece, type Pose } from './course';
 import { disposeFace, refreshFace, setFaceSource, type FaceInput } from './faces';
@@ -74,7 +75,7 @@ const MIN_PIXEL_RATIO = 0.75;
 const MAX_PIXEL_RATIO = 1.5;
 const COURSE_GROUP = 1;
 const BEAN_GROUP = 2;
-const chosenColors = new Map<string, string>();
+const chosenColors = callCache(new Map<string, string>());
 
 export interface RacePerson {
   id: string;

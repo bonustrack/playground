@@ -1,4 +1,5 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
+import { callCache } from '../history';
 
 export type Side = 'w' | 'b';
 export type { PieceSymbol, Square };
@@ -35,8 +36,8 @@ const UCI = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 const REPLAY_CACHE_LIMIT = 160;
 const TIP_LIMIT = 24;
 
-const replayCache = new Map<string, Replay>();
-const tips = new Map<string, { chess: Chess; replay: Replay }>();
+const replayCache = callCache(new Map<string, Replay>());
+const tips = callCache(new Map<string, { chess: Chess; replay: Replay }>());
 
 function remember<T>(cache: Map<string, T>, key: string, value: T, limit: number): void {
   cache.delete(key);

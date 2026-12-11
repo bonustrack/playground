@@ -1,3 +1,4 @@
+import { callCache } from '../../history';
 import { BEAN_COLORS, recolorBean } from '../../race/visuals';
 import { isCityWeapon, type CityHitBy, type CityStateExtras } from '../packets';
 import { clamp, round } from '../core/math';
@@ -22,7 +23,7 @@ const MOUSE_SENSITIVITY = 0.0022;
 const TOUCH_SENSITIVITY = 0.006;
 const PITCH_MIN = -0.85;
 const PITCH_MAX = 0.75;
-const chosenColors = new Map<string, string>();
+const chosenColors = callCache(new Map<string, string>());
 const SELF_VERBS: Partial<Record<CityHitBy, string>> = {
   grenade: 'blew themselves up',
   rocket: 'blew themselves up',

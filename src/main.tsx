@@ -4,10 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Guard } from './components/Guard';
 import { installScrollbars } from './components/scrollbars';
+import { forgetOldHistory } from './history';
 import { prepareNetwork } from './net/connection';
 import './styles.css';
 
 (window as Window & { pgBooted?: boolean }).pgBooted = true;
+forgetOldHistory();
 void prepareNetwork();
 installScrollbars();
 

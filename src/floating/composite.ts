@@ -133,7 +133,7 @@ export function createCompositor(host: HTMLElement): Compositor {
     };
     element.src = url;
     images.set(url, element);
-    return undefined;
+    return element.complete && element.naturalWidth > 0 ? element : undefined;
   };
 
   const drawCover = (video: HTMLVideoElement, x: number, y: number, width: number, height: number, mirrored: boolean, contain = false): void => {
@@ -155,7 +155,7 @@ export function createCompositor(host: HTMLElement): Compositor {
 
   const drawAvatar = (person: Participant, call: FloatingCall, cx: number, cy: number, size: 48 | 128): void => {
     const palette = kitPalette(call.scheme);
-    const url = avatarSource(person.avatar, call.avatarImages, size);
+    const url = avatarSource(person.avatar, call.avatarImages);
     const loaded = url ? image(url) : null;
     ctx.save();
     ctx.beginPath();
