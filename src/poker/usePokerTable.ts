@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
-import { PLAIN_DECK } from './crypto';
+import { botSpot, type BotLevel, type BotMove } from './bots';
+import { isDeckKey, PLAIN_DECK } from './crypto';
 import { createDeckClient, type DeckClient } from './deckClient';
-import { adoptPlayerId, handSecrets, playerId, type HandSecrets } from './secrets';
+import { adoptPlayerId, handSecrets, keepSecrets, playerId, savedSecrets, type HandSecrets } from './secrets';
 import {
   actsKey,
   blindsFor,
@@ -48,6 +49,13 @@ const RUNOUT_FIRST_MS = 1400;
 const RUNOUT_STEP_MS = 1700;
 const EXIT_DELAY_MS = 1500;
 const FLUSH_MS = 150;
+const BOT_MIN_MS = 600;
+const BOT_SPREAD_MS = 1400;
+const BOT_ALONE_MS = 400;
+const COPY_RETRY_MS = 3000;
+const TAKEOVER_MS = 2000;
+const BOT_NAMES = ['Léa', 'Max', 'Zoé', 'Tom', 'Lou', 'Noé', 'Eva', 'Sam', 'Ana'];
+const BOT_COLORS = ['#3b82f6', '#e5484d', '#30a46c', '#f76b15', '#8e4ec6', '#12a594', '#d6409f', '#ab6400', '#5b5bd6'];
 const STREET_BOARD = [0, 3, 4, 5];
 const NO_SLOTS: Readonly<Record<number, CardSlot>> = {};
 const NO_SHOWN: ReadonlyMap<number, readonly [number, number]> = new Map();
@@ -92,6 +100,8 @@ export interface PokerTable {
   present: (seat: number) => boolean;
   gone: (seat: number) => boolean;
   isFree: (seat: number) => boolean;
+  isBot: (seat: number) => boolean;
+  runsBots: boolean;
   personFor: (seat: number) => Participant | null;
   stackOf: (seat: number) => number;
   preAction: PreAction;
@@ -104,6 +114,9 @@ export interface PokerTable {
   act: (kind: ActKind, amount?: number) => void;
   showCards: () => void;
   saveConfig: (next: Omit<TableConfig, 'since' | 'by'>) => void;
+  addBot: (level: BotLevel, seat?: number) => void;
+  setBotLevel: (seat: number, level: BotLevel) => void;
+  removeBot: (seat: number) => void;
 }
 
 interface Ticker {
@@ -124,6 +137,17 @@ interface Live {
   stage: Stage;
   turnStart: number | null;
   myTurn: boolean;
+  runs: boolean;
+  backup: SeatRecord | null;
+  pid: string;
+  meId: string;
+}
+
+interface Controlled {
+  seat: number;
+  index: number;
+  secrets: HandSecrets;
+  bot: boolean;
 }
 
 function useFirstSeen(key: string): number | null {
@@ -208,11 +232,26 @@ function summarize(
 
 function earlyReleaseSafe(view: TableView, hand: HandRecord, game: HandState, index: number): boolean {
   const count = hand.order.length;
+  const botHolders = [view.run?.pid ?? hand.rn, ...(view.backup ? [view.backup.pid] : [])];
+  const holders = (seat: number): string[] => {
+    const snap = hand.seats.find((candidate) => candidate.s === seat);
+    return snap?.lv ? botHolders : [snap?.pid ?? String(seat)];
+  };
+  const parties = new Set(hand.order.flatMap(holders));
   const due = Math.max(game.boardNeeded, game.boardShown, STREET_BOARD[game.street] ?? 0);
   const others = hand.order.filter((_, other) => other !== index);
   return boardPositions(count)
     .slice(due)
-    .every((position) => others.filter((seat) => view.keys.get(seat)?.keys[position] === undefined).length >= 2);
+    .every((position) => {
+      const hidden = others.filter((seat) => view.keys.get(seat)?.keys[position] === undefined).map(holders);
+      return [...parties].every((party) => hidden.some((owners) => !owners.includes(party)));
+    });
+}
+
+function spreadSeat(free: readonly number[], taken: readonly number[]): number | undefined {
+  const gap = (seat: number): number =>
+    taken.length === 0 ? 0 : Math.min(...taken.map((other) => Math.min(Math.abs(seat - other), SEAT_COUNT - Math.abs(seat - other))));
+  return [...free].sort((a, b) => gap(b) - gap(a) || a - b)[0];
 }
 
 function blockingSeats(view: TableView, game: HandState, count: number): number[] {
@@ -233,7 +272,7 @@ function blockingSeats(view: TableView, game: HandState, count: number): number[
   });
 }
 
-function nextHand(view: TableView, game: HandState | null, eligible: readonly number[], now: number): HandRecord | null {
+function nextHand(view: TableView, game: HandState | null, eligible: readonly number[], now: number, runner: { pid: string; sid: string }): HandRecord | null {
   const previous = view.hand;
   const snaps: SeatSnap[] = [];
   for (const [seat, record] of view.seats.entries()) {
@@ -252,13 +291,14 @@ function nextHand(view: TableView, game: HandState | null, eligible: readonly nu
       nm: record.nm,
       co: record.co,
       av: record.av,
+      ...(record.lv ? { lv: record.lv } : {}),
     });
   }
   const benched = view.abortedBy;
   const dealt = eligible
     .filter((seat) => (snaps.find((snap) => snap.s === seat)?.st ?? 0) > 0 && view.seats[seat]?.pid !== benched)
     .sort((a, b) => a - b);
-  if (dealt.length < 2) return null;
+  if (dealt.length < 2 || dealt.every((seat) => view.seats[seat]?.lv)) return null;
   const button = previous
     ? (dealt.find((seat) => seat > previous.btn) ?? dealt[0] ?? 0)
     : (dealt[Math.floor(Math.random() * dealt.length)] ?? 0);
@@ -272,12 +312,14 @@ function nextHand(view: TableView, game: HandState | null, eligible: readonly nu
     bb: blinds.bb,
     ante: view.cfg.ante > 0 ? Math.max(1, Math.round((view.cfg.ante * blinds.bb) / view.cfg.bb)) : 0,
     lvl: blinds.level,
+    rn: runner.pid,
+    rs: runner.sid,
     seats: snaps,
     order: [...dealt.filter((seat) => seat > button), ...dealt.filter((seat) => seat <= button)],
   };
 }
 
-export function usePokerTable({ roomId, me, people, state, setState }: ActivityProps): PokerTable {
+export function usePokerTable({ roomId, me, people, state, setState, send, subscribe }: ActivityProps): PokerTable {
   const view = useMemo(() => readTable(state), [state]);
   const [pid, setPid] = useState(() => playerId(roomId));
   const [cards, setCards] = useState<{ h: string; slots: Record<number, CardSlot> }>({ h: '', slots: {} });
@@ -286,12 +328,16 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
   const [pre, setPre] = useState<{ action: PreAction; amount: number; h: string }>({ action: null, amount: 0, h: '' });
   const [sitting, setSitting] = useState<{ seat: number; buy: number; tries: number } | null>(null);
   const [reveal, setReveal] = useState<{ h: string; count: number; at: number }>({ h: '', count: 0, at: 0 });
+  const [received, setReceived] = useState<{ h: string; map: ReadonlyMap<number, HandSecrets> }>({ h: '', map: new Map() });
+  const [handedOff, setHandedOff] = useState('');
   const deckRef = useRef<DeckClient | null>(null);
   const inFlight = useRef(new Set<string>());
   const written = useRef(new Map<string, { text: string; at: number }>());
   const startedHand = useRef<{ n: number; at: number } | null>(null);
   const historyWritten = useRef(0);
   const presentPids = useRef<string[]>([]);
+  const botTimers = useRef(new Map<string, ReturnType<typeof setTimeout> | null>());
+  const copySent = useRef(new Map<string, number>());
   const now = ticker.now;
 
   const presentIds = useMemo(
@@ -303,22 +349,6 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     const index = view.seats.findIndex((seat) => seat?.pid === pid);
     return index >= 0 ? index : null;
   }, [pid, view.seats]);
-  const present = useCallback(
-    (seat: number): boolean => {
-      const record = view.seats[seat];
-      return record !== null && record !== undefined && (record.pid === pid || presentIds.has(record.sid));
-    },
-    [pid, presentIds, view.seats],
-  );
-  const absentFor = useCallback(
-    (seat: number): number => {
-      const record = view.seats[seat];
-      const id = record?.pid ?? view.hand?.seats.find((snap) => snap.s === seat)?.pid ?? '';
-      if (record && present(seat)) return 0;
-      return now - (ticker.seen[id] ?? ticker.loadedAt);
-    },
-    [now, present, ticker.loadedAt, ticker.seen, view.hand, view.seats],
-  );
   const gone = useCallback((seat: number): boolean => view.keys.get(seat)?.gone === true, [view.keys]);
 
   const hand = view.hand;
@@ -387,6 +417,75 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     return playHand({ hand, acts: view.acts, timeouts: view.timeouts, gone: goneSeats, board: knownBoard, shown: engineShown, aborted: view.abort !== null });
   }, [engineShown, goneSeats, hand, knownBoard, view.abort, view.acts, view.timeouts]);
 
+  const handBot = useCallback((seat: number): boolean => hand?.seats.find((snap) => snap.s === seat)?.lv !== undefined, [hand]);
+  const runner = useMemo(() => (hand ? (view.run ?? (hand.rn ? { h: hand.h, pid: hand.rn, sid: hand.rs } : null)) : null), [hand, view.run]);
+  const runs = runner !== null && runner.pid === pid && handedOff !== runner.h;
+  const runnerSid = runner ? (view.seats.find((record) => record?.pid === runner.pid)?.sid ?? runner.sid) : '';
+  const runnerHere = runner !== null && (runs || presentIds.has(runner.sid) || presentIds.has(runnerSid));
+  const humanHere = view.seats.some((record) => record !== null && record.lv === undefined && (record.pid === pid || presentIds.has(record.sid)));
+  const backup = useMemo(() => {
+    if (!runner) return null;
+    return (
+      view.seats
+        .filter((record): record is SeatRecord => record !== null && record.lv === undefined && record.pid !== runner.pid && (record.pid === pid || presentIds.has(record.sid)))
+        .sort((a, b) => (a.pid < b.pid ? -1 : 1))[0] ?? null
+    );
+  }, [pid, presentIds, runner, view.seats]);
+  const handRunning = hand !== null && !isDone(truth);
+  const present = useCallback(
+    (seat: number): boolean => {
+      const record = view.seats[seat];
+      if (!record) return false;
+      if (record.lv === undefined) return record.pid === pid || presentIds.has(record.sid);
+      return handRunning && hand.order.includes(seat) && handBot(seat) ? runnerHere : humanHere;
+    },
+    [hand, handBot, handRunning, humanHere, pid, presentIds, runnerHere, view.seats],
+  );
+  const absentFor = useCallback(
+    (seat: number): number => {
+      const record = view.seats[seat];
+      const id = record?.pid ?? view.hand?.seats.find((snap) => snap.s === seat)?.pid ?? '';
+      if (record && present(seat)) return 0;
+      return now - (ticker.seen[id] ?? ticker.loadedAt);
+    },
+    [now, present, ticker.loadedAt, ticker.seen, view.hand, view.seats],
+  );
+
+  const botSecrets = useMemo(() => {
+    const map = new Map<number, HandSecrets>();
+    if (!hand || !runs) return map;
+    for (const seat of hand.order) {
+      const snap = hand.seats.find((candidate) => candidate.s === seat);
+      if (!snap?.lv) continue;
+      const own =
+        hand.rn === pid
+          ? handSecrets(roomId, snap.pid, hand.h, positions)
+          : received.h === hand.h
+            ? (received.map.get(seat) ?? null)
+            : savedSecrets(roomId, snap.pid, hand.h, positions);
+      if (own) map.set(seat, own);
+    }
+    return map;
+  }, [hand, pid, positions, received, roomId, runs]);
+
+  const controlled = useMemo((): Controlled[] => {
+    const list: Controlled[] = [];
+    if (!hand) return list;
+    if (secrets && myIndex >= 0 && handSeat !== null) list.push({ seat: handSeat, index: myIndex, secrets, bot: false });
+    for (const [seat, own] of botSecrets) list.push({ seat, index: hand.order.indexOf(seat), secrets: own, bot: true });
+    return list;
+  }, [botSecrets, hand, handSeat, myIndex, secrets]);
+
+  const holeAt = useCallback(
+    (index: number): readonly [number, number] | null => {
+      const [first, second] = holePositions(index, count);
+      const a = slots[first];
+      const b = slots[second];
+      return typeof a === 'number' && typeof b === 'number' ? [a, b] : null;
+    },
+    [count, slots],
+  );
+
   const runout = truth?.runout === true && truth.phase !== 'aborted';
   const runoutBase = truth ? (STREET_BOARD[truth.street] ?? 5) : 0;
   const revealed = !hand || !runout ? knownCount : Math.min(knownCount, Math.max(runoutBase, reveal.h === hand.h ? reveal.count : 0));
@@ -448,10 +547,11 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
 
   const eligibleSeats = useMemo(() => {
     const done = !hand || isDone(game);
-    return view.seats
+    const seats = view.seats
       .map((record, seat) => ({ record, seat }))
       .filter(({ record, seat }) => record && !record.out && present(seat) && (!done || stackFor(view, game, seat) > 0))
       .map(({ seat }) => seat);
+    return seats.some((seat) => view.seats[seat]?.lv === undefined) ? seats : [];
   }, [game, hand, present, view]);
   const startableAt = useFirstSeen(!hand && eligibleSeats.length >= 2 ? `start:${eligibleSeats.join(',')}` : '');
 
@@ -490,15 +590,31 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
   const authorityRank = useMemo(() => {
     if (mySeat === null) return -1;
     const ranked = view.seats
-      .map((record, seat) => (record && present(seat) ? record.pid : ''))
+      .map((record, seat) => (record && record.lv === undefined && present(seat) ? record.pid : ''))
       .filter(Boolean)
       .sort();
     return ranked.indexOf(pid);
   }, [mySeat, pid, present, view.seats]);
 
-  const live = useRef<Live>({ view, game, truth, hand, mySeat, handSeat, myIndex, secrets, stage, turnStart, myTurn });
+  const live = useRef<Live>({
+    view,
+    game,
+    truth,
+    hand,
+    mySeat,
+    handSeat,
+    myIndex,
+    secrets,
+    stage,
+    turnStart,
+    myTurn,
+    runs,
+    backup,
+    pid,
+    meId: me.id,
+  });
   useLayoutEffect(() => {
-    live.current = { view, game, truth, hand, mySeat, handSeat, myIndex, secrets, stage, turnStart, myTurn };
+    live.current = { view, game, truth, hand, mySeat, handSeat, myIndex, secrets, stage, turnStart, myTurn, runs, backup, pid, meId: me.id };
     presentPids.current = view.seats.flatMap((record, seat) => (record && present(seat) ? [record.pid] : []));
   });
 
@@ -534,7 +650,7 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
 
   useEffect(() => {
     const deck = deckRef.current;
-    if (!deck || !hand || !secrets || myIndex < 0 || view.abort) return;
+    if (!deck || !hand || controlled.length === 0 || view.abort) return;
     const run = (flight: string, target: string, compute: () => Promise<string[]>): void => {
       if (inFlight.current.has(flight)) return;
       inFlight.current.add(flight);
@@ -546,72 +662,74 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
           inFlight.current.delete(flight);
         });
     };
-    const i = myIndex;
-    if (!view.passes[i] && (i === 0 || view.passes[i - 1])) {
-      const input = i === 0 ? [...PLAIN_DECK] : (view.passes[i - 1] ?? []);
-      run(`x${i}:${hand.h}`, passKey(i), () =>
-        i < count - 1
-          ? deck.run<string[]>({ op: 'shuffle', values: input, key: secrets.shuffle })
-          : deck.run<string[]>({ op: 'pick', values: input, keys: secrets.positions }),
-      );
-    }
-    const input = i === 0 ? view.passes[count - 1] : view.rekeys[i - 1];
-    if (i < count - 1 && !view.rekeys[i] && input) {
-      run(`y${i}:${hand.h}`, rekeyKey(i), () =>
-        deck.run<string[]>({ op: 'rekey', values: input, key: secrets.shuffle, keys: secrets.positions }),
-      );
-    }
-  }, [count, hand, myIndex, secrets, view.abort, view.passes, view.rekeys, write]);
-
-  useEffect(() => {
-    if (!hand || !secrets || myIndex < 0 || handSeat === null || !sealed || !truth || view.abort) return;
-    const current = view.keys.get(handSeat);
-    if (current?.gone) return;
-    const wanted = new Set<number>();
-    hand.order.forEach((_, other) => {
-      if (other !== myIndex) for (const position of holePositions(other, count)) wanted.add(position);
-    });
-    const player = truth.players[myIndex];
-    const boards = boardPositions(count);
-    if (truth.runout || (player?.folded && !isDone(truth) && earlyReleaseSafe(view, hand, truth, myIndex))) for (const position of boards) wanted.add(position);
-    const needed = Math.max(truth.boardNeeded, truth.boardShown, STREET_BOARD[truth.street] ?? 0);
-    for (const position of boards.slice(0, needed)) wanted.add(position);
-    let muck = current?.muck ?? false;
-    let show = current?.show ?? false;
-    const mine = holePositions(myIndex, count);
-    const boardCards = knownBoard.filter(isCard);
-    if (truth.phase === 'showdown' && player && !player.folded) {
-      if (truth.runout) for (const position of mine) wanted.add(position);
-      else if (truth.showNext === handSeat && myHole && boardCards.length === 5 && !muck) {
-        if (mustShow(truth, handSeat, myHole, boardCards)) for (const position of mine) wanted.add(position);
-        else muck = true;
+    for (const { index: i, secrets: own } of controlled) {
+      if (!view.passes[i] && (i === 0 || view.passes[i - 1])) {
+        const input = i === 0 ? [...PLAIN_DECK] : (view.passes[i - 1] ?? []);
+        run(`x${i}:${hand.h}`, passKey(i), () =>
+          i < count - 1
+            ? deck.run<string[]>({ op: 'shuffle', values: input, key: own.shuffle })
+            : deck.run<string[]>({ op: 'pick', values: input, keys: own.positions }),
+        );
+      }
+      const input = i === 0 ? view.passes[count - 1] : view.rekeys[i - 1];
+      if (i < count - 1 && !view.rekeys[i] && input) {
+        run(`y${i}:${hand.h}`, rekeyKey(i), () => deck.run<string[]>({ op: 'rekey', values: input, key: own.shuffle, keys: own.positions }));
       }
     }
-    if (voluntaryShow === hand.h && truth.phase === 'complete') {
-      show = true;
-      for (const position of mine) wanted.add(position);
+  }, [controlled, count, hand, view.abort, view.passes, view.rekeys, write]);
+
+  useEffect(() => {
+    if (!hand || !sealed || !truth || view.abort) return;
+    const boards = boardPositions(count);
+    const needed = Math.max(truth.boardNeeded, truth.boardShown, STREET_BOARD[truth.street] ?? 0);
+    const boardCards = knownBoard.filter(isCard);
+    for (const entry of controlled) {
+      const current = view.keys.get(entry.seat);
+      if (current?.gone) continue;
+      const wanted = new Set<number>();
+      hand.order.forEach((_, other) => {
+        if (other !== entry.index) for (const position of holePositions(other, count)) wanted.add(position);
+      });
+      const player = truth.players[entry.index];
+      const early = !entry.bot && player?.folded === true && !isDone(truth) && earlyReleaseSafe(view, hand, truth, entry.index);
+      if (truth.runout || early) for (const position of boards) wanted.add(position);
+      for (const position of boards.slice(0, needed)) wanted.add(position);
+      let muck = current?.muck ?? false;
+      let show = current?.show ?? false;
+      const mine = holePositions(entry.index, count);
+      const hole = entry.bot ? holeAt(entry.index) : myHole;
+      if (truth.phase === 'showdown' && player && !player.folded) {
+        if (truth.runout) for (const position of mine) wanted.add(position);
+        else if (truth.showNext === entry.seat && hole && boardCards.length === 5 && !muck) {
+          if (mustShow(truth, entry.seat, hole, boardCards)) for (const position of mine) wanted.add(position);
+          else muck = true;
+        }
+      }
+      if (!entry.bot && voluntaryShow === hand.h && truth.phase === 'complete') {
+        show = true;
+        for (const position of mine) wanted.add(position);
+      }
+      const keys: Record<number, string> = { ...current?.keys };
+      let changed = muck !== (current?.muck ?? false) || show !== (current?.show ?? false);
+      for (const position of wanted) {
+        const key = entry.secrets.positions[position];
+        if (keys[position] !== undefined || !key) continue;
+        keys[position] = key;
+        changed = true;
+      }
+      if (changed) write(keysKey(entry.seat), { h: hand.h, k: keys, ...(muck ? { m: 1 } : {}), ...(show ? { w: 1 } : {}) });
     }
-    const keys: Record<number, string> = { ...current?.keys };
-    let changed = muck !== (current?.muck ?? false) || show !== (current?.show ?? false);
-    for (const position of wanted) {
-      const key = secrets.positions[position];
-      if (keys[position] !== undefined || !key) continue;
-      keys[position] = key;
-      changed = true;
-    }
-    if (changed) write(keysKey(handSeat), { h: hand.h, k: keys, ...(muck ? { m: 1 } : {}), ...(show ? { w: 1 } : {}) });
-  }, [count, hand, handSeat, knownBoard, myHole, myIndex, sealed, secrets, truth, view, voluntaryShow, write]);
+  }, [controlled, count, hand, holeAt, knownBoard, myHole, sealed, truth, view, voluntaryShow, write]);
 
   useEffect(() => {
     const deck = deckRef.current;
     if (!deck || !hand || !sealed) return;
+    const owned = new Map(controlled.map((entry) => [entry.seat, entry.secrets]));
     const items: { position: number; value: string; keys: string[] }[] = [];
     for (let position = 0; position < positions; position++) {
       const value = sealed[position];
       if (slots[position] !== undefined || !value) continue;
-      const keys = hand.order.map(
-        (seat, index) => view.keys.get(seat)?.keys[position] ?? (index === myIndex ? secrets?.positions[position] : undefined),
-      );
+      const keys = hand.order.map((seat) => view.keys.get(seat)?.keys[position] ?? owned.get(seat)?.positions[position]);
       if (keys.every((key): key is string => key !== undefined)) items.push({ position, value, keys });
     }
     if (items.length === 0) return;
@@ -632,7 +750,7 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
       .catch(() => {
         inFlight.current.delete(flight);
       });
-  }, [hand, myIndex, positions, sealed, secrets, slots, view.keys]);
+  }, [controlled, hand, positions, sealed, slots, view.keys]);
 
   useEffect(() => {
     if (!hand || view.abort) return;
@@ -737,13 +855,80 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     },
     [write],
   );
+  const sendRef = useRef(send);
+  const writeRef = useRef(write);
+  useLayoutEffect(() => {
+    sendRef.current = send;
+    writeRef.current = write;
+  });
+
+  const handOver = useCallback((): boolean => {
+    const { view: v, truth: g, hand: h, runs: running, backup: next } = live.current;
+    if (!h || !g || !running || isDone(g) || v.abort || !next || v.backup?.pid !== next.pid) return false;
+    writeRef.current('rn', { h: h.h, pid: next.pid, sid: next.sid });
+    for (const timer of botTimers.current.values()) if (timer) clearTimeout(timer);
+    botTimers.current.clear();
+    setHandedOff(h.h);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!runs || !hand || botSecrets.size === 0 || !backup || isDone(truth) || view.abort) return;
+    if (view.backup?.pid === backup.pid) return;
+    const key = `${hand.h}:${backup.pid}`;
+    if (now - (copySent.current.get(key) ?? 0) < COPY_RETRY_MS) return;
+    copySent.current.set(key, now);
+    const copy: Record<string, JsonValue> = {};
+    for (const [seat, value] of botSecrets) copy[String(seat)] = { shuffle: value.shuffle, positions: value.positions };
+    send({ pk: 'bots', h: hand.h, to: backup.pid, s: copy }, backup.sid);
+  }, [backup, botSecrets, hand, now, runs, send, truth, view.abort, view.backup]);
+
+  useEffect(
+    () =>
+      subscribe((body, from) => {
+        if (typeof body !== 'object' || body === null || Array.isArray(body) || body.pk !== 'bots') return;
+        const current = live.current;
+        const h = current.hand;
+        const given = body.s;
+        if (!h || body.h !== h.h || body.to !== current.pid || isDone(current.truth) || typeof given !== 'object' || given === null || Array.isArray(given)) return;
+        const sender = current.view.run?.pid ?? h.rn;
+        const senders = [current.view.run?.sid ?? h.rs, current.view.seats.find((record) => record?.pid === sender)?.sid];
+        if (!senders.includes(from)) return;
+        const total = deckPositions(h.order.length);
+        const map = new Map<number, HandSecrets>();
+        for (const [key, raw] of Object.entries(given)) {
+          const seat = Number(key);
+          const snap = h.seats.find((candidate) => candidate.s === seat);
+          if (!snap?.lv || !h.order.includes(seat) || typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
+          const { shuffle, positions: keys } = raw;
+          if (!isDeckKey(shuffle) || !Array.isArray(keys) || keys.length !== total || !keys.every(isDeckKey)) continue;
+          const own: HandSecrets = { h: h.h, shuffle, positions: keys };
+          keepSecrets(roomId, snap.pid, own);
+          map.set(seat, own);
+        }
+        if (map.size === 0) return;
+        setReceived({ h: h.h, map });
+        writeRef.current('bk', { h: h.h, pid: current.pid });
+      }),
+    [roomId, subscribe],
+  );
+
+  const copyHeld = hand !== null && (received.h === hand.h || (view.backup?.h === hand.h && view.backup.pid === pid));
+  const runnerGoneSince = useFirstSeen(handRunning && runner !== null && !runs && !runnerHere && copyHeld ? `${hand.h}:${runner.pid}` : '');
+  useEffect(() => {
+    if (!hand || runnerGoneSince === null || now - runnerGoneSince < TAKEOVER_MS || view.abort) return;
+    write('rn', { h: hand.h, pid, sid: me.id });
+  }, [hand, me.id, now, pid, runnerGoneSince, view.abort, write]);
+
   const farewell = useCallback((): void => {
     release(true);
-  }, [release]);
+    handOver();
+  }, [handOver, release]);
 
   useEffect(() => {
     const early = (): void => {
-      if (release(false)) settle(FLUSH_MS);
+      const released = release(false);
+      if (handOver() || released) settle(FLUSH_MS);
     };
     window.addEventListener('pagehide', early);
     window.addEventListener('beforeunload', early);
@@ -751,7 +936,7 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
       window.removeEventListener('pagehide', early);
       window.removeEventListener('beforeunload', early);
     };
-  }, [release]);
+  }, [handOver, release]);
 
   const farewellRef = useRef(farewell);
   useLayoutEffect(() => {
@@ -802,6 +987,53 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
   }, [act, clock, game?.options, handSeat, myTurn, now, view.seats, write]);
 
   useEffect(() => {
+    const timers = botTimers.current;
+    return () => {
+      for (const timer of timers.values()) if (timer) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const deck = deckRef.current;
+    const timers = botTimers.current;
+    if (!deck || !hand || !truth || !bettingOpen || truth.toAct === null || view.abort || turnStart === null) return;
+    const seat = truth.toAct;
+    if (!botSecrets.has(seat)) return;
+    const hole = holeAt(hand.order.indexOf(seat));
+    const key = `${hand.h}:${truth.turn}`;
+    if (!hole || timers.has(key)) return;
+    for (const old of timers.keys()) if (!old.startsWith(`${hand.h}:`)) timers.delete(old);
+    const level = view.seats[seat]?.lv ?? hand.seats.find((snap) => snap.s === seat)?.lv ?? 'normal';
+    const spot = botSpot(truth, hand.bb, seat, hole, knownBoard.filter(isCard), level);
+    if (!spot) return;
+    const humansIn = truth.players.some((player) => !player.folded && !handBot(player.seat));
+    const due = turnStart + BOT_MIN_MS + Math.random() * (humansIn ? BOT_SPREAD_MS : BOT_ALONE_MS);
+    const { h } = hand;
+    const turn = truth.turn;
+    timers.set(key, null);
+    deck
+      .run<BotMove>({ op: 'bot', spot, seed: Math.floor(Math.random() * 2 ** 32) })
+      .then((move) => {
+        if (!timers.has(key)) return;
+        const timer = setTimeout(
+          () => {
+            const current = live.current;
+            const g = current.truth;
+            if (!current.runs || current.hand?.h !== h || !g || g.phase !== 'betting' || g.toAct !== seat || g.turn !== turn || current.stage !== 'playing') return;
+            const list = (current.view.acts[seat] ?? []).map((entry) => ({ t: entry.t, k: entry.k, v: entry.v, u: entry.u }));
+            writeRef.current(actsKey(seat), { h, l: [...list, { t: turn, k: move.k, v: Math.round(move.v), u: 0 }] });
+          },
+          Math.max(0, due - Date.now()),
+        );
+        timers.set(key, timer);
+      })
+      .catch(() => {
+        timers.delete(key);
+      });
+  }, [bettingOpen, botSecrets, hand, handBot, holeAt, knownBoard, truth, turnStart, view.abort, view.seats]);
+
+  useEffect(() => {
     if (authorityRank < 0) return;
     const stagger = authorityRank * 1500;
     const done = isDone(game);
@@ -822,7 +1054,7 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
       const upcoming = (hand?.n ?? 0) + 1;
       const recent = startedHand.current;
       if (!recent || recent.n !== upcoming || now - recent.at > 12_000) {
-        const next = nextHand(view, game, eligibleSeats, now);
+        const next = nextHand(view, game, eligibleSeats, now, { pid, sid: me.id });
         if (next) {
           startedHand.current = { n: next.n, at: now };
           write('hand', next as unknown as JsonValue);
@@ -835,6 +1067,8 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
           }
           write('to', null);
           write('ab', null);
+          write('rn', null);
+          write('bk', null);
           return;
         }
       }
@@ -855,7 +1089,7 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
       const away = left(pick) || !present(pick);
       if (left(pick) || (away && absentFor(pick) > ABSENT_MS + stagger) || now - turnStart > STUCK_MS + stagger) {
         const blamed = hand.seats.find((snap) => snap.s === pick)?.pid ?? '';
-        write('ab', { h: hand.h, w: away ? 'left' : 'stuck', s: pick, ...(away ? { p: blamed } : {}) });
+        write('ab', { h: hand.h, w: away ? 'left' : 'stuck', s: pick, ...(away && !handBot(pick) ? { p: blamed } : {}) });
       }
       return;
     }
@@ -876,9 +1110,12 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     eligibleSeats,
     game,
     hand,
+    handBot,
     handSeat,
     left,
+    me.id,
     now,
+    pid,
     present,
     rawShown,
     startsAt,
@@ -892,10 +1129,17 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     if (authorityRank !== 0) return;
     const running = hand !== null && !isDone(game);
     view.seats.forEach((record, seat) => {
-      if (!record || present(seat) || (running && hand.order.includes(seat))) return;
-      if (absentFor(seat) > SEAT_IDLE_MS) write(seatKey(seat), null);
+      if (!record || (running && hand.order.includes(seat))) return;
+      if (record.lv !== undefined) {
+        if (record.out) write(seatKey(seat), null);
+        else if (!running && stackFor(view, game, seat) <= 0) {
+          write(seatKey(seat), { ...record, buy: record.buy + view.cfg.buyIn * blindsFor(view.cfg, Date.now()).bb } as unknown as JsonValue);
+        }
+        return;
+      }
+      if (!present(seat) && absentFor(seat) > SEAT_IDLE_MS) write(seatKey(seat), null);
     });
-  }, [absentFor, authorityRank, game, hand, present, view.seats, write]);
+  }, [absentFor, authorityRank, game, hand, present, view, write]);
 
   const setPreAction = useCallback(
     (action: PreAction, amount = 0): void => {
@@ -1017,10 +1261,54 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     [me.name, view.cfg, write],
   );
 
+  const addBot = useCallback(
+    (level: BotLevel, seat?: number): void => {
+      const free = freeSeats();
+      const taken = view.seats.flatMap((record, index) => (record ? [index] : []));
+      const target = seat !== undefined && free.includes(seat) ? seat : spreadSeat(free, mySeat === null ? taken : [...taken, mySeat]);
+      if (target === undefined) return;
+      const names = new Set(view.seats.map((record) => record?.nm));
+      const pick = Math.max(0, BOT_NAMES.findIndex((name) => !names.has(name)));
+      const record: SeatRecord = {
+        pid: `b${randomId().slice(0, 15)}`,
+        sid: 'bot',
+        nm: BOT_NAMES[pick] ?? 'Bot',
+        co: BOT_COLORS[pick] ?? '#5b5bd6',
+        av: '',
+        buy: view.cfg.buyIn * blindsFor(view.cfg, Date.now()).bb,
+        out: false,
+        at: Date.now(),
+        lv: level,
+      };
+      write(seatKey(target), record as unknown as JsonValue);
+    },
+    [freeSeats, mySeat, view.cfg, view.seats, write],
+  );
+
+  const setBotLevel = useCallback(
+    (seat: number, level: BotLevel): void => {
+      const record = view.seats[seat];
+      if (record?.lv !== undefined) write(seatKey(seat), { ...record, lv: level } as unknown as JsonValue);
+    },
+    [view.seats, write],
+  );
+
+  const removeBot = useCallback(
+    (seat: number): void => {
+      const record = view.seats[seat];
+      if (record?.lv === undefined) return;
+      const playing = hand !== null && !isDone(game) && hand.order.includes(seat);
+      write(seatKey(seat), playing ? ({ ...record, out: true } as unknown as JsonValue) : null);
+    },
+    [game, hand, view.seats, write],
+  );
+
+  const isBot = useCallback((seat: number): boolean => (view.seats[seat] ? view.seats[seat]?.lv !== undefined : handBot(seat)), [handBot, view.seats]);
+
   const personFor = useCallback(
     (seat: number): Participant | null => {
       const record = view.seats[seat];
-      if (!record) return null;
+      if (!record || record.lv !== undefined) return null;
       if (record.pid === pid) return people.find((person) => person.isMe) ?? null;
       return peopleById.get(record.sid) ?? null;
     },
@@ -1053,6 +1341,8 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     present,
     gone,
     isFree,
+    isBot,
+    runsBots: runs && botSecrets.size > 0,
     personFor,
     stackOf,
     preAction: preValid ? pre.action : null,
@@ -1065,5 +1355,8 @@ export function usePokerTable({ roomId, me, people, state, setState }: ActivityP
     act,
     showCards,
     saveConfig,
+    addBot,
+    setBotLevel,
+    removeBot,
   };
 }

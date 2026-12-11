@@ -1,3 +1,4 @@
+import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconHistory } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHistory';
 import { IconLock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLock';
@@ -16,12 +17,13 @@ import { FLAT_MENU } from '../components/Select';
 import { HoverTip } from '../components/Tips';
 import { useElementSize } from '../meet/Stage';
 import { ICON_SIZE } from '../ui';
+import { AddBotButton, BOT_MENU_WIDTH, BotMenu, botMenuAt } from './BotMenu';
 import { COURT_ART } from './cardArt';
 import { bestHand, drawNote, handName, handPhrase, shortHandName, startingHandName } from './cards';
 import { ActionPanel, PreActions } from './Controls';
 import { sceneLayout, seatSlots, type Point, type SceneLayout } from './layout';
 import { asset, Bet, ChipStack, chipUnit, DealerButton, PlayingCard, WinChance, type Chance } from './Pieces';
-import { labelFor, SeatView } from './Seat';
+import { BOT_LEVEL_NAMES, labelFor, SeatView } from './Seat';
 import { BuyInSheet, ConfirmSheet, HistorySheet, potLines, SettingsSheet } from './Sheets';
 import {
   isMuted,
@@ -178,6 +180,10 @@ interface SceneProps {
 
 function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableLoaded, onSit }: SceneProps): React.ReactElement {
   const { view, game, mySeat, board, shown, clock, now, stage } = table;
+  const [botMenu, setBotMenu] = useState<number | null>(null);
+  const closeBotMenu = useCallback((): void => {
+    setBotMenu(null);
+  }, []);
   const hand = view.hand;
   const unit = chipUnit(hand?.bb ?? view.cfg.bb);
   const done = game?.phase === 'complete' || game?.phase === 'aborted';
@@ -221,6 +227,38 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
         height: layout.table.width,
       }
     : { left: layout.table.x, top: layout.table.y, width: layout.table.width, height: layout.table.height };
+
+  const menuSeat = botMenu === null ? null : view.seats[botMenu];
+  const menuAt = botMenu === null ? layout.center : (layout.seats[slots[botMenu] ?? -1] ?? layout.center);
+  let botMenuView: React.ReactNode = null;
+  if (botMenu !== null && !menuSeat && mySeat === null) {
+    botMenuView = (
+      <BotMenu
+        label={`Add a bot at seat ${botMenu + 1}`}
+        style={botMenuAt(menuAt, (layout.avatar + 8) / 2, 3, layout.width, layout.height)}
+        onPick={(level) => {
+          table.addBot(level, botMenu);
+        }}
+        onClose={closeBotMenu}
+      />
+    );
+  } else if (botMenu !== null && menuSeat?.lv) {
+    botMenuView = (
+      <BotMenu
+        label={`${menuSeat.nm} level`}
+        current={menuSeat.lv}
+        removeLabel={menuSeat.out ? `${menuSeat.nm} leaves after this hand` : `Remove ${menuSeat.nm}`}
+        style={botMenuAt(menuAt, layout.avatar / 2 + layout.plate.height / 2, 5, layout.width, layout.height)}
+        onPick={(level) => {
+          table.setBotLevel(botMenu, level);
+        }}
+        onRemove={() => {
+          table.removeBot(botMenu);
+        }}
+        onClose={closeBotMenu}
+      />
+    );
+  }
 
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
@@ -456,7 +494,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
             const record =
               stored ??
               (snap && hand?.order.includes(seat) && !done
-                ? { pid: snap.pid, sid: '', nm: snap.nm, co: snap.co, av: snap.av, buy: snap.b, out: false, at: snap.t }
+                ? { pid: snap.pid, sid: '', nm: snap.nm, co: snap.co, av: snap.av, buy: snap.b, out: false, at: snap.t, ...(snap.lv ? { lv: snap.lv } : {}) }
                 : null);
             if (!record) {
               if (mySeat !== null || !table.isFree(seat) || visual < 0) return null;
@@ -542,9 +580,81 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                 winAmount={done && game?.phase === 'complete' ? winAmount : 0}
                 dimCards={showdownDim}
                 chance={chances.has(seat) ? (chances.get(seat) ?? null) : undefined}
+                bot={record.lv ?? null}
               />
             );
           })}
+
+          {view.seats.map((stored, seat) => {
+            const at = layout.seats[slots[seat] ?? -1];
+            if (!at) return null;
+            if (!stored) {
+              if (mySeat !== null || !table.isFree(seat)) return null;
+              const ring = layout.avatar + 8;
+              const badge = layout.avatar <= 32 ? 26 : 30;
+              return (
+                <button
+                  key={seat}
+                  type="button"
+                  data-bot-trigger
+                  className="pk-sit"
+                  aria-label={`Add a bot at seat ${seat + 1}`}
+                  aria-haspopup="menu"
+                  aria-expanded={botMenu === seat}
+                  onClick={() => {
+                    setBotMenu(botMenu === seat ? null : seat);
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: at.x + ring / 2 - badge / 2 + 4,
+                    top: at.y + ring / 2 - badge / 2 + 2,
+                    width: badge,
+                    height: badge,
+                    padding: 0,
+                    borderRadius: 999,
+                    borderStyle: 'solid',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    zIndex: 6,
+                  }}
+                >
+                  <Glyph icon={IconCuteRobot} size={layout.avatar <= 32 ? 16 : 20} color="#ffffff" />
+                </button>
+              );
+            }
+            if (!stored.lv) return null;
+            const height = layout.avatar + layout.plate.height - (layout.avatar <= 32 ? 6 : 8);
+            return (
+              <button
+                key={seat}
+                type="button"
+                data-bot-trigger
+                aria-label={`${stored.nm}, ${BOT_LEVEL_NAMES[stored.lv].toLowerCase()} bot. Change level or remove`}
+                aria-haspopup="menu"
+                aria-expanded={botMenu === seat}
+                onClick={() => {
+                  setBotMenu(botMenu === seat ? null : seat);
+                }}
+                style={{
+                  position: 'absolute',
+                  left: at.x - layout.plate.width / 2,
+                  top: at.y - height / 2,
+                  width: layout.plate.width,
+                  height,
+                  padding: 0,
+                  border: 'none',
+                  borderRadius: 12,
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  zIndex: 6,
+                }}
+              />
+            );
+          })}
+
+          {botMenuView}
         </>
       ) : null}
     </div>
@@ -556,8 +666,10 @@ function statusText(table: PokerTable, seatedCount: number, viewerSeated: boolea
   const nameOf = (seat: number | null): string =>
     seat === null ? '' : (view.seats[seat]?.nm ?? view.hand?.seats.find((snap) => snap.s === seat)?.nm ?? 'a player');
   const showingResult = stage === 'done' && doneAt !== null && now - doneAt < RESULT_SHOWN_MS;
+  const humans = view.seats.filter((record, seat) => record && record.lv === undefined && table.present(seat)).length;
   if (stage === 'idle' || (stage === 'done' && startsAt === null && !showingResult)) {
     if (seatedCount === 0) return 'Pick a seat to start a game';
+    if (humans === 0) return 'The bots are waiting for a player. Take a seat to play';
     if (seatedCount === 1) return viewerSeated ? 'Waiting for one more player to sit down' : 'One player is waiting. Take a seat to play';
     if (startsAt !== null) return `Next hand in ${Math.max(1, Math.ceil((startsAt - now) / 1000))}`;
     const busted = view.seats.filter((record, seat) => record && table.stackOf(seat) <= 0).length;
@@ -568,7 +680,8 @@ function statusText(table: PokerTable, seatedCount: number, viewerSeated: boolea
   if (waiting && waiting.seat !== table.mySeat && (waiting.away || now - waiting.since > SLOW_WAIT_MS)) {
     const seconds = Math.max(0, Math.ceil((waiting.at - now) / 1000));
     const outcome = waiting.outcome === 'fold' ? 'folds' : waiting.outcome === 'muck' ? 'cards mucked' : 'hand cancels';
-    return waiting.away ? `Waiting for ${nameOf(waiting.seat)}, away · ${outcome} in ${seconds}s` : `Waiting for ${nameOf(waiting.seat)}`;
+    const who = table.isBot(waiting.seat) ? 'the player running the bots' : nameOf(waiting.seat);
+    return waiting.away ? `Waiting for ${who}, away · ${outcome} in ${seconds}s` : `Waiting for ${who}`;
   }
   if (stage === 'shuffling') {
     const turn = shuffleProgress.waiting;
@@ -578,6 +691,11 @@ function statusText(table: PokerTable, seatedCount: number, viewerSeated: boolea
   if (stage === 'done' && game?.phase === 'aborted') {
     if (view.abort === 'card') return 'A card could not be unlocked, so the hand was cancelled and every chip went back';
     const who = view.abortSeat !== null ? nameOf(view.abortSeat) : view.hand?.seats.find((snap) => snap.pid === view.abortedBy)?.nm;
+    if (view.abortSeat !== null && table.isBot(view.abortSeat)) {
+      return view.abort === 'stuck'
+        ? 'The device running the bots stopped responding, so the hand was cancelled and every chip went back'
+        : 'The player running the bots left, so the hand was cancelled and every chip went back';
+    }
     if (view.abort === 'stuck') return `${who ?? 'A player'}'s device stopped responding, so the hand was cancelled and every chip went back`;
     return `${who ?? 'A player'} left mid-hand, so the hand was cancelled and every chip went back`;
   }
@@ -607,12 +725,15 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   const [fourColor, setFourColor] = useState(readFourColor);
   const [showOdds, setShowOddsState] = useState(readShowOdds);
   const [muted, setMutedState] = useState(isMuted);
-  const [sheet, setSheet] = useState<'history' | 'settings' | 'menu' | 'leave' | null>(null);
+  const [sheet, setSheet] = useState<'history' | 'settings' | 'menu' | 'bots' | 'leave' | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const closeMenu = useCallback((): void => {
     setSheet((current) => (current === 'menu' ? null : current));
   }, []);
   useDismiss(menuRef, sheet === 'menu', closeMenu);
+  const closeBots = useCallback((): void => {
+    setSheet((current) => (current === 'bots' ? null : current));
+  }, []);
   const [buyIn, setBuyIn] = useState<{ seat: number } | { topUp: true } | null>(null);
   const [tableLoaded, setTableLoaded] = useState(false);
   const [notice, setNotice] = useState<{ text: string; key: number } | null>(null);
@@ -743,6 +864,8 @@ export default function Poker(props: ActivityProps): React.ReactElement {
       progress: table.shuffleProgress,
       waiting: table.waiting,
       gone: hand?.order.filter((seat) => table.gone(seat)) ?? [],
+      bots: view.seats.flatMap((record, seat) => (record?.lv ? [seat] : [])),
+      runsBots: table.runsBots,
     };
   });
 
@@ -809,6 +932,9 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   }, [board, myHole]);
 
   const status = layout.mode === 'short' && seatChances.size > 0 ? null : statusText(table, seatedCount, mySeat !== null);
+  const botNote = view.seats.some((record) => record?.lv)
+    ? " Bots are played by one player's browser, and the next player keeps a copy to take over, so those two could see the bots' cards."
+    : '';
   const blinds = blindsFor(view.cfg, table.now);
   const unseatedPrompt = mySeat === null && seatedCount < SEAT_COUNT;
   const freeSeats = Array.from({ length: SEAT_COUNT }, (_, seat) => seat).filter(table.isFree);
@@ -879,6 +1005,14 @@ export default function Poker(props: ActivityProps): React.ReactElement {
     );
   } else if (mySeat !== null && hand && !inHand && !done && myStack > 0) {
     controls = <PromptCard text="You are in from the next hand" column={column} />;
+  } else if (mySeat !== null && table.startsAt === null && (!hand || done) && freeSeats.length > 0 && ready) {
+    controls = (
+      <PromptCard
+        text={seatedCount <= 1 ? 'Nobody else is here yet. Play against bots, or wait for friends.' : 'Add a bot to fill a seat.'}
+        extra={<AddBotButton onPick={(level) => table.addBot(level)} />}
+        column={column}
+      />
+    );
   } else if (mySeat === null && seatedCount >= SEAT_COUNT && ready) {
     controls = <PromptCard text="The table is full, you are watching" column={column} />;
   } else if (unseatedPrompt && ready && firstFree !== null) {
@@ -1102,10 +1236,10 @@ export default function Poker(props: ActivityProps): React.ReactElement {
 
           {tableLoaded && layout.pill ? (
             <div style={{ position: 'absolute', left: 16, bottom: 16, zIndex: 20 }}>
-              <HoverTip label="Every player's device locks and shuffles the deck, so nobody can see other hands or the next cards" placement="above">
+              <HoverTip label={`Every player's device locks and shuffles the deck, so nobody can see other hands or the next cards.${botNote}`} placement="above">
                 <div
                   role="note"
-                  aria-label="Locked deck: every player's device locks and shuffles the deck, so nobody can see other hands or the next cards"
+                  aria-label={`Locked deck: every player's device locks and shuffles the deck, so nobody can see other hands or the next cards.${botNote}`}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1172,6 +1306,15 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                           }}
                         />
                       ) : null}
+                      {freeSeats.length > 0 && (mySeat !== null || tight) ? (
+                        <DropdownMenuItem
+                          label="Add a bot"
+                          iconName={IconCuteRobot}
+                          onPress={() => {
+                            setSheet('bots');
+                          }}
+                        />
+                      ) : null}
                       {mySeat !== null ? (
                         <DropdownMenuItem
                           label="Add chips"
@@ -1195,6 +1338,16 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                       ) : null}
                     </DropdownMenu>
                   </div>
+                ) : null}
+                {sheet === 'bots' ? (
+                  <BotMenu
+                    label="Pick a bot level"
+                    style={{ top: '100%', right: 0, marginTop: 8, width: BOT_MENU_WIDTH }}
+                    onPick={(level) => {
+                      table.addBot(level);
+                    }}
+                    onClose={closeBots}
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -1305,7 +1458,19 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   );
 }
 
-function PromptCard({ text, action, onPress, column }: { text: string; action?: string; onPress?: () => void; column: boolean }): React.ReactElement {
+function PromptCard({
+  text,
+  action,
+  onPress,
+  extra,
+  column,
+}: {
+  text: string;
+  action?: string;
+  onPress?: () => void;
+  extra?: React.ReactNode;
+  column: boolean;
+}): React.ReactElement {
   const palette = useKitPalette();
   return (
     <div
@@ -1324,6 +1489,7 @@ function PromptCard({ text, action, onPress, column }: { text: string; action?: 
     >
       <span style={{ flex: 1, minWidth: 0, fontFamily: fontName.sans, fontSize: 15, lineHeight: '20px', color: palette.link, textAlign: column ? 'center' : 'left' }}>{text}</span>
       {action && onPress ? <Button size="md" variant="primary" pill label={action} onPress={onPress} /> : null}
+      {extra}
     </div>
   );
 }

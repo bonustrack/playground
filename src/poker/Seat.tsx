@@ -1,13 +1,27 @@
+import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
+import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { fontName } from '@stage-labs/kit/tokens';
 import { memo } from 'react';
 import { Avatar } from '../components/Avatar';
 import { StreamVideo } from '../meet/media';
 import type { Participant } from '../meet/types';
+import { ICON_SIZE } from '../ui';
+import type { BotLevel } from './bots';
 import type { Point } from './layout';
 import { PlayingCard, WinChance, type Chance } from './Pieces';
 import type { LastKind } from './rules';
 import { formatChips, type SeatRecord } from './state';
 import type { Clock } from './usePokerTable';
+
+export const BOT_LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+
+function BotFace(): React.ReactElement {
+  return (
+    <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#2a3440' }}>
+      <Glyph icon={IconCuteRobot} size={ICON_SIZE} color="#b4c9de" />
+    </div>
+  );
+}
 
 export interface SeatLabel {
   text: string;
@@ -118,6 +132,7 @@ export interface SeatViewProps {
   left: boolean;
   secondsLeft: number | null;
   chance?: Chance | null;
+  bot?: BotLevel | null;
 }
 
 export const SeatView = memo(function SeatView({
@@ -156,10 +171,21 @@ export const SeatView = memo(function SeatView({
   left,
   secondsLeft,
   chance,
+  bot = null,
 }: SeatViewProps): React.ReactElement {
   const plateWidth = plate.width;
-  const video = person?.stream && person.camOn ? person.stream : null;
-  const status = left ? 'Left' : !present ? 'Away' : record.out ? 'Sitting out' : stack <= 0 && !inHand ? 'Out of chips' : waiting ? 'Next hand' : null;
+  const video = !bot && person?.stream && person.camOn ? person.stream : null;
+  const status = left
+    ? 'Left'
+    : !present
+      ? (bot ? 'Paused' : 'Away')
+      : record.out
+        ? (bot ? 'Leaving' : 'Sitting out')
+        : stack <= 0 && !inHand
+          ? 'Out of chips'
+          : waiting
+            ? 'Next hand'
+            : null;
   const ring = avatar + (avatar <= 32 ? 10 : 14);
   const winner = winAmount > 0;
   const banking = turn && clock !== null && clock.bank > 0 && now >= clock.start + clock.timer * 1000;
@@ -175,6 +201,7 @@ export const SeatView = memo(function SeatView({
   const tiny = avatar <= 32;
   const described = [
     isMe ? `${record.nm} (you)` : record.nm,
+    bot ? `${BOT_LEVEL_NAMES[bot].toLowerCase()} bot` : null,
     `${formatChips(stack)} chips`,
     allIn && inHand && !folded ? 'all-in' : null,
     folded && inHand ? 'folded' : null,
@@ -253,9 +280,13 @@ export const SeatView = memo(function SeatView({
               filter: folded && inHand ? 'grayscale(0.7)' : undefined,
             }}
           >
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Avatar address={record.av} name={record.nm} color={record.co} size={avatar} />
-            </div>
+            {bot ? (
+              <BotFace />
+            ) : (
+              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Avatar address={record.av} name={record.nm} color={record.co} size={avatar} />
+              </div>
+            )}
             {video ? <StreamVideo stream={video} mirrored={isMe} label={`${record.nm} camera`} /> : null}
           </div>
           {chance !== undefined ? (
@@ -329,6 +360,7 @@ export const SeatView = memo(function SeatView({
             }}
           >
             {isMe ? `${record.nm} (you)` : record.nm}
+            {bot ? <span style={{ color: 'rgba(255,255,255,0.5)' }}>{` · ${BOT_LEVEL_NAMES[bot]}`}</span> : null}
           </div>
           <div
             style={{

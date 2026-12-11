@@ -1,3 +1,4 @@
+import type { BotLevel } from './bots';
 import { bestHand, handName, kickerNote, type HandValue } from './cards';
 
 export type ActKind = 'f' | 'x' | 'c' | 'r';
@@ -19,6 +20,7 @@ export interface SeatSnap {
   nm: string;
   co: string;
   av: string;
+  lv?: BotLevel;
 }
 
 export interface HandRecord {
@@ -30,6 +32,8 @@ export interface HandRecord {
   bb: number;
   ante: number;
   lvl: number;
+  rn: string;
+  rs: string;
   seats: SeatSnap[];
   order: number[];
 }

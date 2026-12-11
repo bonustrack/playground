@@ -465,6 +465,19 @@ export function SettingsSheet({ config, canEdit, fourColor, showOdds, muted, sid
         <Toggle label="Four-color deck" value={fourColor} onChange={onFourColor} />
         <Toggle label="Show win chances" value={showOdds} onChange={onShowOdds} />
         <Toggle label="Sounds" value={!muted} onChange={(on) => onMuted(!on)} />
+        <div style={{ height: 1, backgroundColor: 'rgba(127,127,127,0.2)' }} />
+        <Field label="Bots">
+          <Text
+            text="Add a bot from an empty seat or the menu, so you can play alone or fill the table. Easy bots call a lot and rarely raise. Normal bots weigh their hand against the price of a call. Hard bots play their position, bluff now and then and size their bets to the pot. Bots buy back in when they run out of chips."
+            size="2xs"
+            color="secondary"
+          />
+          <Text
+            text="Bots are played by one player's browser, and the next player at the table keeps a copy to take over if that player leaves. Those two browsers could see the bots' cards, but never yours."
+            size="2xs"
+            color="secondary"
+          />
+        </Field>
         <Text
           text="Keys on your turn: F fold, C check or call, R bet or raise, A all-in, arrows size your bet. Before your turn, F and C tick the boxes."
           size="3xs"

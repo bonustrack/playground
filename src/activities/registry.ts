@@ -34,7 +34,7 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     name: 'Poker',
     detail: "Texas hold'em, nobody can peek",
     action: 'Play',
-    players: '2–9',
+    players: '1–9',
     tint: '#1f8a4c',
     ...code('poker/Poker', () => import('../poker/Poker'), pokerArt),
   },

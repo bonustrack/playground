@@ -1,4 +1,5 @@
 import type { JsonValue } from '../activities/types';
+import { BOT_LEVELS, type BotLevel } from './bots';
 import { isDeckKey, isDeckValue, DECK_SIZE } from './crypto';
 import { deckPositions, type Act, type ActKind, type HandRecord, type SeatSnap } from './rules';
 
@@ -33,6 +34,13 @@ export interface SeatRecord {
   buy: number;
   out: boolean;
   at: number;
+  lv?: BotLevel;
+}
+
+export interface Runner {
+  h: string;
+  pid: string;
+  sid: string;
 }
 
 export interface KeyRecord {
@@ -67,6 +75,8 @@ export interface TableView {
   abort: string | null;
   abortedBy: string | null;
   abortSeat: number | null;
+  run: Runner | null;
+  backup: { h: string; pid: string } | null;
   history: Summary[];
 }
 
@@ -77,6 +87,11 @@ const isObj = (value: JsonValue | undefined): value is Obj => typeof value === '
 const int = (value: JsonValue | undefined, min: number, max: number): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
 const text = (value: JsonValue | undefined, max: number): string | null => (typeof value === 'string' && value.length <= max ? value : null);
+const botLevel = (value: JsonValue | undefined): BotLevel | undefined => BOT_LEVELS.find((level) => level === value);
+const id = (value: JsonValue | undefined): string => {
+  const raw = text(value, 64);
+  return raw && ID.test(raw) ? raw : '';
+};
 
 export const seatKey = (seat: number): string => `s${seat}`;
 export const passKey = (index: number): string => `x${index}`;
@@ -117,6 +132,7 @@ function parseSeat(value: JsonValue | undefined): SeatRecord | null {
   const buy = int(value.buy, 1, MAX_CHIPS);
   if (!pid || !ID.test(pid) || !sid || !ID.test(sid) || buy === null) return null;
   const co = text(value.co, 7);
+  const lv = botLevel(value.lv);
   return {
     pid,
     sid,
@@ -126,6 +142,7 @@ function parseSeat(value: JsonValue | undefined): SeatRecord | null {
     buy,
     out: value.out === true,
     at: int(value.at, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    ...(lv ? { lv } : {}),
   };
 }
 
@@ -147,6 +164,7 @@ function parseHand(value: JsonValue | undefined): HandRecord | null {
     const b = int(raw.b, 0, MAX_CHIPS);
     if (s === null || !pid || st === null || b === null || seats.some((seat) => seat.s === s)) return null;
     const co = text(raw.co, 7);
+    const lv = botLevel(raw.lv);
     seats.push({
       s,
       pid,
@@ -157,6 +175,7 @@ function parseHand(value: JsonValue | undefined): HandRecord | null {
       nm: text(raw.nm, MAX_NAME) ?? 'Player',
       co: co && COLOR.test(co) ? co : '#5b5bd6',
       av: text(raw.av, 80) ?? '',
+      ...(lv ? { lv } : {}),
     });
   }
   const order: number[] = [];
@@ -175,6 +194,8 @@ function parseHand(value: JsonValue | undefined): HandRecord | null {
     bb,
     ante: int(value.ante, 0, MAX_CHIPS) ?? 0,
     lvl: int(value.lvl, 0, 100) ?? 0,
+    rn: id(value.rn),
+    rs: id(value.rs),
     seats,
     order,
   };
@@ -243,6 +264,8 @@ export function readTable(state: Raw): TableView {
   let abort: string | null = null;
   let abortedBy: string | null = null;
   let abortSeat: number | null = null;
+  let run: Runner | null = null;
+  let backup: { h: string; pid: string } | null = null;
   if (hand) {
     for (let i = 0; i < count; i++) passes.push(parseValues(state[passKey(i)], hand.h, i < count - 1 ? DECK_SIZE : positions));
     for (let i = 0; i < count - 1; i++) rekeys.push(parseValues(state[rekeyKey(i)], hand.h, positions));
@@ -262,6 +285,10 @@ export function readTable(state: Raw): TableView {
       abortedBy = text(aborted.p, 64);
       abortSeat = int(aborted.s, 0, SEAT_COUNT - 1);
     }
+    const runner = state.rn;
+    if (isObj(runner) && runner.h === hand.h && id(runner.pid) && id(runner.sid)) run = { h: hand.h, pid: id(runner.pid), sid: id(runner.sid) };
+    const copy = state.bk;
+    if (isObj(copy) && copy.h === hand.h && id(copy.pid)) backup = { h: hand.h, pid: id(copy.pid) };
   }
   return {
     cfg: parseConfig(state.cfg),
@@ -276,6 +303,8 @@ export function readTable(state: Raw): TableView {
     abort,
     abortedBy,
     abortSeat,
+    run,
+    backup,
     history: parseHistory(state.hist),
   };
 }

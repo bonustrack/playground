@@ -42,26 +42,35 @@ export function adoptPlayerId(roomId: string, pid: string): void {
   write(session(), PID_PREFIX + roomId, pid);
 }
 
-export function handSecrets(roomId: string, pid: string, h: string, positions: number): HandSecrets {
+export function savedSecrets(roomId: string, pid: string, h: string, positions: number): HandSecrets | null {
   const storageKey = `${SECRET_PREFIX}${roomId}.${pid}`;
   const raw = read(local(), storageKey);
-  if (raw) {
-    try {
-      const saved = JSON.parse(raw) as Partial<HandSecrets>;
-      if (
-        saved.h === h &&
-        isDeckKey(saved.shuffle) &&
-        Array.isArray(saved.positions) &&
-        saved.positions.length === positions &&
-        saved.positions.every(isDeckKey)
-      ) {
-        return { h, shuffle: saved.shuffle, positions: saved.positions };
-      }
-    } catch {
-      write(local(), storageKey, null);
+  if (!raw) return null;
+  try {
+    const saved = JSON.parse(raw) as Partial<HandSecrets>;
+    if (
+      saved.h === h &&
+      isDeckKey(saved.shuffle) &&
+      Array.isArray(saved.positions) &&
+      saved.positions.length === positions &&
+      saved.positions.every(isDeckKey)
+    ) {
+      return { h, shuffle: saved.shuffle, positions: saved.positions };
     }
+  } catch {
+    write(local(), storageKey, null);
   }
+  return null;
+}
+
+export function keepSecrets(roomId: string, pid: string, secrets: HandSecrets): void {
+  write(local(), `${SECRET_PREFIX}${roomId}.${pid}`, JSON.stringify(secrets));
+}
+
+export function handSecrets(roomId: string, pid: string, h: string, positions: number): HandSecrets {
+  const saved = savedSecrets(roomId, pid, h, positions);
+  if (saved) return saved;
   const secrets: HandSecrets = { h, shuffle: createKey(), positions: Array.from({ length: positions }, () => createKey()) };
-  write(local(), storageKey, JSON.stringify(secrets));
+  keepSecrets(roomId, pid, secrets);
   return secrets;
 }
