@@ -13,6 +13,7 @@ import { IconHandshake } from '@central-icons-react-native/round-outlined-radius
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
 import { IconPaperclip1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaperclip1';
+import { IconPeople } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPeople';
 import { IconTrophy } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrophy';
 import { IconSketchbook } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSketchbook';
 import { IconYoutube } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconYoutube';
@@ -92,13 +93,24 @@ interface ActivityCardProps {
   detail: string;
   action: string;
   players: string;
+  short: number;
   open: boolean;
   people: Participant[];
   onSelect: () => void;
   onClose: () => void;
 }
 
-function ActivityCard({ activity, icon, tint, detail, action, players, open, people, onSelect, onClose }: ActivityCardProps): React.ReactElement {
+function minPlayers(players: string): number {
+  return Number.parseInt(players, 10) || 1;
+}
+
+function playersLabel(players: string): string {
+  const [low, high] = players.split('–');
+  if (players.endsWith('+')) return `For ${Number.parseInt(players, 10)} or more players`;
+  return high ? `For ${low} to ${high} players` : `For ${players} players`;
+}
+
+function ActivityCard({ activity, icon, tint, detail, action, players, short, open, people, onSelect, onClose }: ActivityCardProps): React.ReactElement {
   const palette = useKitPalette();
   const name = ACTIVITY_NAMES[activity];
   return (
@@ -106,6 +118,7 @@ function ActivityCard({ activity, icon, tint, detail, action, players, open, peo
       role="group"
       aria-label={name}
       style={{
+        opacity: short > 0 ? 0.5 : 1,
         display: 'flex',
         alignItems: 'center',
         gap: 12,
@@ -133,14 +146,12 @@ function ActivityCard({ activity, icon, tint, detail, action, players, open, peo
           <div style={{ minWidth: 0, flexShrink: 1 }}>
             <Text text={name} size="xs" fontWeight="semibold" color="link" truncate />
           </div>
-          <div
-            aria-label={`${players} players`}
-            style={{ flex: 'none', padding: '0 6px', borderRadius: 999, border: `1px solid ${palette.border}`, display: 'flex', alignItems: 'center' }}
-          >
-            <Text text={`${players} players`} size="3xs" color="secondary" />
+          <div aria-label={playersLabel(players)} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Glyph icon={IconPeople} size={ICON_SIZE} color={palette.sub} />
+            <Text text={players} size="3xs" color="secondary" />
           </div>
         </div>
-        <Text text={detail} size="3xs" color="secondary" truncate />
+        <Text text={short > 0 ? `Needs ${short} more ${short === 1 ? 'person' : 'people'} in the call` : detail} size="3xs" color="secondary" truncate />
       </div>
       {people.length > 0 ? (
         <div style={{ display: 'flex', alignItems: 'center', flex: 'none' }} aria-label={`${people.length} in ${name}`}>
@@ -566,6 +577,38 @@ export function SidePanel({
   const inWatch = participants.filter((person) => person.activity === 'watch');
   const inCity = participants.filter((person) => person.activity === 'city');
   const playgroundDetail = inPlayground.length === 0 ? 'Draw, add photos and roll dice' : `${inPlayground.length} inside`;
+  const cards: Omit<ActivityCardProps, 'short' | 'open' | 'onSelect' | 'onClose'>[] = [
+    { activity: 'playground', players: '1+', icon: IconPaintBrush, tint: '#7b5cff', detail: playgroundDetail, action: 'Open', people: inPlayground },
+    { activity: 'watch', players: '1+', icon: IconYoutube, tint: '#ff3b30', detail: watch.detail, action: watch.action, people: inWatch },
+    {
+      activity: 'city',
+      players: '1+',
+      icon: IconGamepad,
+      tint: '#ff8a3d',
+      detail: inCity.length === 0 ? 'Open world: drive, run and blast' : `${inCity.length} playing`,
+      action: 'Play',
+      people: inCity,
+    },
+    { activity: 'race', players: '1+', icon: IconFlag1, tint: '#ff4f8b', detail: race.detail, action: race.action, people: inRace },
+    ...GENERIC_ACTIVITY_IDS.map((id) => {
+      const playing = participants.filter((person) => person.activity === id);
+      const definition = GENERIC_ACTIVITIES[id];
+      return {
+        activity: id,
+        players: definition.players,
+        icon: GENERIC_ICONS[id],
+        tint: definition.tint,
+        detail: playing.length === 0 ? definition.detail : `${playing.length} ${definition.busy ?? 'playing'}`,
+        action: definition.action,
+        people: playing,
+      };
+    }),
+  ];
+  const sized = cards.map((card) => ({
+    ...card,
+    short: connecting || activity === card.activity || card.people.length > 0 ? 0 : Math.max(0, minPlayers(card.players) - participants.length),
+  }));
+  const orderedCards = [...sized.filter((card) => card.short === 0), ...sized.filter((card) => card.short > 0)];
 
   return (
     <aside
@@ -625,83 +668,17 @@ export function SidePanel({
 
       {view === 'activities' ? (
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <ActivityCard
-            activity="playground"
-            players="1+"
-            icon={IconPaintBrush}
-            tint="#7b5cff"
-            detail={playgroundDetail}
-            action="Open"
-            open={activity === 'playground'}
-            people={inPlayground}
-            onSelect={() => {
-              onSelectActivity('playground');
-            }}
-            onClose={onCloseActivity}
-          />
-          <ActivityCard
-            activity="watch"
-            players="1+"
-            icon={IconYoutube}
-            tint="#ff3b30"
-            detail={watch.detail}
-            action={watch.action}
-            open={activity === 'watch'}
-            people={inWatch}
-            onSelect={() => {
-              onSelectActivity('watch');
-            }}
-            onClose={onCloseActivity}
-          />
-          <ActivityCard
-            activity="city"
-            players="1+"
-            icon={IconGamepad}
-            tint="#ff8a3d"
-            detail={inCity.length === 0 ? 'Open world: drive, run and blast' : `${inCity.length} playing`}
-            action="Play"
-            open={activity === 'city'}
-            people={inCity}
-            onSelect={() => {
-              onSelectActivity('city');
-            }}
-            onClose={onCloseActivity}
-          />
-          <ActivityCard
-            activity="race"
-            players="1+"
-            icon={IconFlag1}
-            tint="#ff4f8b"
-            detail={race.detail}
-            action={race.action}
-            open={activity === 'race'}
-            people={inRace}
-            onSelect={() => {
-              onSelectActivity('race');
-            }}
-            onClose={onCloseActivity}
-          />
-          {GENERIC_ACTIVITY_IDS.map((id) => {
-            const playing = participants.filter((person) => person.activity === id);
-            const definition = GENERIC_ACTIVITIES[id];
-            return (
-              <ActivityCard
-                key={id}
-                activity={id}
-                icon={GENERIC_ICONS[id]}
-                tint={definition.tint}
-                detail={playing.length === 0 ? definition.detail : `${playing.length} ${definition.busy ?? 'playing'}`}
-                action={definition.action}
-                players={definition.players}
-                open={activity === id}
-                people={playing}
-                onSelect={() => {
-                  onSelectActivity(id);
-                }}
-                onClose={onCloseActivity}
-              />
-            );
-          })}
+          {orderedCards.map((card) => (
+            <ActivityCard
+              key={card.activity}
+              {...card}
+              open={activity === card.activity}
+              onSelect={() => {
+                onSelectActivity(card.activity);
+              }}
+              onClose={onCloseActivity}
+            />
+          ))}
         </div>
       ) : view === 'chat' ? (
         <ChatView messages={messages} mySessionId={mySessionId} connecting={connecting} onSend={onSendChat} />
