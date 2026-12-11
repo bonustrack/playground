@@ -12,6 +12,7 @@ import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-ra
 import { IconPaintBrush } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBrush';
 import { IconPaperclip1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaperclip1';
 import { IconTrophy } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrophy';
+import { IconSketchbook } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSketchbook';
 import { IconYoutube } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconYoutube';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
@@ -59,6 +60,7 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
   misterwhite: IconAnonymous,
   bataille: IconHand5Finger,
   president: IconTrophy,
+  croquis: IconSketchbook,
   files: IconFolder1,
 };
 

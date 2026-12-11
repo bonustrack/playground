@@ -161,17 +161,20 @@ function listeners<T>(): { set: Set<(value: T) => void>; add: (listener: (value:
   };
 }
 
-function useSettled(state: Readonly<Record<string, JsonValue>>, othersHere: boolean): boolean {
-  const [waited, setWaited] = useState(false);
+function useSettled(state: Readonly<Record<string, JsonValue>>, crowd: number): boolean {
+  const empty = Object.keys(state).length === 0;
+  const [settled, setSettled] = useState(!empty);
+  if (!empty && !settled) setSettled(true);
   useEffect(() => {
+    if (settled) return;
     const timer = window.setTimeout(() => {
-      setWaited(true);
+      setSettled(true);
     }, SETTLE_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, []);
-  return Object.keys(state).length > 0 || !othersHere || waited;
+  }, [crowd, settled]);
+  return settled || !empty;
 }
 
 export function useBataille({ roomId, me, people, state, setState, send, subscribe }: ActivityProps) {
@@ -225,8 +228,7 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
   useLayoutEffect(() => {
     presentRef.current = inActivity;
   }, [inActivity]);
-  const othersHere = people.some((person) => !person.isMe && person.activity === ACTIVITY);
-  const settled = useSettled(state, othersHere);
+  const settled = useSettled(state, people.length);
 
   const gameValue = state.g;
   const game = useMemo(() => readGame(gameValue), [gameValue]);
