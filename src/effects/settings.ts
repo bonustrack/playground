@@ -17,7 +17,55 @@ export const BACKGROUNDS = [
   { id: 'image', label: 'Your image' },
 ] as const;
 
-export type BackgroundId = (typeof BACKGROUNDS)[number]['id'];
+export const FUN_BACKGROUNDS = [
+  { id: 'president', label: 'Presidential office' },
+  { id: 'moon', label: 'On the Moon' },
+  { id: 'sauna', label: 'Sauna' },
+  { id: 'hammam', label: 'Hammam' },
+  { id: 'gym', label: 'Gym' },
+  { id: 'cows', label: 'Curious cows' },
+  { id: 'fridge', label: 'Inside the fridge' },
+  { id: 'throne', label: 'Throne room' },
+  { id: 'space-station', label: 'Space station' },
+  { id: 'hamster', label: 'Hamster cage' },
+  { id: 'pirate', label: 'Pirate ship' },
+  { id: 'llamas', label: 'Llama farm' },
+  { id: 'submarine', label: 'Submarine' },
+  { id: 'ball-pit', label: 'Ball pit' },
+  { id: 'lair', label: 'Volcano lair' },
+  { id: 'penguins', label: 'Penguin colony' },
+  { id: 'gold-bath', label: 'Golden bathtub' },
+  { id: 'car-wash', label: 'Car wash' },
+  { id: 'vault', label: 'Bank vault' },
+  { id: 'bouncy-castle', label: 'Bouncy castle' },
+  { id: 'court', label: 'Courtroom' },
+  { id: 'island', label: 'Desert island' },
+  { id: 'dentist', label: 'Dentist' },
+  { id: 'disco', label: 'Disco' },
+  { id: 'monkeys', label: 'Hot spring with monkeys' },
+  { id: 'subway', label: 'Subway at rush hour' },
+  { id: 'aquarium', label: 'Shark tunnel' },
+  { id: 'surgery', label: 'Operating room' },
+  { id: 'balloon', label: 'Hot air balloon' },
+  { id: 'karaoke', label: 'Karaoke room' },
+  { id: 'news', label: 'News studio' },
+  { id: 'laundromat', label: 'Laundromat' },
+  { id: 'treehouse', label: 'Jungle treehouse' },
+  { id: 'dungeon', label: 'Dungeon' },
+  { id: 'cinema', label: 'Cinema' },
+  { id: 'igloo', label: 'Igloo' },
+  { id: 'coaster', label: 'Rollercoaster' },
+  { id: 'haunted', label: 'Haunted house' },
+  { id: 'bakery', label: 'Bakery' },
+  { id: 'pool', label: 'Bottom of the pool' },
+  { id: 'plane', label: 'Plane cockpit' },
+  { id: 'bowling', label: 'Bowling alley' },
+  { id: 'chapel', label: 'Wedding chapel' },
+  { id: 'pit-lane', label: 'Pit lane' },
+  { id: 'helipad', label: 'Rooftop helipad' },
+] as const;
+
+export type BackgroundId = (typeof BACKGROUNDS)[number]['id'] | (typeof FUN_BACKGROUNDS)[number]['id'];
 
 export const backgroundPhoto = (id: BackgroundId): string => `./backgrounds/${id}.jpg`;
 export const backgroundThumb = (id: BackgroundId): string => `./backgrounds/thumbs/${id}.jpg`;
@@ -259,7 +307,7 @@ const colorOf = (value: unknown): HairColor => HAIR_COLORS.find((option) => opti
 export function readEffects(): EffectSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof EffectSettings, unknown>>;
-    const background = BACKGROUNDS.find((option) => option.id === raw.background)?.id ?? 'none';
+    const background = [...BACKGROUNDS, ...FUN_BACKGROUNDS].find((option) => option.id === raw.background)?.id ?? 'none';
     const listed = Array.isArray(raw.filters) ? (raw.filters as unknown[]) : [];
     const filters = listed.reduce<FilterId[]>((kept, value) => {
       const known = FILTERS.find((option) => option.id === value)?.id;

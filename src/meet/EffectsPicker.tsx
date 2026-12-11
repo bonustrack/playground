@@ -16,6 +16,7 @@ import {
   FILTER_SLOTS,
   FILTERS,
   filterThumb,
+  FUN_BACKGROUNDS,
   HAIR_COLORS,
   LOOKS,
   lookOn,
@@ -607,6 +608,23 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
           {notice}
         </span>
       ) : null}
+      <Section title="Fun places" thumbs={FUN_BACKGROUNDS.map((option) => backgroundThumb(option.id))} count={FUN_BACKGROUNDS.length}>
+        {FUN_BACKGROUNDS.map((option) => (
+          <Tile
+            key={option.id}
+            label={option.label}
+            selected={settings.background === option.id}
+            pending={pending.has(option.id)}
+            failed={failed.has(option.id)}
+            backdrop={iconBackdrop}
+            onPress={() => {
+              onChange({ ...settings, background: option.id });
+            }}
+          >
+            <Thumb src={backgroundThumb(option.id)} />
+          </Tile>
+        ))}
+      </Section>
       <div role="group" aria-label="Filters" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>Filters</span>

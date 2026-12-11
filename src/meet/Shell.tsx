@@ -10,7 +10,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import type { TranscriptLine } from '../board';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
-import { BACKGROUNDS, FILTER_SLOTS, FILTERS, LOOKS } from '../effects/settings';
+import { BACKGROUNDS, FILTER_SLOTS, FILTERS, FUN_BACKGROUNDS, LOOKS } from '../effects/settings';
 import { LoadBar } from '../loading/LoadBar';
 import { PICKER_TASK, PickerBar } from './EffectsLoading';
 import { ICON_SIZE } from '../ui';
@@ -133,6 +133,7 @@ export function TilesLoading({ panel = false }: { panel?: boolean }): React.Reac
         </div>
       ) : null}
       <SkeletonSection title="Background" count={BACKGROUNDS.length} main />
+      <SkeletonSection title="Fun places" count={FUN_BACKGROUNDS.length} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>Filters</span>

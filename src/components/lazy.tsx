@@ -28,29 +28,36 @@ export function retryFailedLoads(): void {
   round += 1;
 }
 
+type Tracked<V> = Promise<V> & { status?: 'pending' | 'fulfilled' | 'rejected'; value?: V; reason?: unknown };
+
 export function lazy<T extends ComponentType<any>>(load: () => Promise<{ default: T }>): T {
-  let pending: Promise<{ default: T }> | null = null;
+  let pending: Tracked<{ default: T }> | null = null;
   let failedIn: number | null = null;
-  let loaded: T | null = null;
-  const start = (): Promise<{ default: T }> => {
+  const start = (): Tracked<{ default: T }> => {
     if (failedIn !== null && failedIn !== round) {
       pending = null;
       failedIn = null;
     }
-    pending ??= importWithRetry(load).then(
+    if (pending) return pending;
+    const tracked: Tracked<{ default: T }> = importWithRetry(load).then(
       (module) => {
-        loaded = module.default;
+        tracked.status = 'fulfilled';
+        tracked.value = module;
         return module;
       },
       (error: unknown) => {
         failedIn = round;
+        tracked.status = 'rejected';
+        tracked.reason = error;
         throw error;
       },
     );
-    return pending;
+    tracked.status = 'pending';
+    pending = tracked;
+    return tracked;
   };
   function Lazy(props: ComponentProps<T>): React.ReactElement {
-    const Loaded = (loaded ?? use(start()).default) as ComponentType<ComponentProps<T>>;
+    const Loaded = use(start() as Promise<{ default: T }>).default as ComponentType<ComponentProps<T>>;
     return <Loaded {...props} />;
   }
   return Lazy as unknown as T;
