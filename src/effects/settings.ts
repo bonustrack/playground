@@ -110,6 +110,7 @@ export const FILTERS = [
   { id: 'chef-hat', slot: 'headwear', label: 'Chef hat' },
   { id: 'samurai-helmet', slot: 'headwear', label: 'Samurai helmet' },
   { id: 'banana-hood', slot: 'headwear', label: 'Banana peel hood' },
+  { id: 'space-helmet', slot: 'headwear', label: 'Space helmet' },
   { id: 'bald', slot: 'hair', label: 'Bald' },
   { id: 'hair-long', slot: 'hair', label: 'Long hair', tint: 'hair' },
   { id: 'hair-short', slot: 'hair', label: 'Short hair', tint: 'hair' },
@@ -162,6 +163,8 @@ export const FILTERS = [
   { id: 'costume-archer', slot: 'costume', label: 'Archer' },
   { id: 'costume-blacksmith', slot: 'costume', label: 'Blacksmith' },
   { id: 'costume-banana', slot: 'costume', label: 'Banana suit' },
+  { id: 'costume-prison-orange', slot: 'costume', label: 'Orange jumpsuit' },
+  { id: 'costume-prison-stripes', slot: 'costume', label: 'Striped prison uniform' },
   { id: 'clothes-tee-white', slot: 'costume', label: 'White t-shirt' },
   { id: 'clothes-tee-black', slot: 'costume', label: 'Black t-shirt' },
   { id: 'clothes-breton', slot: 'costume', label: 'Breton striped top' },
@@ -243,8 +246,9 @@ export const LOOKS: readonly Look[] = [
   { id: 'look-musketeer', label: 'Musketeer', filters: ['musketeer-hat', 'costume-musketeer', 'hair-wavy', 'beard-vandyke'] },
   { id: 'look-samurai', label: 'Samurai', filters: ['samurai-helmet', 'costume-samurai'] },
   { id: 'look-gentleman', label: 'Gentleman', filters: ['top-hat', 'costume-tuxedo', 'mustache-handlebar'] },
-  { id: 'look-astronaut', label: 'Astronaut', filters: ['costume-astronaut', 'hair-short'] },
+  { id: 'look-astronaut', label: 'Astronaut', filters: ['space-helmet', 'costume-astronaut', 'hair-short'] },
   { id: 'look-banana', label: 'Banana', filters: ['banana-hood', 'costume-banana'] },
+  { id: 'look-prisoner', label: 'Prisoner', filters: ['costume-prison-stripes', 'beard-stubble'] },
 ];
 
 export const lookThumb = (id: string): string => `./effects/thumbs/${id}.webp`;
