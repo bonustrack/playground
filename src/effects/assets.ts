@@ -14,7 +14,10 @@ export interface Pull {
   corner: number;
   toward: Vec2;
   strength: number;
+  open: number;
+  hook: Vec2;
   tone: Vec3;
+  teeth: readonly [number, number, number, number];
 }
 
 export interface AssetSpec {
@@ -414,24 +417,19 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   },
   'finger-mouth': {
     id: 'finger-mouth',
-    size: [640, 637],
-    pins: pins([31.5, 31.5, 0.68, 1.1], [287.5, 31.5, 1.68, 1.1]),
+    size: [364, 764],
+    pins: pins([24.8, 3.8, 0.629, 0.949], [93, 213, 0.927, 1.864]),
     rows: [
-      [0, 0.977],
-      [470, 2.813],
-      [637, 10.8],
-    ],
-    columns: [
-      [0, 0.557],
-      [560, 2.744],
-      [640, 5.74],
+      [0, 0.932],
+      [521, 3.21],
+      [764, 9],
     ],
     surface: { kind: 'plane', lift: 0.12, wrap: 0 },
     controls: [291, 13, 14],
     reach: 0.15,
-    grid: [12, 16],
+    grid: [10, 22],
     shadow: { offset: 0.06, opacity: 0.28, blur: 4 },
-    pull: { corner: 291, toward: [0.98, 0.19], strength: 0.28, tone: [0.735, 0.509, 0.371] },
+    pull: { corner: 291, toward: [0.906, 0.423], strength: 0.32, open: 0.24, hook: [-0.085, -0.24], tone: [0.775, 0.56, 0.416], teeth: [194, 6, 160, 120] },
   },
   'beard-full': { id: 'beard-full', size: [600, 597], pins: pins([72, 18, -1.1, -0.08], [528, 20, 1.1, -0.08], [299, 246, 0, 1.08]), ...BEARD },
   'beard-boxed': { id: 'beard-boxed', size: [560, 434], pins: pins([10, 8, -1.1, 0.14], [550, 8, 1.1, 0.14], [280, 239, 0, 1.08]), ...BEARD },

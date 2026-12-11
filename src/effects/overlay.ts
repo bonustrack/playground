@@ -562,11 +562,14 @@ function study(image: HTMLImageElement, spec: AssetSpec): Study {
   const data = context.getImageData(0, 0, width, height).data;
   const filled = new Uint8Array(columns * rows);
   const levels: number[] = [];
+  const [tx = 0, ty = 0, tw = 0, th = 0] = spec.pull?.teeth ?? [];
+  const sx = spec.size[0] / width;
+  const sy = spec.size[1] / height;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const index = (y * width + x) * 4;
       const alpha = at(data, index + 3);
-      if (alpha === 0) continue;
+      if (alpha === 0 || ((x + 3) * sx > tx && (x - 2) * sx < tx + tw && (y + 3) * sy > ty && (y - 2) * sy < ty + th)) continue;
       filled[Math.floor(y / 4) * columns + Math.floor(x / 4)] = 1;
       if (alpha > 160) levels.push((0.299 * at(data, index) + 0.587 * at(data, index + 1) + 0.114 * at(data, index + 2)) / 255);
     }
@@ -1072,22 +1075,23 @@ export function createOverlay(): Overlay {
         const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = hair.map;
         gl.uniform3f(u.hairX, a, b, c);
         gl.uniform3f(u.hairY, d, e, f);
-        const frame = ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin))))) ? options.frame : null;
-        if (frame) {
-          gl.activeTexture(gl.TEXTURE5);
-          gl.bindTexture(gl.TEXTURE_2D, frameTexture);
-          if (frame.width === frameSize[0] && frame.height === frameSize[1]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-          else {
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-            frameSize = [frame.width, frame.height];
-          }
-        }
-        gl.uniform1f(u.reach, frame ? MATTE_REACH / Math.max(1e-6, Math.hypot(a, d) * hair.size) : 0);
+        const matted = options.frame && ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin)))));
+        gl.uniform1f(u.reach, matted ? MATTE_REACH / Math.max(1e-6, Math.hypot(a, d) * hair.size) : 0);
       } else gl.uniform1f(u.reach, 0);
+      const puller = options.frame ? ordered.find(({ spec }) => spec.pull) : undefined;
+      const frame = options.frame && (puller || (hair && ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin))))))) ? options.frame : null;
+      if (frame) {
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, frameTexture);
+        if (frame.width === frameSize[0] && frame.height === frameSize[1]) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+        else {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+          frameSize = [frame.width, frame.height];
+        }
+      }
       gl.activeTexture(gl.TEXTURE0);
       const now = performance.now();
       let dressed = false;
-      const pull = options.frame ? ordered.find(({ spec }) => spec.pull)?.spec.pull : undefined;
       let warped = false;
       for (const { spec, item } of ordered) {
         const layer = LAYERS[slotOf(spec.id)];
@@ -1113,9 +1117,9 @@ export function createOverlay(): Overlay {
           guarded = true;
           gl.useProgram(program);
         }
-        if (pull && options.frame && !warped && layer >= LAYERS.beard) {
+        if (puller?.spec.pull && options.frame && !warped && layer >= LAYERS.beard) {
           warped = true;
-          warp.draw(pose, pull, options.frame, width, height);
+          warp.draw(pose, puller.spec.pull, puller.spec.size, options.frame, puller.item.texture, width, height);
           gl.useProgram(program);
         }
         if (isBehind) behind = true;
@@ -1128,7 +1132,7 @@ export function createOverlay(): Overlay {
         }
         drawAsset(item, pose, spec.pull ? { ...options, light: warp.light() ?? options.light } : options);
         if (spec.pull && warped) {
-          warp.cover(pose, spec.pull, width, height);
+          warp.cover(pose, spec.pull, spec.size, item.texture, width, height);
           gl.useProgram(program);
         }
         if (layer === LAYERS.costume) {
