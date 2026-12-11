@@ -718,7 +718,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     const stripMode = stripModeOf(shown);
     const opacity = faceAlpha * faceAlpha * (3 - 2 * faceAlpha);
     const stripped = view && stripMode && stripKey !== '' && faceAlpha > 0 ? view : null;
-    const dressed = view && body && specs.some(needsPose) ? fit.frame(body, view, masked ? maskImage : null, w, h) : body;
+    const dressed = body;
     const extras: Extras = { body: dressed, stripMode };
     stats.skin = hair.skinSource();
     stats.body = body ? (shoulders.trusted() ? 'pose' : 'face') : '';
