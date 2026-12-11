@@ -6,6 +6,7 @@ import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-s
 import { IconFlag1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlag1';
 import { IconFlashcards } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFlashcards';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
+import { IconFootsteps } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFootsteps';
 import { IconGamepad } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconGamepad';
 import { IconHand5Finger } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHand5Finger';
 import { IconHandshake } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHandshake';
@@ -63,6 +64,7 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
   president: IconTrophy,
   coinche: IconHandshake,
   croquis: IconSketchbook,
+  piste: IconFootsteps,
   files: IconFolder1,
 };
 

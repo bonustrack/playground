@@ -34,5 +34,6 @@ export const ACTIVITY_NAMES: Record<Activity, string> = {
   president: 'Président',
   coinche: 'La Coinche',
   croquis: 'Croquis',
+  piste: 'Fausse piste',
   files: 'File explorer',
 };

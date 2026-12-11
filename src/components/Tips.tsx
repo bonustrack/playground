@@ -1,7 +1,7 @@
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Tooltip } from '@stage-labs/kit/react-native/tooltip';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 const TIP_OFFSET = 6;
 const SCREEN_MARGIN = 8;
@@ -68,13 +68,21 @@ export interface HoverTipProps {
 }
 
 export function HoverTip({ label, shortcut, placement = 'above', children }: HoverTipProps): React.ReactElement {
+  const mineRef = useRef<ShownTip | null>(null);
+  useEffect(
+    () => () => {
+      if (mineRef.current !== null && shownTip === mineRef.current) hideTip();
+    },
+    [],
+  );
   return (
     <div
       style={{ display: 'flex', flex: 'none' }}
       onPointerEnter={(event) => {
         if (event.pointerType !== 'mouse') return;
         const box = event.currentTarget.getBoundingClientRect();
-        setShownTip({ label, shortcut, placement, centerX: box.left + box.width / 2, top: box.top, bottom: box.bottom });
+        mineRef.current = { label, shortcut, placement, centerX: box.left + box.width / 2, top: box.top, bottom: box.bottom };
+        setShownTip(mineRef.current);
       }}
       onPointerLeave={hideTip}
       onPointerDown={hideTip}

@@ -660,7 +660,7 @@ function rotate(value: number, bits: number): number {
   return (value >>> bits) | (value << (32 - bits));
 }
 
-function sha256(input: string): string {
+export function sha256(input: string): string {
   const bytes = new TextEncoder().encode(input);
   const blocks = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
   blocks.set(bytes);

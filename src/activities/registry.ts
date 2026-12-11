@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { ActivityProps } from './types';
 
-export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'files';
+export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'files';
 
 export interface GenericActivityDefinition {
   name: string;
@@ -69,6 +69,14 @@ export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefiniti
     players: '2–12',
     tint: '#e8590c',
     Component: lazy(() => import('../croquis/Croquis')),
+  },
+  piste: {
+    name: 'Fausse piste',
+    detail: 'Picture cards: spot the bluffer',
+    action: 'Play',
+    players: '3–8',
+    tint: '#0e7490',
+    Component: lazy(() => import('../piste/Piste')),
   },
   files: {
     name: 'File explorer',
