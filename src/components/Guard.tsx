@@ -1,0 +1,112 @@
+import { Button } from '@stage-labs/kit/react-native/button';
+import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
+import { fontName } from '@stage-labs/kit/tokens';
+import { Component, Fragment, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { retryFailedLoads } from './lazy';
+
+type GuardLook = 'page' | 'fill' | 'inline' | 'hidden';
+
+interface GuardProps {
+  label: string;
+  look?: GuardLook;
+  children: ReactNode;
+}
+
+interface GuardState {
+  failed: boolean;
+  attempt: number;
+}
+
+const LOAD_FAILURE = /dynamically imported module|module script failed|importing a module script|error loading dynamically|failed to fetch|load failed|networkerror|chunk/i;
+
+function isLoadFailure(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return LOAD_FAILURE.test(text);
+}
+
+function currentBuild(): string | null {
+  const script = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]');
+  return script ? new URL(script.src).pathname : null;
+}
+
+async function newerBuildLive(): Promise<boolean> {
+  const mine = currentBuild();
+  if (!mine) return false;
+  try {
+    const response = await fetch(`${window.location.pathname}?build=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) return false;
+    const html = await response.text();
+    const live = /\/assets\/index-[\w-]+\.js/.exec(html)?.[0] ?? null;
+    return live !== null && live !== mine;
+  } catch {
+    return false;
+  }
+}
+
+function reload(): void {
+  window.location.reload();
+}
+
+function Fallback({ label, look, loadFailure, onRetry }: { label: string; look: GuardLook; loadFailure: boolean; onRetry: () => void }): React.ReactElement | null {
+  const palette = useKitPalette();
+  const scheme = useKitScheme();
+  const [updated, setUpdated] = useState(false);
+
+  useEffect(() => {
+    if (!loadFailure) return;
+    let live = true;
+    void newerBuildLive().then((newer) => {
+      if (live) setUpdated(newer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [loadFailure]);
+
+  if (look === 'hidden') return null;
+  const page = look === 'page';
+  const title = updated ? 'Playground was updated' : page ? 'Something went wrong' : `${label} couldn't load`;
+  const detail = updated
+    ? 'Reload the page to get the new version.'
+    : page
+      ? 'Reload the page to get back to the call.'
+      : loadFailure
+        ? 'Check your connection and try again.'
+        : 'Try again, or reload the page if it keeps happening.';
+  const box: React.CSSProperties =
+    look === 'inline' ? { padding: '16px 12px' } : { position: page ? 'fixed' : 'absolute', inset: 0, padding: 16, backgroundColor: page ? (scheme === 'dark' ? '#111113' : '#eef0f3') : undefined };
+  return (
+    <div role="alert" style={{ ...box, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, textAlign: 'center', boxSizing: 'border-box' }}>
+      <span style={{ fontFamily: fontName.head, fontSize: look === 'inline' ? 15 : 18, lineHeight: look === 'inline' ? '20px' : '24px', color: palette.link }}>{title}</span>
+      <span style={{ fontFamily: fontName.sans, fontSize: 14, lineHeight: '20px', color: palette.sub, maxWidth: 320 }}>{detail}</span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
+        {updated || page ? <Button size="sm" variant="primary" pill label="Reload" onPress={reload} /> : null}
+        {page ? null : <Button size="sm" variant={updated ? 'outline' : 'primary'} color={updated ? 'secondary' : undefined} pill label="Try again" onPress={onRetry} />}
+      </div>
+    </div>
+  );
+}
+
+export class Guard extends Component<GuardProps, GuardState> {
+  override state: GuardState = { failed: false, attempt: 0 };
+  private loadFailure = false;
+
+  static getDerivedStateFromError(): Partial<GuardState> {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown, info: ErrorInfo): void {
+    this.loadFailure = isLoadFailure(error);
+    console.error(`[${this.props.label}]`, error, info.componentStack);
+  }
+
+  retry = (): void => {
+    retryFailedLoads();
+    this.setState((state) => ({ failed: false, attempt: state.attempt + 1 }));
+  };
+
+  override render(): ReactNode {
+    if (this.state.failed) return <Fallback label={this.props.label} look={this.props.look ?? 'fill'} loadFailure={this.loadFailure} onRetry={this.retry} />;
+    return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
+  }
+}

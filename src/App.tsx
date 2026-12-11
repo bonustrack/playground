@@ -16,7 +16,7 @@ import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-
 import { IconZoomOut } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconZoomOut';
 import { KitThemeProvider } from '@stage-labs/kit/react-native/theme-context';
 import { kitPalette, type Scheme } from '@stage-labs/kit/tokens';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   centerCamera,
   DEFAULT_ZOOM,
@@ -47,6 +47,8 @@ import {
 } from './board';
 import { AvatarImagesContext, avatarSource } from './components/Avatar';
 import { ChatOverlay } from './components/ChatOverlay';
+import { Guard } from './components/Guard';
+import { lazy } from './components/lazy';
 import { ReactionPicker } from './components/BottomBar';
 import { ConnectionPill, type PillPlacement } from './meet/ConnectionStatus';
 import { ControlBar } from './meet/ControlBar';
@@ -2353,9 +2355,11 @@ export function App(): React.ReactElement {
             previewStream={shownStream}
             effectsOn={hasEffects(effects)}
             effectsPicker={
-              <Suspense fallback={<TilesLoading />}>
-                <EffectsPicker settings={effects} onChange={handleChangeEffects} />
-              </Suspense>
+              <Guard label="Visual effects" look="inline">
+                <Suspense fallback={<TilesLoading />}>
+                  <EffectsPicker settings={effects} onChange={handleChangeEffects} />
+                </Suspense>
+              </Guard>
             }
             micOn={localCamera?.active === true && localCamera.micEnabled}
             camOn={localCamera?.active === true && localCamera.camEnabled}
@@ -2439,6 +2443,7 @@ export function App(): React.ReactElement {
                         backgroundColor: activity === 'playground' ? canvasColor : palette.bg,
                       }}
                     >
+                      <Guard key={activity} label={ACTIVITY_NAMES[activity]} look="fill">
                       {activity === 'playground' ? (
                         <Suspense fallback={<ActivityLoading label="Loading the playground" />}>
                           <DotGridCanvas
@@ -2584,6 +2589,7 @@ export function App(): React.ReactElement {
                       ) : (
                         <ActivityLoading label="Loading the race" />
                       )}
+                      </Guard>
                       <ActivityHeader
                         name={ACTIVITY_NAMES[activity]}
                         onClose={handleCloseActivity}
@@ -2692,9 +2698,11 @@ export function App(): React.ReactElement {
                   showTranscriptTab={transcriptOn || transcriptLines.length > 0}
                   effects={
                     <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                      <Suspense fallback={<TilesLoading panel />}>
-                        <EffectsPicker settings={effects} onChange={handleChangeEffects} />
-                      </Suspense>
+                      <Guard label="Visual effects" look="inline">
+                        <Suspense fallback={<TilesLoading panel />}>
+                          <EffectsPicker settings={effects} onChange={handleChangeEffects} />
+                        </Suspense>
+                      </Guard>
                     </div>
                   }
                   transcript={

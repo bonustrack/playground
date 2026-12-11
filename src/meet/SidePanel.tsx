@@ -22,9 +22,11 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { withAlpha } from '@stage-labs/kit/badge';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_CHAT_TEXT_LENGTH, type ChatMessage } from '../board';
 import { Avatar } from '../components/Avatar';
+import { Guard } from '../components/Guard';
+import { lazy } from '../components/lazy';
 import { HoverTip } from '../components/Tips';
 import type { Activity } from '../presence';
 import { ICON_SIZE } from '../ui';
@@ -305,31 +307,37 @@ function ChatView({
                 </span>
               )}
               {message.files && message.files.length > 0 ? (
-                <Suspense fallback={<AttachmentsLoading count={message.files.length} />}>
-                  <ChatAttachments keys={message.files} />
-                </Suspense>
+                <Guard label="Files" look="inline">
+                  <Suspense fallback={<AttachmentsLoading count={message.files.length} />}>
+                    <ChatAttachments keys={message.files} />
+                  </Suspense>
+                </Guard>
               ) : null}
             </div>
           </div>
         ))}
         {outgoing > 0 ? (
-          <Suspense fallback={null}>
-            <ChatOutbox />
-          </Suspense>
+          <Guard label="Files" look="hidden">
+            <Suspense fallback={null}>
+              <ChatOutbox />
+            </Suspense>
+          </Guard>
         ) : null}
       </div>
       <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', padding: '10px 11px', borderRadius: 8, backgroundColor: palette.border }}>
         {attached > 0 ? (
-          <Suspense
-            fallback={
-              <div
-                className="pg-skeleton"
-                style={{ width: 196, height: 56, marginBottom: 8, borderRadius: 12, backgroundColor: palette.bg }}
-              />
-            }
-          >
-            <ChatDraft pending={attaching} />
-          </Suspense>
+          <Guard label="Files" look="hidden">
+            <Suspense
+              fallback={
+                <div
+                  className="pg-skeleton"
+                  style={{ width: 196, height: 56, marginBottom: 8, borderRadius: 12, backgroundColor: palette.bg }}
+                />
+              }
+            >
+              <ChatDraft pending={attaching} />
+            </Suspense>
+          </Guard>
         ) : null}
         {attachErrors.map((error) => (
           <span

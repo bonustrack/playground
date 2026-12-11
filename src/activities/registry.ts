@@ -1,4 +1,5 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import type { ComponentType } from 'react';
+import { lazy } from '../components/lazy';
 import type { ActivityProps } from './types';
 
 export type GenericActivity = 'poker' | 'misterwhite' | 'chess' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'files';
@@ -10,7 +11,7 @@ export interface GenericActivityDefinition {
   players: string;
   tint: string;
   busy?: string;
-  Component: LazyExoticComponent<ComponentType<ActivityProps>>;
+  Component: ComponentType<ActivityProps>;
 }
 
 export const GENERIC_ACTIVITIES: Record<GenericActivity, GenericActivityDefinition> = {

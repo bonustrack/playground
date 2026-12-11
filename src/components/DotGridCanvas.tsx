@@ -2,7 +2,9 @@ import { withAlpha } from '@stage-labs/kit/badge';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { readableForeground } from '@stage-labs/kit/tokens';
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Guard } from './Guard';
+import { lazy } from './lazy';
 import { MAX_STROKE_POINTS, type CanvasItem, type Stroke } from '../board';
 import {
   DOT_SPACING,
@@ -849,9 +851,11 @@ export function DotGridCanvas({
       ) : null}
 
       {rollers3d.length > 0 ? (
-        <Suspense fallback={null}>
-          <DiceLayer rollers={rollers3d} onReady={handle3dReady} />
-        </Suspense>
+        <Guard label="Dice" look="hidden">
+          <Suspense fallback={null}>
+            <DiceLayer rollers={rollers3d} onReady={handle3dReady} />
+          </Suspense>
+        </Guard>
       ) : null}
 
       <CursorTrails cursors={cursorsOnScreen} />
