@@ -1,7 +1,6 @@
 import {
   AdditiveBlending,
   CanvasTexture,
-  CylinderGeometry,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
@@ -9,16 +8,20 @@ import {
   SpriteMaterial,
   SRGBColorSpace,
   Vector3,
+  type PerspectiveCamera,
   type Scene,
 } from 'three';
 import type { Owned } from '../../race/visuals';
+import type { Vec3 } from '../core/math';
+
+const TRACER_LIFE = 0.05;
+type Muzzle = () => Vec3;
 
 export interface Effects {
-  tracer: (fx: number, fy: number, fz: number, tx: number, ty: number, tz: number) => void;
-  impact: (x: number, y: number, z: number, axis: 0 | 1 | 2, sign: number) => void;
+  tracer: (muzzle: Muzzle, end: Vec3, remote?: boolean) => void;
+  impact: (x: number, y: number, z: number, axis: 0 | 1 | 2, sign: number, surface: string) => void;
   blood: (x: number, y: number, z: number) => void;
-  flash: (x: number, y: number, z: number) => void;
-  update: (dt: number) => void;
+  update: (dt: number, camera: PerspectiveCamera, height: number) => void;
 }
 
 function dot(owned: Owned, inner: string, outer: string): CanvasTexture {
@@ -51,17 +54,47 @@ interface Particle {
 }
 
 export function createEffects(owned: Owned, scene: Scene, compact: boolean): Effects {
-  const tracerGeometry = new CylinderGeometry(0.012, 0.012, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-  owned.geometries.push(tracerGeometry);
+  const flashMap = dot(owned, 'rgba(255,250,225,1)', 'rgba(255,170,70,0.8)');
   const tracers = Array.from({ length: compact ? 12 : 24 }, () => {
+    const geometry = new PlaneGeometry();
+    owned.geometries.push(geometry);
     const material = new MeshBasicMaterial({ color: '#ffe3a0', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    owned.materials.push(material);
-    const mesh = new Mesh(tracerGeometry, material);
+    const flash = new Sprite(new SpriteMaterial({ map: flashMap, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+    flash.scale.setScalar(0.32);
+    owned.materials.push(material, flash.material);
+    const mesh = new Mesh(geometry, material);
+    mesh.add(flash);
     mesh.visible = false;
     mesh.frustumCulled = false;
     scene.add(mesh);
-    return { mesh, material, life: 0 };
+    return { mesh, flash, muzzle: null as Muzzle | null, end: new Vector3(), life: 0 };
   });
+  const origin = new Vector3();
+  const start = new Vector3();
+  const end = new Vector3();
+  const side = new Vector3();
+  const drawTracer = (mesh: Mesh<PlaneGeometry>, target: Vector3, camera: PerspectiveCamera, height: number): void => {
+    origin.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse);
+    start.copy(origin);
+    end.copy(target).applyMatrix4(camera.matrixWorldInverse);
+    const near = -camera.near;
+    if (start.z > near && end.z < near) start.lerp(end, (near - start.z) / (end.z - start.z));
+    if (end.z > near && start.z < near) end.lerp(start, (near - end.z) / (start.z - end.z));
+    side.crossVectors(start, end);
+    side.z = 0;
+    side.normalize().multiplyScalar(1 / (height * camera.projectionMatrix.elements[5]));
+    const startWidth = -start.z * 2.2;
+    const endWidth = -end.z * 1.2;
+    start.sub(origin);
+    end.sub(origin);
+    mesh.quaternion.copy(camera.quaternion);
+    const positions = mesh.geometry.getAttribute('position');
+    positions.setXYZ(0, start.x + side.x * startWidth, start.y + side.y * startWidth, start.z);
+    positions.setXYZ(1, start.x - side.x * startWidth, start.y - side.y * startWidth, start.z);
+    positions.setXYZ(2, end.x + side.x * endWidth, end.y + side.y * endWidth, end.z);
+    positions.setXYZ(3, end.x - side.x * endWidth, end.y - side.y * endWidth, end.z);
+    positions.needsUpdate = true;
+  };
   const pool = (count: number, map: CanvasTexture, additive: boolean): Particle[] =>
     Array.from({ length: count }, () => {
       const material = new SpriteMaterial({ map, transparent: true, depthWrite: false, ...(additive ? { blending: AdditiveBlending, toneMapped: false } : {}) });
@@ -71,10 +104,9 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
       scene.add(sprite);
       return { sprite, material, life: 0, total: 1, size: 1, grow: 0, velocity: new Vector3() };
     });
-  const dust = pool(compact ? 16 : 32, dot(owned, 'rgba(235,228,214,0.95)', 'rgba(200,190,170,0.5)'), false);
+  const dust = pool(compact ? 16 : 32, dot(owned, 'rgba(202,188,165,0.34)', 'rgba(175,162,145,0.09)'), false);
   const sparks = pool(compact ? 8 : 16, dot(owned, 'rgba(255,248,220,1)', 'rgba(255,170,70,0.7)'), true);
   const red = pool(compact ? 8 : 16, dot(owned, 'rgba(150,20,24,0.95)', 'rgba(110,10,14,0.55)'), false);
-  const flashes = pool(8, dot(owned, 'rgba(255,250,225,1)', 'rgba(255,170,70,0.8)'), true);
   const holeGeometry = new PlaneGeometry(0.07, 0.07);
   owned.geometries.push(holeGeometry);
   const holeMaterial = new MeshBasicMaterial({ map: dot(owned, 'rgba(25,22,20,0.95)', 'rgba(40,36,32,0.5)'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
@@ -118,29 +150,35 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
       particle.sprite.position.addScaledVector(particle.velocity, dt);
       particle.velocity.y -= dt * 2;
       particle.sprite.scale.setScalar(particle.size * (1 + particle.grow * t));
-      particle.material.opacity = 1 - t;
+      particle.material.opacity = list === dust ? (1 - t) ** 2 : 1 - t;
     }
   };
   const normal = new Vector3();
   return {
-    tracer: (fx, fy, fz, tx, ty, tz) => {
+    tracer: (muzzle, target, remote = false) => {
       const tracer = tracers[tracerCursor];
       tracerCursor = (tracerCursor + 1) % tracers.length;
       if (!tracer) return;
-      const length = Math.hypot(tx - fx, ty - fy, tz - fz);
-      if (length < 1.5) return;
-      tracer.mesh.position.set(fx, fy, fz);
-      tracer.mesh.lookAt(tx, ty, tz);
-      tracer.mesh.scale.set(1, 1, length);
-      tracer.mesh.visible = true;
-      tracer.life = 0.06;
-      tracer.material.opacity = 0.85;
+      tracer.muzzle = muzzle;
+      tracer.end.copy(target);
+      tracer.flash.visible = remote;
+      tracer.mesh.visible = false;
+      tracer.life = TRACER_LIFE;
     },
-    impact: (x, y, z, axis, sign) => {
+    impact: (x, y, z, axis, sign, surface) => {
       normal.set(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0);
       if (normal.lengthSq() === 0) normal.set(0, 1, 0);
-      spawn(dust, x + normal.x * 0.05, y + normal.y * 0.05, z + normal.z * 0.05, 0.22, 0.45, 2.2, normal.x * 0.8, normal.y * 0.8 + 0.4, normal.z * 0.8);
-      spawn(sparks, x, y, z, 0.08, 0.12, 0.5, normal.x * 2, normal.y * 2 + 1, normal.z * 2);
+      if (surface === 'metal') {
+        spawn(sparks, x, y, z, 0.08, 0.12, 0.5, normal.x * 2, normal.y * 2 + 1, normal.z * 2);
+      } else {
+        for (const drift of [-0.28, 0, 0.28]) {
+          const dx = (normal.z || normal.y) * drift;
+          const dz = -normal.x * drift;
+          const lift = normal.y * 0.3 + 0.12 + Math.random() * 0.12;
+          spawn(dust, x + normal.x * 0.04 + dx * 0.2, y + normal.y * 0.04, z + normal.z * 0.04 + dz * 0.2,
+            drift === 0 ? 0.36 : 0.24, 0.36, 2.5, normal.x * 0.1 + dx, lift, normal.z * 0.1 + dz);
+        }
+      }
       const hole = holes[holeIndex];
       holeIndex = (holeIndex + 1) % holes.length;
       if (!hole) return;
@@ -153,20 +191,25 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
     blood: (x, y, z) => {
       spawn(red, x, y, z, 0.18, 0.35, 1.6, 0, 0.3, 0);
     },
-    flash: (x, y, z) => {
-      spawn(flashes, x, y, z, 0.32, 0.05, 0.4, 0, 0, 0);
-    },
-    update: (dt) => {
+    update: (dt, camera, height) => {
       for (const tracer of tracers) {
-        if (tracer.life <= 0) continue;
-        tracer.life -= dt;
-        tracer.material.opacity = Math.max(0, tracer.life / 0.06) * 0.85;
-        if (tracer.life <= 0) tracer.mesh.visible = false;
+        if (!tracer.muzzle) continue;
+        const { mesh, flash } = tracer;
+        if (mesh.visible) tracer.life -= dt;
+        if (tracer.life <= 0) {
+          mesh.visible = false;
+          tracer.muzzle = null;
+          continue;
+        }
+        mesh.visible = true;
+        mesh.position.copy(tracer.muzzle());
+        drawTracer(mesh, tracer.end, camera, height);
+        flash.material.opacity = tracer.life / TRACER_LIFE;
+        mesh.material.opacity = flash.material.opacity * 0.85;
       }
       step(dust, dt);
       step(sparks, dt);
       step(red, dt);
-      step(flashes, dt);
     },
   };
 }

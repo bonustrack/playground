@@ -15,6 +15,7 @@ import {
   SRGBColorSpace,
   type BufferGeometry,
   type Material,
+  type Vector3,
 } from 'three';
 import type { Owned } from '../../race/visuals';
 import type { WeaponSlot } from '../sim/state';
@@ -38,6 +39,7 @@ export interface Viewmodel {
   camera: PerspectiveCamera;
   update: (state: ViewState) => void;
   fire: () => void;
+  muzzle: (target: Vector3) => Vector3;
   resize: (aspect: number) => void;
 }
 
@@ -146,6 +148,7 @@ export function createViewmodel(owned: Owned, aspect: number): Viewmodel {
   let sprint = 0;
   let kick = 0;
   let flashLife = 0;
+  let fired = false;
   let swayX = 0;
   let swayY = 0;
   let shown: WeaponSlot = 1;
@@ -153,13 +156,14 @@ export function createViewmodel(owned: Owned, aspect: number): Viewmodel {
   return {
     scene,
     camera,
+    muzzle: (target) => flash.getWorldPosition(target),
     resize: (next) => {
       camera.aspect = next;
       camera.updateProjectionMatrix();
     },
     fire: () => {
       kick = Math.min(1.4, kick + 1);
-      flashLife = 0.05;
+      fired = true;
       flash.material.rotation = Math.random() * Math.PI * 2;
     },
     update: (state) => {
@@ -191,9 +195,10 @@ export function createViewmodel(owned: Owned, aspect: number): Viewmodel {
       right.rotation.x = -0.3;
       left.position.set(slot === 1 ? -0.02 : -0.03, slot === 1 ? -0.035 : -0.085, slot === 1 ? -0.24 : 0.07);
       left.rotation.set(slot === 1 ? 0.15 : -0.3, slot === 1 ? 0.2 : 0.35, 0);
-      flashLife -= dt;
+      flashLife = fired ? 0.05 : flashLife - dt;
+      fired = false;
       flash.visible = flashLife > 0 && state.alive;
-      const tip = slot === 1 ? -0.64 : -0.16;
+      const tip = slot === 1 ? -0.62 : -0.115;
       flash.position.set(0, slot === 1 ? 0.012 : 0.02, tip);
       flash.scale.setScalar(slot === 1 ? 0.16 : 0.12);
     },

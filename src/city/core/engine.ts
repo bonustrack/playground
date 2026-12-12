@@ -205,9 +205,25 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   const listener = new Vector3();
   const forward = new Vector3();
   const aimDirection = { x: 0, y: 0, z: 0 };
+  const muzzleNdc = new Vector3();
+  const tracerStart = new Vector3();
+  let lastShot: { tick: number; muzzle: { x: number; y: number }; tracer: { x: number; y: number } } | null = null;
 
+  const localMuzzle = (): Vector3 => {
+    viewmodel.muzzle(muzzleNdc).project(viewmodel.camera);
+    tracerStart.set(muzzleNdc.x, muzzleNdc.y, 0).unproject(camera).sub(camera.position).setLength(0.75).add(camera.position);
+    if (import.meta.env.DEV && lastShot?.tick !== local.sim.lastShotTick) {
+      const rect = canvas.getBoundingClientRect();
+      const screen = (ndc: Vector3) => ({ x: rect.left + (1 + ndc.x) * rect.width / 2, y: rect.top + (1 - ndc.y) * rect.height / 2 });
+      lastShot = { tick: local.sim.lastShotTick, muzzle: screen(muzzleNdc), tracer: screen(tracerStart.clone().project(camera)) };
+    }
+    return tracerStart;
+  };
+
+  let viewportHeight = 1;
   const resize = (): void => {
     pipeline.resize();
+    viewportHeight = Math.max(1, canvas.clientHeight);
     viewmodel.resize(camera.aspect);
   };
   const observer = new ResizeObserver(resize);
@@ -226,18 +242,15 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     const result = local.step(tick, frameInput, live);
     const sim = local.sim;
     const spec = weaponIn(sim.slot);
-    for (const [index, shot] of result.weapon.shots.entries()) {
-      const outcome = result.results[index];
-      if (!outcome) continue;
+    for (const outcome of result.results) {
       viewmodel.fire();
       audio.shot(spec.sound, null);
-      const right = { x: Math.cos(toRadians(sim.yaw)), z: -Math.sin(toRadians(sim.yaw)) };
-      fx.tracer(shot.ox + right.x * 0.14, shot.oy - 0.12, shot.oz + right.z * 0.14, outcome.x, outcome.y, outcome.z);
+      fx.tracer(localMuzzle, outcome);
       if (outcome.target) {
         hud.patch({ hitKey: hud.get().hitKey + 1, hitKind: outcome.part === 'head' ? 'head' : 'hit' });
         audio.marker(outcome.part === 'head' ? 'head' : 'hit');
       } else if (outcome.normalSign !== 0) {
-        fx.impact(outcome.x, outcome.y, outcome.z, outcome.normalAxis, outcome.normalSign);
+        fx.impact(outcome.x, outcome.y, outcome.z, outcome.normalAxis, outcome.normalSign, outcome.surface);
         audio.impact(outcome.surface === 'metal' ? 'metal' : outcome.surface === 'wood' ? 'wood' : 'concrete', { x: outcome.x, y: outcome.y, z: outcome.z });
       }
     }
@@ -382,7 +395,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     });
     lastLookYaw = input.look.yaw;
     lastLookPitch = input.look.pitch;
-    fx.update(dt);
+    fx.update(dt, camera, viewportHeight);
     const facesAt = performance.now();
     faces.update(dt, options.faces(), (id) => {
       if (id === session.myId) return localBody?.root.visible ? camera.position.distanceTo(localBody.root.position) : null;
@@ -450,6 +463,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   if (import.meta.env.DEV) {
     const hook = {
       tick: () => tick,
+      lastShot: () => lastShot,
       phase: () => session.store.get().phase,
       me: () => {
         const sim = local.sim;

@@ -196,8 +196,7 @@ export function createRemotes(ctx: GameContext): Remotes {
           ty = from.y + (ty - from.y) * scale;
           tz = from.z + (tz - from.z) * scale;
         }
-        ctx.fx.flash(from.x, from.y, from.z);
-        ctx.fx.tracer(from.x, from.y, from.z, tx, ty, tz);
+        ctx.fx.tracer(body?.muzzle ?? (() => from), { x: tx, y: ty, z: tz }, true);
         if (hit === 1) ctx.fx.blood(tx, ty, tz);
         ctx.audio.shot(spec.sound, from);
       }

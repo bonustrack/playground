@@ -65,6 +65,7 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
   const point = new Vector3();
   const out = { x: 0, y: 0, z: 0 };
   let slot: WeaponSlot = 1;
+  let fired = false;
   const motion: Motion = { vx: 0, vz: 0, yaw: 0, pitch: 0, duck: 0, grounded: true, sprinting: false, slot: 1, reloading: false, reloadSeconds: 1, alive: true, focus: null };
 
   return {
@@ -72,7 +73,7 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
     team,
     muzzle: () => {
       const gun = instance.guns[slot];
-      gun.updateWorldMatrix(true, false);
+      gun.updateWorldMatrix(true, false, true);
       point.copy(instance.muzzles[slot]).applyMatrix4(gun.matrixWorld);
       out.x = point.x;
       out.y = point.y;
@@ -103,9 +104,13 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
       motion.reloadSeconds = weaponIn(pose.slot).reloadTicks / 60;
       motion.alive = pose.alive;
       motion.focus = view.focus;
-      animator.update(motion, dt, view.animate);
+      animator.update(motion, dt, view.animate || fired);
+      fired = false;
     },
-    fire: animator.fire,
+    fire: () => {
+      fired = true;
+      animator.fire();
+    },
     hit: animator.hit,
     state: () => ({ ...animator.state(), team, lod: instance.lod, face: feed.weight }),
     dispose: () => {
