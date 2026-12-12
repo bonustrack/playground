@@ -8,6 +8,7 @@ export interface Motion {
   pitch: number;
   duck: number;
   grounded: boolean;
+  sprinting: boolean;
   slot: 1 | 2;
   reloading: boolean;
   reloadSeconds: number;
@@ -111,6 +112,7 @@ export function createAnimator(instance: CharacterInstance, template: CharacterT
   const look = new Quaternion();
   const spine = SPINE.map(([name, share]) => [bones.get(name), share] as const);
   let phase = 0;
+  let lean = 0;
   let legYaw = 0;
   let airTime = 0;
   let landTime = 1;
@@ -454,6 +456,13 @@ export function createAnimator(instance: CharacterInstance, template: CharacterT
       instance.guns[1].visible = motion.slot === 1 && deathWeight < 0.5;
       instance.guns[2].visible = motion.slot === 2 && deathWeight < 0.5;
       solveAim(motion);
+      lean = approach(lean, motion.sprinting && motion.alive ? 0.21 : 0, step, 0.09);
+      const chest = bones.get('spine_01');
+      if (chest && chest.parent && lean > 0.001) {
+        chest.parent.getWorldQuaternion(parent);
+        aim.set(Math.cos(motion.yaw), 0, -Math.sin(motion.yaw)).applyQuaternion(parent.invert());
+        chest.quaternion.premultiply(share.setFromAxisAngle(aim, -lean));
+      }
       solveHead();
       solveArms(motion);
       const grip = (1 - deathWeight) * (1 - track('Pistol_Reload').weight);

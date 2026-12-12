@@ -24,6 +24,7 @@ export interface ViewState {
   dt: number;
   speed: number;
   grounded: boolean;
+  sprinting: boolean;
   turnX: number;
   turnY: number;
   aiming: number;
@@ -142,6 +143,7 @@ export function createViewmodel(owned: Owned, aspect: number): Viewmodel {
   owned.materials.push(...materials);
 
   let phase = 0;
+  let sprint = 0;
   let kick = 0;
   let flashLife = 0;
   let swayX = 0;
@@ -167,7 +169,8 @@ export function createViewmodel(owned: Owned, aspect: number): Viewmodel {
       pebble.visible = slot === 2;
       rig.visible = state.alive;
       const moving = state.grounded ? Math.min(1, state.speed / 4.8) : 0;
-      phase += dt * (6 + moving * 5) * (moving > 0.05 ? 1 : 0.25);
+      sprint += ((state.sprinting ? 1 : 0) - sprint) * Math.min(1, dt * 20);
+      phase += dt * (6 + moving * 5 + sprint * 4) * (moving > 0.05 ? 1 : 0.25);
       kick *= Math.exp(-dt * 16);
       swayX += (Math.max(-0.05, Math.min(0.05, state.turnX * 0.02)) - swayX) * Math.min(1, dt * 10);
       swayY += (Math.max(-0.04, Math.min(0.04, state.turnY * 0.02)) - swayY) * Math.min(1, dt * 10);
@@ -179,10 +182,10 @@ export function createViewmodel(owned: Owned, aspect: number): Viewmodel {
       const raise = state.equip >= 0 ? 1 - Math.min(1, state.equip) : 0;
       rig.position.set(
         rest[0] + (aim[0] - rest[0]) * a + Math.sin(phase) * 0.011 * moving * bob + swayX,
-        rest[1] + (aim[1] - rest[1]) * a + Math.abs(Math.cos(phase)) * 0.009 * moving * bob + Math.sin(phase * 0.5) * 0.0025 * bob - reloadDip * 0.07 - raise * 0.22 + swayY,
+        rest[1] + (aim[1] - rest[1]) * a + Math.abs(Math.cos(phase)) * 0.009 * moving * bob + Math.sin(phase * 0.5) * 0.0025 * bob - reloadDip * 0.07 - sprint * 0.04 - raise * 0.22 + swayY,
         rest[2] + (aim[2] - rest[2]) * a + kick * (slot === 1 ? 0.035 : 0.05),
       );
-      rig.rotation.set(kick * 0.07 - reloadDip * 0.55 - raise * 0.6, -swayX * 2, reloadDip * 0.4 - swayX * 1.5);
+      rig.rotation.set(kick * 0.07 - sprint * 0.25 - reloadDip * 0.55 - raise * 0.6, sprint * 0.7 - swayX * 2, -sprint * 0.3 + reloadDip * 0.4 - swayX * 1.5);
       magazine.position.y = -0.1 - (state.reload > 0.2 && state.reload < 0.6 ? 0.16 : 0);
       right.position.set(0.005, slot === 1 ? -0.075 : -0.07, slot === 1 ? 0.1 : 0.06);
       right.rotation.x = -0.3;

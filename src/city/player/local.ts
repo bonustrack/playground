@@ -66,7 +66,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     const spawn = ctx.map.spawns[index] ?? ctx.map.spawns[0];
     if (!spawn) return;
     const life = sim.life + 1;
-    Object.assign(sim, {
+    Object.assign(sim, createPlayerSim(), {
       x: spawn.x,
       y: spawn.y,
       z: spawn.z,
@@ -239,6 +239,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     const sendCrop = crop !== null && (cropKey !== sentCrop || stateCount % 20 === 0);
     if (sendCrop) sentCrop = cropKey;
     const flags =
+      (sim.sprinting ? STATE_FLAGS.sprinting : 0) |
       (sim.crouched ? STATE_FLAGS.crouched : 0) |
       (sim.grounded ? STATE_FLAGS.grounded : 0) |
       (local.frame && isHeld(local.frame, 'walk') ? STATE_FLAGS.walking : 0) |

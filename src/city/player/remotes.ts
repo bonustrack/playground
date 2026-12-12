@@ -277,14 +277,15 @@ export function createRemotes(ctx: GameContext): Remotes {
           remote.animateIn = remote.animateIn > -interval && !appeared ? remote.animateIn + interval : interval;
         }
         const speed = Math.hypot(shown.vx, shown.vz);
+        const sprinting = (shown.flags & STATE_FLAGS.sprinting) !== 0;
         const grounded = (shown.flags & STATE_FLAGS.grounded) !== 0;
         const reloading = (shown.flags & STATE_FLAGS.reloading) !== 0;
-        body.pose({ x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
+        body.pose({ x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, sprinting, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
         if (living && grounded && speed > 2.6 && (shown.flags & STATE_FLAGS.walking) === 0 && (shown.flags & STATE_FLAGS.crouched) === 0) {
           remote.stride += speed * dt;
           if (remote.stride > 2.6) {
             remote.stride = 0;
-            ctx.audio.step('concrete', { x: shown.x, y: shown.y, z: shown.z }, 1);
+            ctx.audio.step('concrete', { x: shown.x, y: shown.y, z: shown.z }, sprinting ? 1.45 : 1);
           }
         }
       }

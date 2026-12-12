@@ -17,6 +17,7 @@ export interface BodyPose {
   pitch: number;
   duck: number;
   grounded: boolean;
+  sprinting?: boolean;
   slot: WeaponSlot;
   reloading: boolean;
   alive: boolean;
@@ -64,7 +65,7 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
   const point = new Vector3();
   const out = { x: 0, y: 0, z: 0 };
   let slot: WeaponSlot = 1;
-  const motion: Motion = { vx: 0, vz: 0, yaw: 0, pitch: 0, duck: 0, grounded: true, slot: 1, reloading: false, reloadSeconds: 1, alive: true, focus: null };
+  const motion: Motion = { vx: 0, vz: 0, yaw: 0, pitch: 0, duck: 0, grounded: true, sprinting: false, slot: 1, reloading: false, reloadSeconds: 1, alive: true, focus: null };
 
   return {
     root: instance.root,
@@ -96,6 +97,7 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
       motion.pitch = pose.pitch;
       motion.duck = Math.min(1, pose.duck / DUCK_TICKS);
       motion.grounded = pose.grounded;
+      motion.sprinting = pose.sprinting === true;
       motion.slot = pose.slot;
       motion.reloading = pose.reloading;
       motion.reloadSeconds = weaponIn(pose.slot).reloadTicks / 60;

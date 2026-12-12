@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Action, InputDriver } from '../core/input';
+import { STICK_SPRINT, type Action, type InputDriver } from '../core/input';
 import { HUD_HEAD } from './styles';
 
 const STICK = 128;
@@ -40,7 +40,10 @@ export function TouchControls({ input }: { input: InputDriver }): React.ReactEle
   );
 
   const moveKnob = (x: number, y: number): void => {
-    if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
+    if (!knobRef.current) return;
+    const sprint = Math.hypot(x, y) >= REACH * STICK_SPRINT && -y >= Math.abs(x) / Math.sqrt(3);
+    knobRef.current.style.backgroundColor = sprint ? '#ffb27a' : 'rgba(255, 255, 255, 0.9)';
+    knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
   };
   const releaseStick = (): void => {
     stickRef.current = null;

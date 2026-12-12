@@ -28,6 +28,9 @@ export interface PlayerSim {
   shotSeq: number;
   spray: number;
   lastShotTick: number;
+  sprinting: boolean;
+  sprintOutUntil: number;
+  queuedFire: boolean;
   stride: number;
   airTicks: number;
   fallSpeed: number;
@@ -57,6 +60,9 @@ export function createPlayerSim(): PlayerSim {
     shotSeq: 0,
     spray: 0,
     lastShotTick: -1000,
+    sprinting: false,
+    sprintOutUntil: 0,
+    queuedFire: false,
     stride: 0,
     airTicks: 0,
     fallSpeed: 0,

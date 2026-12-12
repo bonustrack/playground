@@ -245,7 +245,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     if (result.weapon.reloadStarted) audio.mech('magout', null);
     if (result.weapon.reloaded) audio.mech('magin', null);
     if (result.weapon.switched) audio.mech('switch', null);
-    if (result.move.step && sim.alive && local.frame && !isHeld(local.frame, 'walk') && !sim.crouched) audio.step('concrete', null, 1);
+    if (result.move.step && sim.alive && local.frame && !isHeld(local.frame, 'walk') && !sim.crouched) audio.step('concrete', null, sim.sprinting ? 1.45 : 1);
     if (result.move.landed > 3) audio.land('concrete', null);
     const others = session.store.get().roster.length > 1;
     const every = sim.alive ? STATE_EVERY_TICKS : DEAD_STATE_EVERY_TICKS;
@@ -372,6 +372,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       dt,
       speed,
       grounded: sim.grounded,
+      sprinting: sim.sprinting,
       turnX: (input.look.yaw - lastLookYaw) / Math.max(dt, 0.001),
       turnY: (input.look.pitch - lastLookPitch) / Math.max(dt, 0.001),
       aiming: aimBlend,
@@ -452,7 +453,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       phase: () => session.store.get().phase,
       me: () => {
         const sim = local.sim;
-        return { x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, health: sim.health, alive: sim.alive, life: sim.life, slot: sim.slot, mag: sim.ammo[sim.slot].mag, crouched: sim.crouched };
+        return { x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, health: sim.health, alive: sim.alive, life: sim.life, slot: sim.slot, mag: sim.ammo[sim.slot].mag, crouched: sim.crouched, speed: Math.hypot(sim.vx, sim.vz), sprinting: sim.sprinting, sprintOutUntil: sim.sprintOutUntil };
       },
       remotes: () =>
         remotes.list().map((remote) => ({ id: remote.id, x: remote.shown?.x ?? null, y: remote.shown?.y ?? null, z: remote.shown?.z ?? null, life: remote.shown?.life ?? 0, visible: remote.body?.root.visible ?? false })),

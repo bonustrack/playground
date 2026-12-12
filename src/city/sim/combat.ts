@@ -58,6 +58,7 @@ export function inaccuracy(player: PlayerSim, spec: WeaponSpec, aiming: boolean,
   const speed = Math.sqrt(player.vx * player.vx + player.vz * player.vz);
   let scale = 1;
   if (!player.grounded) scale = profile.airMultiplier;
+  else if (player.sprinting) scale = profile.runMultiplier * 1.55;
   else if (speed > WALK_SPEED * 1.1) {
     const run = Math.min(1, (speed - WALK_SPEED * 1.1) / (RUN_SPEED - WALK_SPEED * 1.1));
     scale = profile.walkMultiplier + (profile.runMultiplier - profile.walkMultiplier) * run;
@@ -104,12 +105,15 @@ export function stepWeapon(
   }
   const busy = tick < player.switchUntil || player.reloadUntil > 0;
   if (!busy && !frozen && isPressed(frame, 'reload') && ammo.mag < spec.capacity && ammo.reserve > 0) {
+    player.queuedFire = false;
     player.reloadUntil = tick + spec.reloadTicks;
     player.spray = 0;
     events.reloadStarted = true;
     return events;
   }
-  const trigger = isPressed(frame, 'fire') || (spec.automatic && isHeld(frame, 'fire'));
+  const trigger = player.queuedFire || isPressed(frame, 'fire') || (spec.automatic && isHeld(frame, 'fire'));
+  player.queuedFire = !busy && !frozen && trigger && tick < player.sprintOutUntil;
+  if (player.queuedFire) return events;
   if (frozen || busy || !trigger || tick < player.nextFireTick) return events;
   if (ammo.mag <= 0) {
     if (isPressed(frame, 'fire')) events.dry = true;

@@ -10,6 +10,7 @@ export const HULL_HALF = 0.32;
 export const EYE_STAND = 1.66;
 export const EYE_CROUCH = 1.08;
 export const RUN_SPEED = 4.8;
+export const SPRINT_SPEED = 6.2;
 export const WALK_SPEED = 2.1;
 export const CROUCH_SPEED = 1.8;
 export const DUCK_TICKS = 8;
@@ -129,7 +130,7 @@ function updateCrouch(world: CollisionWorld, player: PlayerSim, wants: boolean):
 }
 
 function maxSpeed(player: PlayerSim, frame: InputFrame, weaponSpeed: number): number {
-  const base = player.crouched ? CROUCH_SPEED : isHeld(frame, 'walk') ? WALK_SPEED : RUN_SPEED;
+  const base = player.crouched ? CROUCH_SPEED : isHeld(frame, 'walk') ? WALK_SPEED : player.sprinting ? SPRINT_SPEED : RUN_SPEED;
   return base * weaponSpeed;
 }
 
@@ -151,7 +152,12 @@ export function stepMovement(world: CollisionWorld, player: PlayerSim, frame: In
     wishX /= wishLength;
     wishZ /= wishLength;
   }
-  const wishSpeed = maxSpeed(player, frame, weaponSpeed) * Math.min(1, wishLength);
+  const sprint = isHeld(frame, 'sprint') && moveY > 0 && 3 * moveY * moveY >= moveX * moveX;
+  const interrupted = isHeld(frame, 'walk') || isHeld(frame, 'alt') || isHeld(frame, 'fire') || isPressed(frame, 'fire');
+  const wasSprinting = player.sprinting;
+  player.sprinting = sprint && !player.crouched && player.grounded && !interrupted && !player.queuedFire && frame.tick - player.lastShotTick > 9;
+  if (wasSprinting && !player.sprinting) player.sprintOutUntil = frame.tick + 9;
+  const wishSpeed = maxSpeed(player, frame, weaponSpeed) * (player.sprinting ? 1 : Math.min(1, wishLength));
   let jumping = false;
   if (!frozen && player.grounded && isPressed(frame, 'jump') && !hullBlocked(world, { ...hullOf(player), y: player.y + 0.05 })) {
     player.vy = JUMP_SPEED;

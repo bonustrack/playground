@@ -6,6 +6,7 @@ export const BUTTON = {
   walk: 16,
   reload: 32,
   use: 64,
+  sprint: 128,
 } as const;
 
 export type ButtonName = keyof typeof BUTTON;

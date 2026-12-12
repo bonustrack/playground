@@ -12,6 +12,7 @@ export type Action =
   | 'jump'
   | 'crouch'
   | 'walk'
+  | 'sprint'
   | 'fire'
   | 'alt'
   | 'reload'
@@ -34,7 +35,8 @@ export const BINDINGS: Record<Action, readonly string[]> = {
   right: ['KeyD', 'ArrowRight'],
   jump: ['Space'],
   crouch: ['ControlLeft', 'ControlRight', 'KeyX'],
-  walk: ['ShiftLeft', 'ShiftRight'],
+  walk: ['KeyZ'],
+  sprint: ['ShiftLeft', 'ShiftRight'],
   fire: ['Mouse0'],
   alt: ['Mouse2'],
   reload: ['KeyR'],
@@ -57,10 +59,12 @@ const BUTTON_ACTIONS: readonly (readonly [Action, ButtonName])[] = [
   ['jump', 'jump'],
   ['crouch', 'crouch'],
   ['walk', 'walk'],
+  ['sprint', 'sprint'],
   ['reload', 'reload'],
   ['use', 'use'],
 ];
 
+export const STICK_SPRINT = 0.9;
 const MOUSE_DEGREES = 0.022;
 const TOUCH_DEGREES = 0.28;
 const DEGREE = Math.PI / 180;
@@ -258,14 +262,18 @@ export function createInput(canvas: HTMLCanvasElement, settings: Store<CitySetti
       let buttons = 0;
       let pressed = 0;
       if (active) {
+        const push = Math.hypot(stick.x, stick.y);
+        if (push >= STICK_SPRINT) buttons |= BUTTON.sprint;
+        else if (push > 0 && push <= 0.44) buttons |= BUTTON.walk;
         for (const [action, button] of BUTTON_ACTIONS) {
           if (actionDown(action)) buttons |= BUTTON[button];
           if (edges.has(action)) pressed |= BUTTON[button];
         }
       }
       edges.clear();
-      const forward = active ? (actionDown('forward') ? 1 : 0) - (actionDown('back') ? 1 : 0) + stick.y : 0;
-      const right = active ? (actionDown('right') ? 1 : 0) - (actionDown('left') ? 1 : 0) + stick.x : 0;
+      const scale = buttons & BUTTON.walk && Math.hypot(stick.x, stick.y) <= 0.44 ? 1 / 0.44 : 1;
+      const forward = active ? (actionDown('forward') ? 1 : 0) - (actionDown('back') ? 1 : 0) + stick.y * scale : 0;
+      const right = active ? (actionDown('right') ? 1 : 0) - (actionDown('left') ? 1 : 0) + stick.x * scale : 0;
       return {
         tick,
         moveX: Math.round(Math.max(-1, Math.min(1, right)) * MOVE_MAX),
