@@ -58,10 +58,11 @@ function shotNote(before: Game, after: Game, flow: Flow, record: GameRecord, myS
   return null;
 }
 
-function useSounds(t: PetanqueTable, idle: boolean): void {
+function useSounds(t: PetanqueTable, idle: boolean, settledStep: number): void {
   const { flow, myTeam, myTurn } = t;
   const previous = useRef<Flow | null>(null);
   useEffect(() => {
+    if (flow?.st !== settledStep) return;
     const prev = previous.current;
     previous.current = flow;
     if (!flow || !prev || prev.st === flow.st) return;
@@ -72,14 +73,8 @@ function useSounds(t: PetanqueTable, idle: boolean): void {
     }
     const result = game.mene.result;
     if (game.mene.phase !== 'done' || prev.game.mene.phase === 'done' || !result || result.team === null) return;
-    const team = result.team;
-    const timer = setTimeout(() => {
-      playPoint(myTeam === null || team === myTeam);
-    }, 1700);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [flow, myTeam]);
+    playPoint(myTeam === null || result.team === myTeam);
+  }, [flow, myTeam, settledStep]);
   const turnKey = myTurn && idle && flow ? `${flow.st}` : '';
   useEffect(() => {
     if (!turnKey) return;
@@ -270,7 +265,8 @@ function GameView({ t, width, height, onLobby, onScores }: { t: PetanqueTable; w
   const recordId = t.record?.id ?? '';
   if (game && (idle || !shown || shown.id !== recordId || flow?.ph === 'end') && shown?.game !== game) setShown({ id: recordId, game });
   const shownGame = shown?.id === recordId ? shown.game : game;
-  useSounds(t, idle);
+  const [settledStep, setSettledStep] = useState(-1);
+  useSounds(t, idle, settledStep);
 
   const onIdle = useCallback((value: boolean) => {
     setIdle(value);
@@ -320,7 +316,7 @@ function GameView({ t, width, height, onLobby, onScores }: { t: PetanqueTable; w
 
   return (
     <>
-      <CourtStage t={t} kind={kind} measure={measure} canAim={canAim} onIdle={onIdle} onLoaded={onLoaded} onAim={onAim} onPlaceMiss={onPlaceMiss} />
+      <CourtStage t={t} kind={kind} measure={measure} canAim={canAim} onIdle={onIdle} onSettled={setSettledStep} onLoaded={onLoaded} onAim={onAim} onPlaceMiss={onPlaceMiss} />
       {loaded ? (
         <>
           <div style={{ position: 'absolute', left: '50%', top: narrow ? 60 : edge, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, zIndex: 20, pointerEvents: 'none' }}>

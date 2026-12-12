@@ -1,4 +1,5 @@
 import { runningAudio } from '../sound';
+import type { SimEvent } from './physics';
 
 const MUTE_KEY = 'petanque.muted';
 
@@ -16,7 +17,7 @@ export function isMuted(): boolean {
 
 export function setMuted(next: boolean): void {
   muted = next;
-  if (next) roll(0);
+  if (next) stopSounds();
   try {
     localStorage.setItem(MUTE_KEY, next ? '1' : '0');
   } catch {
@@ -27,22 +28,45 @@ export function setMuted(next: boolean): void {
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
-let rolling: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+let rolling: { source: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
+let silence: ReturnType<typeof setTimeout> | undefined;
+let compressor: DynamicsCompressorNode | null = null;
+
+function stopRolling(): void {
+  clearTimeout(silence);
+  silence = undefined;
+  if (!rolling) return;
+  rolling.source.stop();
+  rolling.source.disconnect();
+  rolling.filter.disconnect();
+  rolling.gain.disconnect();
+  rolling = null;
+}
+
+export function stopSounds(): void {
+  stopRolling();
+  master?.disconnect();
+  compressor?.disconnect();
+  master = null;
+  compressor = null;
+  noise = null;
+  context = null;
+}
 
 function ready(): AudioContext | null {
-  if (muted) return null;
+  if (muted || document.hidden) return null;
   const audio = runningAudio();
   if (!audio) return null;
   if (audio !== context) {
+    stopSounds();
     context = audio;
-    rolling = null;
     master = audio.createGain();
     master.gain.value = 0.9;
-    const compressor = audio.createDynamicsCompressor();
+    compressor = audio.createDynamicsCompressor();
     compressor.threshold.value = -10;
     compressor.ratio.value = 4;
     master.connect(compressor).connect(audio.destination);
-    noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    noise = audio.createBuffer(1, audio.sampleRate * 0.5, audio.sampleRate);
     const data = noise.getChannelData(0);
     let brown = 0;
     for (let index = 0; index < data.length; index++) {
@@ -59,7 +83,7 @@ const jitter = (amount: number): number => 1 + (Math.random() * 2 - 1) * amount;
 function grains(audio: AudioContext, at: number, options: { count: number; spread: number; gain: number; frequency: number; q: number; length: number }): void {
   if (!master || !noise) return;
   for (let index = 0; index < options.count; index++) {
-    const start = at + Math.random() * options.spread;
+    const start = index === 0 ? at : at + Math.random() * options.spread;
     const source = audio.createBufferSource();
     source.buffer = noise;
     source.playbackRate.value = jitter(0.3);
@@ -73,7 +97,7 @@ function grains(audio: AudioContext, at: number, options: { count: number; sprea
     gain.gain.exponentialRampToValueAtTime(level, start + 0.002);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + options.length * jitter(0.4));
     source.connect(filter).connect(gain).connect(master);
-    source.start(start, Math.random() * 1.5, options.length + 0.05);
+    source.start(start, Math.random() * 0.25, options.length + 0.05);
   }
 }
 
@@ -107,36 +131,24 @@ const WOOD = [
   [640, 0.3, 0.05],
 ] as const;
 
-export function playClack(speed: number): void {
-  const audio = ready();
-  if (!audio) return;
-  const at = audio.currentTime + 0.004;
+function playClack(audio: AudioContext, at: number, speed: number): void {
   const volume = Math.min(0.42, 0.05 + speed * 0.06);
   ring(audio, at, STEEL, volume);
   grains(audio, at, { count: 2, spread: 0.004, gain: volume * 0.8, frequency: 4200, q: 0.8, length: 0.02 });
 }
 
-export function playKnock(speed: number): void {
-  const audio = ready();
-  if (!audio) return;
-  const at = audio.currentTime + 0.004;
+function playKnock(audio: AudioContext, at: number, speed: number): void {
   const volume = Math.min(0.3, 0.05 + speed * 0.05);
   ring(audio, at, WOOD, volume);
 }
 
-export function playLand(speed: number, jack: boolean): void {
-  const audio = ready();
-  if (!audio) return;
-  const at = audio.currentTime + 0.004;
+function playLand(audio: AudioContext, at: number, speed: number, jack: boolean): void {
   const volume = Math.min(0.5, (jack ? 0.03 : 0.07) + speed * (jack ? 0.012 : 0.035));
   grains(audio, at, { count: jack ? 5 : 12, spread: 0.05 + speed * 0.008, gain: volume, frequency: jack ? 2600 : 1500, q: 1.1, length: 0.035 });
   if (!jack) grains(audio, at, { count: 2, spread: 0.01, gain: volume * 1.1, frequency: 260, q: 0.7, length: 0.12 });
 }
 
-export function playBoard(speed: number): void {
-  const audio = ready();
-  if (!audio) return;
-  const at = audio.currentTime + 0.004;
+function playBoard(audio: AudioContext, at: number, speed: number): void {
   const volume = Math.min(0.4, 0.06 + speed * 0.05);
   ring(
     audio,
@@ -148,6 +160,18 @@ export function playBoard(speed: number): void {
     volume,
   );
   grains(audio, at, { count: 3, spread: 0.01, gain: volume * 0.6, frequency: 900, q: 0.9, length: 0.05 });
+}
+
+export function scheduleImpact(event: SimEvent, contact: number): void {
+  const audio = ready();
+  if (!audio) return;
+  const latency = (audio.outputLatency || 0) + (audio.baseLatency || 0) - 0.012;
+  const at = audio.currentTime + Math.max(0, (contact - performance.now()) / 1000 - latency);
+  const speed = event.s / 100;
+  if (event.k === 'land') playLand(audio, at, speed, event.id === 0);
+  else if (event.k === 'hit') playClack(audio, at, speed);
+  else if (event.k === 'wood') playKnock(audio, at, speed);
+  else if (event.k === 'wall') playBoard(audio, at, speed);
 }
 
 export function roll(speed: number): void {
@@ -166,7 +190,14 @@ export function roll(speed: number): void {
     gain.gain.value = 0;
     source.connect(filter).connect(gain).connect(master);
     source.start();
-    rolling = { gain, filter };
+    rolling = { source, gain, filter };
+  }
+  if (speed <= 0) {
+    if (silence !== undefined) return;
+    silence = setTimeout(stopRolling, 300);
+  } else if (silence !== undefined) {
+    clearTimeout(silence);
+    silence = undefined;
   }
   const level = muted ? 0 : Math.min(0.2, speed * 0.045);
   rolling.gain.gain.setTargetAtTime(level, audio.currentTime, 0.05);

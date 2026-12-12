@@ -1,9 +1,11 @@
 import type { JsonValue } from '../activities/types';
 import type { Level } from './bots';
-import { THROW_KINDS, type Kind, type Launch, type SimEvent, type Track } from './physics';
+import { FPS, HZ, THROW_KINDS, type Kind, type Launch, type SimEvent, type Track } from './physics';
 import {
+  BOULE_R,
   DEFAULT_SETTINGS,
   FORMAT_IDS,
+  JACK_R,
   SEATS,
   TARGETS,
   type Ball,
@@ -271,35 +273,71 @@ function readLaunch(value: JsonValue | undefined): Launch | null {
 
 const EVENT_KINDS: readonly SimEvent['k'][] = ['land', 'hit', 'wood', 'wall', 'out'];
 
-function readTracks(value: JsonValue | undefined): Track[] | null {
+const LEGACY = HZ / FPS;
+
+function readTracks(value: JsonValue | undefined, end: number): Track[] | null {
   if (!Array.isArray(value) || value.length > 20) return null;
   const tracks: Track[] = [];
   for (const raw of value) {
     if (!isObj(raw)) return null;
     const tid = int(raw.id, 0, 64);
-    const from = int(raw.from, 0, 2000);
     const pts = ints(raw.pts, -20_000, 20_000, 6000);
-    if (tid === null || from === null || !pts || pts.length % 3 !== 0) return null;
-    tracks.push({ id: tid, from, pts });
+    const from = raw.ticks === undefined ? int(raw.from, 0, 2000) : null;
+    const ticks = from !== null && pts ? Array.from({ length: pts.length / 3 }, (_, index) => (from + index) * LEGACY) : ints(raw.ticks, 0, end, 2000);
+    if (!ticks?.length || ticks.some((tick, index) => tick <= (ticks[index - 1] ?? -1))) return null;
+    if (tid === null || tracks.some((track) => track.id === tid) || !pts || pts.length !== ticks.length * 3) return null;
+    tracks.push({ id: tid, ticks, pts });
   }
   return tracks;
 }
 
-function readEvents(value: JsonValue | undefined): SimEvent[] | null {
+function readEvents(value: JsonValue | undefined, tracks: Track[], end: number): SimEvent[] | null {
   if (!Array.isArray(value) || value.length > 400) return null;
   const events: SimEvent[] = [];
   for (const raw of value) {
     if (!isObj(raw)) return null;
+    const legacy = raw.tick === undefined;
     const k = EVENT_KINDS.find((item) => item === raw.k);
-    const f = int(raw.f, 0, 2000);
+    const frame = legacy ? int(raw.f, 0, 2000) : null;
+    const tick = int(frame === null ? raw.tick : frame * LEGACY, events.at(-1)?.tick ?? 0, end);
     const eid = int(raw.id, 0, 64);
+    const z = legacy ? Math.round((eid === 0 ? JACK_R : BOULE_R) * 1000) : int(raw.z, 0, 20_000);
+    const vx = legacy ? 0 : int(raw.vx, -100_000, 100_000);
+    const vy = legacy ? 0 : int(raw.vy, -100_000, 100_000);
     const s = int(raw.s, 0, 5000);
     const x = int(raw.x, -20_000, 20_000);
     const y = int(raw.y, -20_000, 20_000);
-    if (!k || f === null || eid === null || s === null || x === null || y === null) return null;
-    events.push({ k, f, id: eid, s, x, y });
+    if (!k || tick === null || eid === null || s === null || x === null || y === null || z === null || vx === null || vy === null) return null;
+    if (!tracks.some((track) => track.id === eid && (legacy || track.ticks.includes(tick)))) return null;
+    events.push({ k, tick, id: eid, s, x, y, z, vx, vy });
   }
   return events;
+}
+
+const WIRE_LIMIT = 56_000;
+
+function thin(track: Track, keep: Set<string>): Track {
+  const ticks: number[] = [];
+  const pts: number[] = [];
+  track.ticks.forEach((tick, index) => {
+    if (index % 2 === 0 && index > 0 && index < track.ticks.length - 1 && !keep.has(`${track.id}:${tick}`)) return;
+    ticks.push(tick);
+    pts.push(...track.pts.slice(index * 3, index * 3 + 3));
+  });
+  return { id: track.id, ticks, pts };
+}
+
+export function wireShot(shot: Shot): JsonValue {
+  const keep = new Set(shot.events.map((event) => `${event.id}:${event.tick}`));
+  const events = shot.events.map((event) => ({ ...event, f: Math.floor(event.tick / LEGACY) }));
+  let tracks = shot.tracks;
+  for (;;) {
+    const wire = { ...shot, events, tracks: tracks.map((track) => ({ ...track, from: Math.floor((track.ticks[0] ?? 0) / LEGACY) })) };
+    const samples = tracks.reduce((total, track) => total + track.ticks.length, 0);
+    if ((JSON.stringify(wire).length <= WIRE_LIMIT && tracks.every((track) => track.ticks.length <= 1900)) || samples <= tracks.length * 2) return wire as unknown as JsonValue;
+    tracks = tracks.map((track) => thin(track, keep));
+    if (tracks.reduce((total, track) => total + track.ticks.length, 0) === samples) return wire as unknown as JsonValue;
+  }
 }
 
 export function readShot(value: JsonValue | undefined): Shot | null {
@@ -314,9 +352,11 @@ export function readShot(value: JsonValue | undefined): Shot | null {
   if (!tid || seat === null || !act || st === null || bid === null || seed === null || frames === null) return null;
   const launch = value.launch === null || value.launch === undefined ? null : readLaunch(value.launch);
   const spot = value.spot === null || value.spot === undefined ? null : readPoint(value.spot);
-  const tracks = readTracks(value.tracks ?? []);
-  const events = readEvents(value.events ?? []);
-  if (!tracks || !events) return null;
+  const end = frames * (HZ / FPS);
+  const tracks = readTracks(value.tracks ?? [], end);
+  if (!tracks || (act !== 'place' && !tracks.some((track) => track.id === bid && track.ticks[0] === 0))) return null;
+  const events = readEvents(value.events ?? [], tracks, end);
+  if (!events) return null;
   if (act === 'place' ? !spot : !launch) return null;
   const kind = launch?.k ?? 'jack';
   return { tid, seat, act, st, bid, kind, launch, seed, spot, frames, tracks, events };

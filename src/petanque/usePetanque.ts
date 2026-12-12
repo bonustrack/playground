@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
 import { adoptPlayerId, freshId, playerId } from '../president/vault';
-import { botMove, bodiesOf, type Level } from './bots';
-import { durationMs, launchFor, simulate, THROW_KINDS, type Aim, type Launch } from './physics';
+import { botMove, bodiesOf, type BotMove, type Level } from './bots';
+import { durationMs, launchFor, rng, simulate, THROW_KINDS, type Aim, type Launch } from './physics';
 import {
   activeSeats,
   applyBoule,
@@ -34,6 +34,7 @@ import {
   readMembers,
   readReferee,
   readSettings,
+  wireShot,
   type Flow,
   type GameRecord,
   type LiveSeat,
@@ -181,7 +182,6 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
   const beatsRef = useRef(new Map<string, number>());
   const sidsRef = useRef<string[]>([]);
   const presentRef = useRef<string[]>([]);
-  const botTimer = useRef(new Map<string, number>());
   const handled = useRef('');
 
   useLayoutEffect(() => {
@@ -226,10 +226,12 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
   const cfg = useMemo(() => readSettings(state[KEY.cfg]), [state]);
   const members = useMemo(() => readMembers(state), [state]);
   const botLevels = useMemo(() => readBots(state[KEY.bots]), [state]);
-  const record = useMemo(() => readGameRecord(state[KEY.game]), [state]);
+  const rawRecord = state[KEY.game];
+  const rawFlow = state[KEY.flow];
+  const record = useMemo(() => readGameRecord(rawRecord), [rawRecord]);
   const lives = useMemo((): (LiveSeat | null)[] => Array.from({ length: SEATS }, (_, seat) => readLive(state[KEY.live(seat)], record, seat)), [record, state]);
   const referee = useMemo(() => readReferee(state[KEY.referee], record), [record, state]);
-  const flow = useMemo(() => readFlow(state[KEY.flow], record), [record, state]);
+  const flow = useMemo(() => readFlow(rawFlow, record), [record, rawFlow]);
   const intents = useMemo(() => Array.from({ length: SEATS }, (_, seat) => readIntent(state[KEY.intent(seat)], record)), [record, state]);
   const game = flow?.game ?? null;
 
@@ -415,7 +417,7 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
       const { shot, next } = shotFor(game, flow.st, mySeat, turn.act, launch, randomSeed());
       if (!next) return null;
       setPending(shot);
-      put(KEY.intent(mySeat), { g: record.id, shot: asJson(shot) });
+      put(KEY.intent(mySeat), { g: record.id, shot: wireShot(shot) });
       return shot;
     },
     [flow, game, myTurn, mySeat, put, record, turn],
@@ -426,7 +428,7 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
       if (!record || !flow || !game || !turn || !myTurn || turn.act !== 'place' || !jackValid(spot, game.mene.circle)) return false;
       const shot: Shot = { tid: shortId(), seat: mySeat, act: 'place', st: flow.st, bid: 0, kind: 'jack', launch: null, seed: 0, spot, frames: 0, tracks: [], events: [] };
       setPending(shot);
-      put(KEY.intent(mySeat), { g: record.id, shot: asJson(shot) });
+      put(KEY.intent(mySeat), { g: record.id, shot: wireShot(shot) });
       return true;
     },
     [flow, game, myTurn, mySeat, put, record, turn],
@@ -434,14 +436,14 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
 
   const writeFlow = useCallback(
     (gid: string, next: Flow): void => {
-      put(KEY.flow, { g: gid, ...next } as unknown as JsonValue);
+      put(KEY.flow, { g: gid, ...next, last: next.last ? wireShot(next.last) : null } as unknown as JsonValue);
     },
     [put],
   );
 
-  const refInput = useRef<{ record: GameRecord; flow: Flow; intents: (Shot | null)[]; readyAt: number | null; status: (seat: number) => SeatStatus; mine: number } | null>(null);
+  const refInput = useRef<{ record: GameRecord; flow: Flow; intents: (Shot | null)[]; readyAt: number | null } | null>(null);
   useLayoutEffect(() => {
-    refInput.current = record && flow ? { record, flow, intents, readyAt, status, mine: mySeat } : null;
+    refInput.current = record && flow ? { record, flow, intents, readyAt } : null;
   });
 
   const refereeReady = isReferee && settled && record !== null;
@@ -475,35 +477,68 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
         const { shot, next } = shotFor(g, current.st, t.seat, t.act, intent.launch, intent.seed);
         if (next) {
           handled.current = intent.tid;
-          const same = json(shot.tracks) === json(intent.tracks);
-          writeFlow(rec.id, { st: current.st + 1, at, ph: 'play', game: next, last: same ? intent : { ...shot, tid: intent.tid } });
+          writeFlow(rec.id, { st: current.st + 1, at, ph: 'play', game: next, last: { ...shot, tid: intent.tid } });
           return;
         }
       }
     }
-    const value = input.status(t.seat);
-    const auto = value === 'bot' || value === 'auto' || (import.meta.env.DEV && pace.autoplay && t.seat === input.mine);
-    if (!auto || ready === null) return;
-    const key = `${rec.id}:${current.st}`;
-    const timers = botTimer.current;
-    if (!timers.has(key)) {
-      timers.clear();
-      timers.set(key, Math.max(at, ready) + (1000 + Math.floor(Math.random() * 800)) / pace.factor);
-    }
-    if (at < (timers.get(key) ?? at)) return;
-    const info = rec.seats[t.seat];
-    const level: Level = info?.bot ? info.lvl : 'normal';
-    const move = botMove(g, level, Math.random);
-    if (!move) return;
-    if (move.act === 'place') {
-      const next = applyPlace(g, t.seat, move.spot);
-      const shot: Shot = { tid: shortId(), seat: t.seat, act: 'place', st: current.st, bid: 0, kind: 'jack', launch: null, seed: 0, spot: move.spot, frames: 0, tracks: [], events: [] };
-      if (next) writeFlow(rec.id, { st: current.st + 1, at, ph: 'play', game: next, last: shot });
-      return;
-    }
-    const { shot, next } = shotFor(g, current.st, t.seat, move.act, launchFor(move.aim, g.mene.circle), randomSeed());
-    if (next) writeFlow(rec.id, { st: current.st + 1, at, ph: 'play', game: next, last: shot });
   }, [now, refereeReady, state, writeFlow]);
+
+  const control = turn ? status(turn.seat) : null;
+  const automatic = control === 'bot' || control === 'auto' || (import.meta.env.DEV && pace.autoplay && turn?.seat === mySeat);
+  const botKey = refereeReady && automatic && turn && flow ? `${stepKey}:${flow.at}` : '';
+  const botRef = useRef('');
+  useLayoutEffect(() => {
+    botRef.current = botKey;
+  });
+  useEffect(() => {
+    if (!botKey || readyAt === null) return;
+    let worker: Worker | undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const input = refInput.current;
+      if (!input) return;
+      const { record: rec, flow: current } = input;
+      const g = current.game;
+      const t = turnOf(g);
+      if (!t || botRef.current !== botKey) return;
+      const info = rec.seats[t.seat];
+      const level = info?.bot ? info.lvl : 'normal';
+      const seed = randomSeed();
+      const apply = (move: BotMove | null): void => {
+        worker?.terminate();
+        const latest = refInput.current;
+        if (cancelled || !move || !latest || botRef.current !== botKey || latest.flow.ph !== 'play') return;
+        const intent = latest.intents[t.seat];
+        if (intent?.st === current.st && intent.seat === t.seat && (handled.current === intent.tid || (intent.act === 'place' ? t.act === 'place' && intent.spot !== null && jackValid(intent.spot, g.mene.circle) : intent.act === t.act && intent.launch !== null && plausible(intent.launch, g, t.act)))) return;
+        const at = Date.now();
+        if (move.act === 'place') {
+          const next = applyPlace(g, t.seat, move.spot);
+          const shot: Shot = { tid: shortId(), seat: t.seat, act: 'place', st: current.st, bid: 0, kind: 'jack', launch: null, seed: 0, spot: move.spot, frames: 0, tracks: [], events: [] };
+          if (next) writeFlow(rec.id, { st: current.st + 1, at, ph: 'play', game: next, last: shot });
+          return;
+        }
+        const { shot, next } = shotFor(g, current.st, t.seat, move.act, launchFor(move.aim, g.mene.circle), randomSeed());
+        if (next) writeFlow(rec.id, { st: current.st + 1, at, ph: 'play', game: next, last: shot });
+      };
+      const fallback = (): void => {
+        if (!cancelled) apply(botMove(g, level, rng(seed)));
+      };
+      try {
+        worker = new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }: MessageEvent<BotMove | null>) => apply(data);
+        worker.onerror = fallback;
+        worker.postMessage({ game: g, level, seed });
+      } catch {
+        fallback();
+      }
+    }, Math.max(0, readyAt - Date.now()) + (1000 + Math.random() * 800) / pace.factor);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      worker?.terminate();
+    };
+  }, [botKey, readyAt, writeFlow]);
 
   const orphanSince = useFirstSeen(isReferee && settled && record && !flow ? record.id : '');
   useEffect(() => {

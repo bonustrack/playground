@@ -5,7 +5,7 @@ import coincheArt from 'virtual:public-sizes/coinche/hero.webp';
 import croquisArt from 'virtual:public-sizes/croquis/hero.webp';
 import fourrowArt from 'virtual:public-sizes/fourrow/hero.webp';
 import misterWhiteArt from 'virtual:public-sizes/misterwhite/hero.webp';
-import petanqueArt from 'virtual:public-sizes/petanque';
+import petanqueArt from 'virtual:public-sizes/petanque/hero.webp';
 import pisteArt from 'virtual:public-sizes/piste/hero.webp';
 import pokerArt from 'virtual:public-sizes/poker/table.webp';
 import presidentArt from 'virtual:public-sizes/president/hero.webp';

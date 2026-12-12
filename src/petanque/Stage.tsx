@@ -1,10 +1,10 @@
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CourtScene, loadTextures, type CamMode, type View } from './scene';
-import { previewOf, type Aim, type Kind, type SimEvent } from './physics';
+import { CourtScene, loadTextures, releaseTextures, type CamMode, type View } from './scene';
+import { previewOf, type Aim, type Kind } from './physics';
 import { TEAM_COLORS } from './parts';
 import { counting, gap, jackRange, jackValid, teamOf, type Point } from './rules';
-import { playBoard, playClack, playKnock, playLand, roll } from './sounds';
+import { roll, scheduleImpact, stopSounds } from './sounds';
 import type { Flow, Shot } from './state';
 import { pace, type PetanqueTable } from './usePetanque';
 
@@ -24,14 +24,6 @@ function viewOf(flow: Flow): View {
   };
 }
 
-function soundOf(event: SimEvent, jack: boolean): void {
-  const speed = event.s / 100;
-  if (event.k === 'land') playLand(speed, jack);
-  else if (event.k === 'hit') playClack(speed);
-  else if (event.k === 'wood') playKnock(speed);
-  else if (event.k === 'wall') playBoard(speed);
-}
-
 export interface AimInfo {
   dist: number;
   kind: Kind;
@@ -44,6 +36,7 @@ interface Props {
   canAim: boolean;
   onIdle: (idle: boolean) => void;
   onLoaded: () => void;
+  onSettled: (step: number) => void;
   onAim: (info: AimInfo | null) => void;
   onPlaceMiss: () => void;
 }
@@ -55,7 +48,7 @@ interface Label {
   best: boolean;
 }
 
-export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, onPlaceMiss }: Props): React.ReactElement {
+export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettled, onAim, onPlaceMiss }: Props): React.ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const courtRef = useRef<CourtScene | null>(null);
@@ -64,28 +57,61 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [settled, setSettled] = useState(false);
-  const hooksRef = useRef({ onIdle, onLoaded });
-  const drag = useRef<{ id: number; x: number; y: number; aim: Aim | null; moved: number } | null>(null);
+  const hooksRef = useRef({ onIdle, onLoaded, onSettled });
+  const measureRef = useRef<(() => void) | null>(null);
+  const inputFrame = useRef(0);
+  const pendingInput = useRef<(() => void) | null>(null);
+  const lastInput = useRef(0);
+  const initialReverse = useRef(t.game?.mene.circle.dir === -1);
+  const [phone] = useState(() => window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 600);
+  const drag = useRef<{ id: number; x: number; y: number; aim: Aim | null; height: number } | null>(null);
 
   useLayoutEffect(() => {
-    hooksRef.current = { onIdle, onLoaded };
+    hooksRef.current = { onIdle, onLoaded, onSettled };
   });
 
   useEffect(() => {
     let live = true;
     let raf = 0;
     let court: CourtScene | null = null;
-    const phone = window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 600;
-    loadTextures()
-      .then((textures) => {
-        const canvas = canvasRef.current;
+    let wake = 0;
+    let cancelAlternate: (() => void) | undefined;
+    const redraw = (): void => {
+      window.clearTimeout(wake);
+      if (live && !raf && !document.hidden && court) raf = requestAnimationFrame(loop);
+    };
+    const loop = (): void => {
+      raf = 0;
+      if (!live || document.hidden || !court) return;
+      court.setPace(pace.factor);
+      const delay = court.render();
+      if (delay === 0) redraw();
+      else if (delay !== null) wake = window.setTimeout(redraw, delay);
+    };
+    const visibility = (): void => {
+      if (document.hidden) {
+        stopSounds();
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else redraw();
+    };
+    const canvas = canvasRef.current;
+    document.addEventListener('visibilitychange', visibility);
+    loadTextures(initialReverse.current, phone)
+      .then(async (textures) => {
         const host = hostRef.current;
-        if (!live || !canvas || !host) return;
+        if (!live || !canvas || !host) {
+          releaseTextures(textures);
+          return;
+        }
         court = new CourtScene(
           canvas,
           textures,
           {
-            sound: soundOf,
+            redraw,
+            measure: () => measureRef.current?.(),
+            settled: (step) => hooksRef.current.onSettled(step),
+            sound: scheduleImpact,
             roll,
             idle: (idle) => {
               setSettled(idle);
@@ -94,34 +120,42 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
           },
           phone,
         );
+        await court.prepare();
+        if (!live) return;
         courtRef.current = court;
         if (import.meta.env.DEV) (window as unknown as { __petanqueCourt?: CourtScene }).__petanqueCourt = court;
         court.resize(host.clientWidth, host.clientHeight);
-        let frames = 0;
-        const loop = (): void => {
-          raf = requestAnimationFrame(loop);
-          if (document.hidden || !court) return;
-          court.setPace(pace.factor);
-          court.render();
-          frames++;
-          if (frames === 3) {
-            setLoaded(true);
-            hooksRef.current.onLoaded();
-          }
+        setLoaded(true);
+        hooksRef.current.onLoaded();
+        const alternate = (): void => {
+          if (live) void court?.loadDeferred();
         };
-        loop();
+        if (typeof window.requestIdleCallback === 'function') {
+          const id = window.requestIdleCallback(alternate, { timeout: 1800 });
+          cancelAlternate = () => window.cancelIdleCallback(id);
+        } else {
+          const id = window.setTimeout(alternate, 350);
+          cancelAlternate = () => window.clearTimeout(id);
+        }
       })
       .catch(() => {
         if (live) setFailed(true);
       });
     return () => {
       live = false;
+      document.removeEventListener('visibilitychange', visibility);
+      window.clearTimeout(wake);
+      cancelAlternate?.();
       cancelAnimationFrame(raf);
-      roll(0);
+      cancelAnimationFrame(inputFrame.current);
+      inputFrame.current = 0;
+      pendingInput.current = null;
+      stopSounds();
+      if (import.meta.env.DEV) delete (window as unknown as { __petanqueCourt?: CourtScene }).__petanqueCourt;
       court?.dispose();
       courtRef.current = null;
     };
-  }, []);
+  }, [phone]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -169,6 +203,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
   useEffect(() => {
     if (canAim) return;
     drag.current = null;
+    pendingInput.current = null;
     courtRef.current?.setAim(null, false);
     onAim(null);
   }, [canAim, onAim]);
@@ -177,12 +212,32 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
     if (!placing) courtRef.current?.setPlace(null, true);
   }, [placing]);
 
+  const queueInput = useCallback((action: () => void): void => {
+    pendingInput.current = action;
+    if (inputFrame.current) return;
+    const update = (now: number): void => {
+      if (phone && now - lastInput.current < 32 && pendingInput.current) {
+        inputFrame.current = requestAnimationFrame(update);
+        return;
+      }
+      inputFrame.current = 0;
+      lastInput.current = now;
+      pendingInput.current?.();
+      pendingInput.current = null;
+    };
+    inputFrame.current = requestAnimationFrame(update);
+  }, [phone]);
+
   const watched = t.watchedAim;
   useEffect(() => {
     const court = courtRef.current;
     if (!court || canAim || !mene) return;
-    court.setAim(watched ? previewOf(watched, mene.circle) : null, watched?.kind === 'shoot');
-  }, [canAim, loaded, mene, watched]);
+    if (watched) queueInput(() => court.setAim(previewOf(watched, mene.circle), watched.kind === 'shoot'));
+    else court.setAim(null, false);
+    return () => {
+      pendingInput.current = null;
+    };
+  }, [canAim, loaded, mene, queueInput, watched]);
 
   const baseYaw = useCallback((): number => {
     if (!mene) return 0;
@@ -210,7 +265,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (!canAim || !loaded) return;
     if (event.button !== 0 && event.pointerType === 'mouse') return;
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, aim: null, moved: 0 };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, aim: null, height: Math.max(1, event.currentTarget.clientHeight) };
     event.currentTarget.setPointerCapture(event.pointerId);
     if (placing) {
       const { point, valid } = placePoint(event);
@@ -222,30 +277,30 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
     const court = courtRef.current;
     if (!court || !canAim || !mene) return;
     if (placing) {
-      const { point, valid } = placePoint(event);
-      court.setPlace(point, valid);
-      if (drag.current?.id === event.pointerId) drag.current.moved = Math.max(drag.current.moved, Math.hypot(event.clientX - drag.current.x, event.clientY - drag.current.y));
+      queueInput(() => {
+        const { point, valid } = placePoint(event);
+        court.setPlace(point, valid);
+      });
       return;
     }
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return;
-    const height = hostRef.current?.clientHeight ?? 600;
-    const aim = aimFrom(event.clientX - current.x, event.clientY - current.y, height);
+    const aim = aimFrom(event.clientX - current.x, event.clientY - current.y, current.height);
+    if (!aim && !current.aim) return;
     current.aim = aim;
-    if (!aim) {
-      court.setAim(null, false);
-      onAim(null);
-      return;
-    }
-    court.setAim(previewOf(aim, mene.circle), aim.kind === 'shoot');
-    onAim({ dist: aim.dist, kind: aim.kind });
-    t.shareAim(aim);
+    queueInput(() => {
+      if (current !== drag.current) return;
+      court.setAim(aim ? previewOf(aim, mene.circle) : null, aim?.kind === 'shoot');
+      onAim(aim ? { dist: aim.dist, kind: aim.kind } : null);
+      t.shareAim(aim);
+    });
   };
 
   const finishDrag = (event: React.PointerEvent<HTMLDivElement>, cancel: boolean): void => {
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return;
     drag.current = null;
+    pendingInput.current = null;
     const court = courtRef.current;
     if (placing) {
       if (cancel || !court) return;
@@ -281,6 +336,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
       const court = courtRef.current;
       if (event.key === 'Escape' && (drag.current || keyAim.current)) {
         drag.current = null;
+        pendingInput.current = null;
         keyAim.current = null;
         court?.setAim(null, false);
         onAim(null);
@@ -302,6 +358,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
       else if (event.key === 'ArrowDown') next = { ...base, dist: Math.max(0.8, base.dist - 0.04 * step) };
       else if ((event.key === 'Enter' || event.key === ' ') && keyAim.current) {
         event.preventDefault();
+        pendingInput.current = null;
         const aim = { ...keyAim.current, kind: throwKind };
         keyAim.current = null;
         court.setAim(null, false);
@@ -315,7 +372,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
       event.preventDefault();
       next = { ...next, kind: throwKind };
       keyAim.current = next;
-      court.setAim(previewOf(next, c), next.kind === 'shoot');
+      queueInput(() => court.setAim(previewOf(next, c), next.kind === 'shoot'));
       onAim({ dist: next.dist, kind: next.kind });
       t.shareAim(next);
     };
@@ -323,7 +380,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
     return () => {
       window.removeEventListener('keydown', keys);
     };
-  }, [baseYaw, mene, onAim, t]);
+  }, [baseYaw, mene, onAim, queueInput, t]);
 
   useEffect(() => {
     const aim = keyAim.current;
@@ -331,9 +388,9 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
     if (!aim || !court || !mene || !canAim) return;
     const next = { ...aim, kind: turn?.act === 'jack' ? 'jack' : kind } satisfies Aim;
     keyAim.current = next;
-    court.setAim(previewOf(next, mene.circle), next.kind === 'shoot');
+    queueInput(() => court.setAim(previewOf(next, mene.circle), next.kind === 'shoot'));
     onAim({ dist: next.dist, kind: next.kind });
-  }, [canAim, kind, mene, onAim, turn?.act]);
+  }, [canAim, kind, mene, onAim, queueInput, turn?.act]);
 
   const showLabels = (measure || (done && settled)) && !ended && loaded && mene !== null && mene.jack !== null && !mene.jackOut;
   const labels = useMemo((): Label[] => {
@@ -353,9 +410,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
 
   useEffect(() => {
     if (labels.length === 0) return;
-    let raf = 0;
     const update = (): void => {
-      raf = requestAnimationFrame(update);
       const court = courtRef.current;
       const view = court?.displayed();
       const svg = svgRef.current;
@@ -375,9 +430,10 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onAim, 
         line.setAttribute('y2', String(at.y));
       }
     };
+    measureRef.current = update;
     update();
     return () => {
-      cancelAnimationFrame(raf);
+      measureRef.current = null;
     };
   }, [labels]);
 

@@ -24,19 +24,22 @@ export interface SimBody {
 
 export interface Track {
   id: number;
-  from: number;
+  ticks: number[];
   pts: number[];
 }
 
 export type EventKind = 'land' | 'hit' | 'wood' | 'wall' | 'out';
 
 export interface SimEvent {
-  f: number;
   k: EventKind;
+  tick: number;
   id: number;
   s: number;
   x: number;
   y: number;
+  z: number;
+  vx: number;
+  vy: number;
 }
 
 export interface Final {
@@ -55,12 +58,13 @@ export interface SimResult {
 }
 
 const G = 9.81;
-const STEP = 1 / 480;
+export const HZ = 480;
+const STEP = 1 / HZ;
 const SAMPLE = 16;
-export const FPS = 30;
+export const FPS = HZ / SAMPLE;
 export const WALL_X = 9.2;
 export const WALL_Y = 3.4;
-const MAX_STEPS = 480 * 14;
+const MAX_STEPS = HZ * 14;
 const BOULE_M = 0.7;
 const JACK_M = 0.018;
 const REST_SPEED = 0.025;
@@ -74,21 +78,20 @@ interface KindInfo {
 const KINDS: Record<Kind, KindInfo> = {
   jack: { angle: 0.6, height: 0.75 },
   roll: { angle: 0.1, height: 0.32 },
-  half: { angle: 0.72, height: 0.72 },
+  half: { angle: 0.57, height: 0.72 },
   high: { angle: 1.1, height: 1.0 },
   shoot: { angle: 0.4, height: 1.15 },
 };
 
 interface Grip {
-  restitution: number;
   roll: number;
   plough: number;
   slide: number;
   wobble: number;
 }
 
-const BOULE_GRIP: Grip = { restitution: 0.16, roll: 1.15, plough: 0.06, slide: 5.5, wobble: 0.012 };
-const JACK_GRIP: Grip = { restitution: 0.26, roll: 1.7, plough: 0.16, slide: 4.2, wobble: 0.025 };
+const BOULE_GRIP: Grip = { roll: 1.15, plough: 0.06, slide: 5.5, wobble: 0.012 };
+const JACK_GRIP: Grip = { roll: 1.7, plough: 0.16, slide: 4.2, wobble: 0.025 };
 
 type Mode = 0 | 1 | 2 | 3;
 const AIR: Mode = 0;
@@ -111,8 +114,9 @@ interface State {
   slideTo: number;
   dead: boolean;
   moved: boolean;
-  from: number;
+  ticks: number[];
   pts: number[];
+  pinned: number;
   outAt: Point | null;
 }
 
@@ -144,8 +148,9 @@ function body(id: number, jack: boolean, x: number, y: number): State {
     slideTo: 0,
     dead: false,
     moved: false,
-    from: 0,
+    ticks: [],
     pts: [],
+    pinned: -1,
     outAt: null,
   };
 }
@@ -172,32 +177,69 @@ function launchFrom(kind: Kind, yaw: number, origin: Point, speed: number, r: nu
   };
 }
 
-const speedTables = new Map<Kind, Map<number, number>>();
+const terrainRandom = rng(4039);
+const terrain = Float32Array.from({ length: 256 * 256 }, () => terrainRandom() * 2 - 1);
 
-function nominalStop(kind: Kind, speed: number): number {
-  const r = kind === 'jack' ? JACK_R : BOULE_R;
-  const launch = launchFrom(kind, 0, { x: 0, y: 0 }, speed, r);
-  const result = simulate([], launch, 0, 1, { noise: false, walls: false, sample: false });
-  return result.final[0]?.x ?? 0;
+export function gravel(x: number, y: number, scale = 0.075): number {
+  const u = x / scale;
+  const v = y / scale;
+  const i = Math.floor(u);
+  const j = Math.floor(v);
+  const a = i & 255;
+  const b = (i + 1) & 255;
+  const c = (j & 255) << 8;
+  const d = ((j + 1) & 255) << 8;
+  const tx = u - i;
+  const top = (terrain[c + a] ?? 0) * (1 - tx) + (terrain[c + b] ?? 0) * tx;
+  const bottom = (terrain[d + a] ?? 0) * (1 - tx) + (terrain[d + b] ?? 0) * tx;
+  return top + (bottom - top) * (v - j);
 }
 
+function rebound(vn: number, vh: number, jack: boolean, firmness: number, variation: number): { keep: number; bounce: number } {
+  const steep = vn / (vn + vh + 1e-9);
+  const t = Math.max(0, Math.min(1, (steep - 0.18) / 0.62));
+  const loss = t * (0.75 + 0.25 * t) * (0.95 + 0.1 * t * t + 0.04 * variation - 0.025 * firmness);
+  const restitution = jack ? 0.26 : Math.max(0.065, 0.19 - 0.06 * t - 0.006 * vn);
+  const bounce = vn * restitution * (1 + 0.08 * firmness);
+  return { keep: Math.max(0, 1 - loss), bounce: bounce * bounce > 2 * G * 0.004 ? bounce : 0 };
+}
+
+function nominalStop(kind: Kind, speed: number): number {
+  const jack = kind === 'jack';
+  const { angle, height } = KINDS[kind];
+  const { roll, plough } = jack ? JACK_GRIP : BOULE_GRIP;
+  let flat = speed * Math.cos(angle);
+  const up = speed * Math.sin(angle);
+  let down = Math.sqrt(up * up + 2 * G * (height - (jack ? JACK_R : BOULE_R)));
+  let distance = RELEASE_AHEAD + (flat * (up + down)) / G;
+  while (down > 0) {
+    const { keep, bounce } = rebound(down, flat, jack, 0, 0);
+    flat *= keep;
+    distance += (flat * 2 * bounce) / G;
+    down = bounce;
+  }
+  return distance + Math.log1p((plough * flat * flat) / roll) / (2 * plough);
+}
+
+const speedTables = new Map<Kind, Float64Array>();
+const SPEED_STEP = 0.05;
+
 function stopSpeed(kind: Kind, dist: number): number {
-  const table = speedTables.get(kind) ?? new Map<number, number>();
-  speedTables.set(kind, table);
-  const key = Math.round(Math.max(0.6, Math.min(18, dist)) * 50);
-  const known = table.get(key);
-  if (known !== undefined) return known;
-  const target = key / 50;
-  let low = 0.2;
-  let high = 16;
-  for (let index = 0; index < 24; index++) {
-    const mid = (low + high) / 2;
-    if (nominalStop(kind, mid) < target) low = mid;
+  let table = speedTables.get(kind);
+  if (!table) {
+    table = Float64Array.from({ length: 321 }, (_, index) => nominalStop(kind, index * SPEED_STEP));
+    speedTables.set(kind, table);
+  }
+  let low = 0;
+  let high = table.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if ((table[mid] ?? 0) < dist) low = mid;
     else high = mid;
   }
-  const speed = (low + high) / 2;
-  table.set(key, speed);
-  return speed;
+  const start = table[low] ?? 0;
+  const end = table[high] ?? dist;
+  return (low + Math.min(1, (dist - start) / Math.max(1e-6, end - start))) * SPEED_STEP;
 }
 
 export function launchFor(aim: Aim, circle: Circle): Launch {
@@ -255,71 +297,75 @@ export function simulate(bodies: readonly SimBody[], launch: Launch, seed: numbe
   states.push(thrown);
   const events: SimEvent[] = [];
   const count = states.length;
-  let frame = 0;
-  let step = 0;
+  const contacts = sample && count > 1 ? new Uint16Array(count * count) : null;
+  let tick = 0;
   const record = (state: State): void => {
-    const index = frame - state.from;
-    let have = state.pts.length / 3;
-    if (have > index) return;
+    if (!sample) return;
+    const x = mm(state.x);
+    const y = mm(state.y);
+    const z = mm(state.z);
+    const last = state.ticks.length - 1;
     const size = state.pts.length;
-    const lx = size >= 3 ? (state.pts[size - 3] ?? 0) : mm(state.x);
-    const ly = size >= 3 ? (state.pts[size - 2] ?? 0) : mm(state.y);
-    const lz = size >= 3 ? (state.pts[size - 1] ?? 0) : mm(state.z);
-    for (; have < index; have++) state.pts.push(lx, ly, lz);
-    state.pts.push(mm(state.x), mm(state.y), mm(state.z));
-  };
-  const wake = (state: State): void => {
-    if (state.moved) return;
-    state.moved = true;
-    state.from = frame;
-    if (sample) record(state);
+    if (state.ticks[last] === tick) {
+      state.pts.length -= 3;
+      for (let index = events.length - 1; index >= 0 && events[index]?.tick === tick; index--) {
+        const event = events[index];
+        if (event?.id !== state.id) continue;
+        event.x = x;
+        event.y = y;
+        event.z = z;
+      }
+    } else if (last > 0 && state.pts[size - 3] === x && state.pts[size - 2] === y && state.pts[size - 1] === z && state.pts[size - 6] === x && state.pts[size - 5] === y && state.pts[size - 4] === z && state.ticks[last] !== state.pinned) {
+      state.ticks[last] = tick;
+      return;
+    } else state.ticks.push(tick);
+    state.pts.push(x, y, z);
   };
   const emit = (k: EventKind, state: State, strength: number): void => {
     if (!sample) return;
-    events.push({ f: frame, k, id: state.id, s: Math.round(Math.min(20, strength) * 100), x: mm(state.x), y: mm(state.y) });
+    record(state);
+    state.pinned = tick;
+    events.push({ k, tick, id: state.id, s: Math.round(Math.min(20, strength) * 100), x: mm(state.x), y: mm(state.y), z: mm(state.z), vx: mm(state.vx), vy: mm(state.vy) });
   };
-  if (sample) record(thrown);
+  record(thrown);
 
-  for (; step < MAX_STEPS; step++) {
+  while (tick < MAX_STEPS) {
+    tick++;
     let active = 0;
     for (let index = 0; index < count; index++) {
       const state = states[index];
       if (!state || state.mode === REST) continue;
       active++;
       if (state.mode === AIR) {
-        state.vz -= G * STEP;
-        state.x += state.vx * STEP;
-        state.y += state.vy * STEP;
-        state.z += state.vz * STEP;
-        if (state.z <= state.r && state.vz < 0) {
+        const down = G * STEP - state.vz;
+        const landing = state.z + (state.vz - down) * STEP * 0.5 <= state.r && down > 0;
+        const vn = landing ? Math.sqrt(state.vz * state.vz + 2 * G * Math.max(0, state.z - state.r)) : down;
+        const dt = landing ? (state.vz + vn) / G : STEP;
+        state.x += state.vx * dt;
+        state.y += state.vy * dt;
+        state.z += (state.vz - vn) * dt * 0.5;
+        state.vz = -vn;
+        if (landing) {
           state.z = state.r;
-          const vn = -state.vz;
           const vh = Math.sqrt(state.vx * state.vx + state.vy * state.vy);
-          const steep = vn / (vn + vh + 1e-9);
-          let t = (steep - 0.18) / 0.62;
-          t = t < 0 ? 0 : t > 1 ? 1 : t;
-          let loss = t * (0.75 + 0.25 * t);
-          loss = loss * (0.95 + 0.05 * jitter());
-          loss = loss > 1 ? 1 : loss;
-          const keep = 1 - loss;
-          state.vx *= keep;
-          state.vy *= keep;
-          if (noise && vh > 0.05) {
-            const turn = jitter() * 0.03 * (0.3 + loss);
-            const nx = state.vx - state.vy * turn;
-            const ny = state.vy + state.vx * turn;
-            state.vx = nx;
-            state.vy = ny;
-          }
-          const bounce = vn * state.grip.restitution * (1 + 0.08 * jitter());
+          const firmness = gravel(state.x, state.y);
+          const { keep, bounce } = rebound(vn, vh, state.grip === JACK_GRIP, firmness, jitter());
           if (!state.dead && (Math.abs(state.x) > HALF_X + state.r || Math.abs(state.y) > HALF_Y + state.r)) {
             state.dead = true;
             state.outAt = { x: state.x, y: state.y };
             emit('out', state, 0);
           }
           emit('land', state, vn);
-          if (bounce > 0.35) {
-            state.vz = bounce;
+          const turn = jitter() * 0.03 * (1.3 - keep);
+          const vx = state.vx;
+          state.vx = (vx - state.vy * turn) * keep;
+          state.vy = (state.vy + vx * turn) * keep;
+          const remaining = STEP - dt;
+          state.x += state.vx * remaining;
+          state.y += state.vy * remaining;
+          if (bounce > 0) {
+            state.z += (bounce - G * remaining * 0.5) * remaining;
+            state.vz = bounce - G * remaining;
           } else {
             state.vz = 0;
             state.mode = ROLL;
@@ -333,6 +379,7 @@ export function simulate(bodies: readonly SimBody[], launch: Launch, seed: numbe
           state.vz = 0;
           state.z = state.r;
           state.mode = REST;
+          record(state);
           continue;
         }
         const grip = state.grip;
@@ -341,15 +388,18 @@ export function simulate(bodies: readonly SimBody[], launch: Launch, seed: numbe
           decel = grip.slide;
           if (speed <= state.slideTo) state.mode = ROLL;
         }
-        decel *= 1 + 0.1 * jitter();
+        const grit = gravel(state.x, state.y);
+        const patch = gravel(state.x, state.y, 0.68);
+        decel *= 1 + 0.08 * patch + 0.07 * grit;
+        if (speed < 0.25) decel *= 1 + (1 - speed / 0.25) * (0.5 - 0.4 * grit);
         let next = speed - decel * STEP;
         if (next < 0) next = 0;
         const scale = next / speed;
         state.vx *= scale;
         state.vy *= scale;
-        if (noise && next > 0) {
+        if (next > 0) {
           const travel = next * STEP;
-          const turn = jitter() * grip.wobble * Math.sqrt(travel) * (1 + 0.6 / (next + 0.4));
+          const turn = grip.wobble * (2 * grit * travel + 0.6 * jitter() * Math.sqrt(travel)) * Math.min(1, next / 0.25);
           const nx = state.vx - state.vy * turn;
           const ny = state.vy + state.vx * turn;
           state.vx = nx;
@@ -419,8 +469,18 @@ export function simulate(bodies: readonly SimBody[], launch: Launch, seed: numbe
         const steel = !(a.grip === JACK_GRIP || b.grip === JACK_GRIP);
         const restitution = steel ? 0.72 : 0.56;
         const impulse = (-(1 + restitution) * rel) / (ia + ib);
-        wake(a);
-        wake(b);
+        a.moved = true;
+        b.moved = true;
+        if (contacts) {
+          const pair = i * count + j;
+          const last = contacts[pair] ?? 0;
+          if (!last || tick - last > SAMPLE || -rel > 0.5) {
+            const incoming = a.vx * a.vx + a.vy * a.vy > b.vx * b.vx + b.vy * b.vy ? a : b;
+            emit(steel ? 'hit' : 'wood', incoming, -rel);
+            record(incoming === a ? b : a);
+          }
+          contacts[pair] = tick;
+        }
         a.vx -= impulse * nx * ia;
         a.vy -= impulse * ny * ia;
         a.vz -= impulse * nz * ia;
@@ -440,33 +500,27 @@ export function simulate(bodies: readonly SimBody[], launch: Launch, seed: numbe
             item.slideTo = flat * 0.6;
           }
         }
-        emit(steel ? 'hit' : 'wood', a.grip === JACK_GRIP ? a : b, -rel);
       }
     }
 
-    if ((step + 1) % SAMPLE === 0) {
-      frame++;
-      if (sample) {
-        for (const state of states) {
-          if (!state.moved) continue;
-          const size = state.pts.length;
-          const same = state.pts[size - 3] === mm(state.x) && state.pts[size - 2] === mm(state.y) && state.pts[size - 1] === mm(state.z);
-          if (state.mode !== REST || !same) record(state);
-        }
-      }
-    }
     if (active === 0) break;
+    if (sample && tick % SAMPLE === 0) {
+      for (const state of states) if (state.mode !== REST && state.ticks.at(-1) !== tick) record(state);
+    }
   }
 
   const tracks: Track[] = [];
   const final: Final[] = [];
   let outAt: Point | null = null;
   for (const state of states) {
-    if (state.moved && sample) tracks.push({ id: state.id, from: state.from, pts: state.pts });
+    if (state.moved && sample) {
+      if (state.pts.at(-3) !== mm(state.x) || state.pts.at(-2) !== mm(state.y) || state.pts.at(-1) !== mm(state.z)) record(state);
+      tracks.push({ id: state.id, ticks: state.ticks, pts: state.pts });
+    }
     final.push({ id: state.id, x: mm(state.x) / 1000, y: mm(state.y) / 1000, dead: state.dead });
     if (state.grip === JACK_GRIP && state.outAt) outAt = { x: mm(state.outAt.x) / 1000, y: mm(state.outAt.y) / 1000 };
   }
-  return { frames: frame + 1, tracks, events, final, outAt };
+  return { frames: Math.ceil(tick / SAMPLE), tracks, events, final, outAt };
 }
 
 export function durationMs(result: { frames: number }): number {
