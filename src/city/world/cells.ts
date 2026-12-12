@@ -7,9 +7,10 @@ export async function decodeCells(bytes: Uint8Array): Promise<BufferGeometry[]> 
   const cells: BufferGeometry[] = [];
   let cursor = 0;
   while (cursor < data.byteLength) {
-    const vertices = data.getUint32(cursor, true);
+    const vertices = data.getUint16(cursor, true);
+    const detail = data.getUint16(cursor + 2, true);
     const indices = data.getUint32(cursor + 4, true);
-    if (!vertices || vertices > 65535 || !indices || indices % 3 || indices > vertices * 3 || cells.length >= 64) throw new Error('Invalid Saltworks cell');
+    if (!vertices || detail > 1 || !indices || indices % 3 || indices > vertices * 3 || cells.length >= 96) throw new Error('Invalid Saltworks cell');
     let header = cursor + 8;
     cursor += 32;
     const decode = (stride: 2 | 4 | 12): ArrayBuffer => {
@@ -33,6 +34,7 @@ export async function decodeCells(bytes: Uint8Array): Promise<BufferGeometry[]> 
     geometry.setAttribute('tint', new BufferAttribute(new Uint8Array(decode(4)), 4, true));
     geometry.setIndex(new BufferAttribute(new Uint16Array(decode(2)), 1));
     geometry.computeBoundingSphere();
+    geometry.userData.nearOnly = detail === 1;
     cells.push(geometry);
   }
   if (!cells.length || cursor !== data.byteLength) throw new Error('Incomplete Saltworks geometry');
