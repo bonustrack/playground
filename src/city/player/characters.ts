@@ -4,7 +4,6 @@ import {
   AnimationMixer,
   AnimationUtils,
   Bone,
-  BoxGeometry,
   Color,
   Group,
   Matrix4,
@@ -27,7 +26,8 @@ import {
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import gearSizes, { versions as gearVersions } from 'virtual:public-sizes/city/gear';
+import { finish, muzzleTip, prepareModel, worldGun, type Gear } from './gear';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import animationSizes, { versions as animationVersions } from 'virtual:public-sizes/city/animations';
 import characterSizes, { versions as characterVersions } from 'virtual:public-sizes/city/characters';
@@ -98,6 +98,7 @@ export interface CharacterInstance {
 }
 
 export interface CharacterAssets {
+  gear: Gear;
   template: (team: Team) => CharacterTemplate;
   teams: readonly Team[];
   topLod: number;
@@ -111,8 +112,9 @@ interface Download {
   bytes: number;
 }
 
-function download(directory: 'characters' | 'animations', name: string): Download {
+function download(directory: 'characters' | 'animations' | 'gear', name: string): Download {
   const key = `city/${directory}/${name}`;
+  if (directory === 'gear') return { name, url: `./${key}?v=${gearVersions[key] ?? '0'}`, bytes: gearSizes[key] ?? 1 };
   const sizes = directory === 'characters' ? characterSizes : animationSizes;
   const versions = directory === 'characters' ? characterVersions : animationVersions;
   return { name, url: `./${key}?v=${versions[key] ?? '0'}`, bytes: sizes[key] ?? 1 };
@@ -319,26 +321,7 @@ const PISTOL_HANDS = {
 const RIFLE_YAW = 0.75;
 const PISTOL_YAW = 0.15;
 
-function gunParts(): { rifle: BufferGeometry; pistol: BufferGeometry } {
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, tilt = 0): BufferGeometry =>
-    new BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z);
-  const rifleParts = [
-    box(0.05, 0.075, 0.4, 0, 0.055, 0.08),
-    box(0.048, 0.055, 0.22, 0, 0.045, 0.33),
-    box(0.02, 0.02, 0.18, 0, 0.06, 0.53),
-    box(0.04, 0.08, 0.22, 0, 0.035, -0.2),
-    box(0.03, 0.1, 0.04, 0, -0.035, -0.005, 0.3),
-    box(0.032, 0.12, 0.055, 0, -0.04, 0.12, -0.15),
-    box(0.028, 0.03, 0.12, 0, 0.105, 0.06),
-  ];
-  const pistolParts = [box(0.032, 0.035, 0.19, 0, 0.045, 0.05), box(0.03, 0.1, 0.045, 0, -0.015, -0.01, 0.25)];
-  const rifle = mergeGeometries(rifleParts.map((part) => part.toNonIndexed()));
-  const pistol = mergeGeometries(pistolParts.map((part) => part.toNonIndexed()));
-  for (const part of [...rifleParts, ...pistolParts]) part.dispose();
-  return { rifle, pistol };
-}
-
-function weaponRigs(scene: Object3D): Record<1 | 2, WeaponRig> {
+function weaponRigs(scene: Object3D, guns: Gear['world']): Record<1 | 2, WeaponRig> {
   scene.updateMatrixWorld(true);
   const bones = boneMap(scene);
   const at = (name: string): Vector3 => bones.get(name)?.getWorldPosition(new Vector3()) ?? new Vector3();
@@ -356,8 +339,8 @@ function weaponRigs(scene: Object3D): Record<1 | 2, WeaponRig> {
   const rifleGrip = butt.clone().add(new Vector3(0, -0.06, 0.27).applyAxisAngle(new Vector3(0, 1, 0), RIFLE_YAW));
   const pistolGrip = center.clone().add(new Vector3(-0.04, -0.12, 0.42));
   return {
-    1: make(RIFLE_YAW, rifleGrip, RIFLE_HANDS, new Vector3(0, 0.06, 0.62)),
-    2: make(PISTOL_YAW, pistolGrip, PISTOL_HANDS, new Vector3(0, 0.045, 0.145)),
+    1: make(RIFLE_YAW, rifleGrip, RIFLE_HANDS, muzzleTip(guns[1]).applyAxisAngle(new Vector3(0, 1, 0), Math.PI)),
+    2: make(PISTOL_YAW, pistolGrip, PISTOL_HANDS, muzzleTip(guns[2]).applyAxisAngle(new Vector3(0, 1, 0), Math.PI)),
   };
 }
 
@@ -410,6 +393,7 @@ export async function loadCharacters(
   renderer: WebGLRenderer,
   compact: boolean,
   teams: readonly Team[],
+  own: Team,
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ): Promise<CharacterAssets> {
@@ -418,6 +402,15 @@ export async function loadCharacters(
     : { outfit: 2048, normal: 1024, headgear: 512, skin: 1024, boots: 1024 };
   const files: Record<string, Download> = {
     animations: download('animations', 'humans.glb'),
+    arms: download('gear', `${own}-arms.glb`),
+    finish: download('gear', compact ? 'finish-small.webp' : 'finish.webp'),
+    surface: download('gear', compact ? 'surface-small.webp' : 'surface.webp'),
+    detail: download('gear', compact ? 'detail-small.webp' : 'detail.webp'),
+    burst: download('gear', 'burst.webp'),
+    rifle: download('gear', 'marlin-world.glb'),
+    pistol: download('gear', 'pebble-world.glb'),
+    marlin: download('gear', compact ? 'marlin-phone.glb' : 'marlin-view.glb'),
+    pebble: download('gear', compact ? 'pebble-phone.glb' : 'pebble-view.glb'),
     skin: download('characters', `skin-${textureSize.skin}.webp`),
     boots: download('characters', `boots-${textureSize.boots}.webp`),
   };
@@ -483,7 +476,7 @@ export async function loadCharacters(
       check();
       const parsed = await gltf.parseAsync(buffer(key), './city/characters/');
       parsed.scene.traverse((child) => {
-        if (!(child instanceof SkinnedMesh)) return;
+        if (!(child instanceof Mesh)) return;
         geometries.add(child.geometry);
         placeholders.add(child.material as Material);
       });
@@ -495,9 +488,12 @@ export async function loadCharacters(
     const bootsMap = await texture('boots', true);
     const boots = new MeshStandardMaterial({ map: bootsMap, roughness: 0.55, metalness: 0 });
     disposables.push(boots);
-    const guns = gunParts();
-    const gunMaterial = new MeshStandardMaterial({ color: '#3a3f45', roughness: 0.42, metalness: 0.6 });
-    disposables.push(guns.rifle, guns.pistol, gunMaterial);
+    const gunMaterial = finish(await texture('finish', true), await texture('surface', false), await texture('detail', false));
+    disposables.push(gunMaterial);
+    const world = {
+      1: prepareModel((await parseGltf('rifle')).scene, gunMaterial),
+      2: prepareModel((await parseGltf('pistol')).scene, gunMaterial),
+    };
     const templates: Partial<Record<Team, CharacterTemplate>> = {};
     for (const team of teams) {
       const lods = await parseGltf(`${team}:lods`);
@@ -545,7 +541,7 @@ export async function loadCharacters(
         fallback,
         fallbackXform: FALLBACK_XFORM[team],
         fallbackTint: team === 'breakwater' ? new Color(0.42, 0.25, 0.17) : new Color(0.46, 0.27, 0.18),
-        weapons: weaponRigs(lods.scene),
+        weapons: weaponRigs(lods.scene, world),
         hands: handFrames(lods.scene),
         fingers: fingerJoints(lods.scene),
         headForward: new Vector3(0, 0, 1).applyQuaternion(
@@ -554,13 +550,20 @@ export async function loadCharacters(
         rootUp,
       };
     }
-    for (const material of placeholders) material.dispose();
     const templateOf = (team: Team): CharacterTemplate => {
       const found = templates[team];
       if (!found) throw new Error(`character ${team} was not loaded`);
       return found;
     };
 
+    const model = async (name: string): Promise<Group> => prepareModel((await parseGltf(name)).scene, gunMaterial);
+    const gear: Gear = {
+      world,
+      view: { 1: await model('marlin'), 2: await model('pebble') },
+      arms: await model('arms'),
+      burst: await texture('burst', true),
+    };
+    for (const material of placeholders) material.dispose();
     const create = (team: Team, video: Texture): CharacterInstance => {
       const template = templateOf(team);
       const model = cloneSkinned(template.scene);
@@ -614,8 +617,8 @@ export async function loadCharacters(
         child.receiveShadow = true;
       });
       const chest = bones.get('spine_03');
-      const rifle = new Mesh(guns.rifle, gunMaterial);
-      const pistol = new Mesh(guns.pistol, gunMaterial);
+      const rifle = worldGun(gear.world[1]);
+      const pistol = worldGun(gear.world[2]);
       for (const [gun, rig] of [
         [rifle, template.weapons[1]],
         [pistol, template.weapons[2]],
@@ -675,6 +678,7 @@ export async function loadCharacters(
     };
 
     return {
+      gear,
       template: templateOf,
       teams,
       topLod: compact ? 1 : 0,

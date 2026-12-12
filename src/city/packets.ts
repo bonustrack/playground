@@ -69,6 +69,7 @@ export interface CityState extends Envelope {
   f: number;
   w: number;
   d: number;
+  r?: number;
   s?: ShotTrace[];
   c?: [number, number, number];
 }
@@ -210,7 +211,7 @@ function isShotTrace(value: unknown): value is ShotTrace {
 
 function isState(p: Record<string, unknown>): boolean {
   return (
-    keys(p, 17) &&
+    keys(p, 18) &&
     isMatchId(p.m) &&
     int(p.k, -MAX_TICK, MAX_TICK) &&
     int(p.l, 0, MAX_LIFE) &&
@@ -223,6 +224,7 @@ function isState(p: Record<string, unknown>): boolean {
     int(p.f, 0, 255) &&
     int(p.w, 1, 2) &&
     int(p.d, 0, 8) &&
+    (p.r === undefined || (int(p.r, -156, 150) && p.r !== 0 && (p.f & STATE_FLAGS.reloading) !== 0)) &&
     (p.s === undefined || (Array.isArray(p.s) && p.s.length <= MAX_SHOTS_PER_STATE && p.s.every(isShotTrace))) &&
     (p.c === undefined || triple(p.c, 0, 1000))
   );

@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3, type AnimationAction, type Bone } from 'three';
+import { mechanism } from './gear';
 import type { CharacterInstance, CharacterTemplate, ClipName } from './characters';
 
 export interface Motion {
@@ -11,6 +12,8 @@ export interface Motion {
   sprinting: boolean;
   slot: 1 | 2;
   reloading: boolean;
+  reload: number | undefined;
+  empty: boolean;
   reloadSeconds: number;
   alive: boolean;
   focus: Vector3 | null;
@@ -94,6 +97,7 @@ function approach(value: number, target: number, dt: number, seconds: number): n
 }
 
 export function createAnimator(instance: CharacterInstance, template: CharacterTemplate): Animator {
+  const parts = { 1: mechanism(instance.guns[1]), 2: mechanism(instance.guns[2]) };
   const tracks = new Map<ClipName, Track>();
   for (const [name, clip] of template.clips) {
     const action = instance.mixer.clipAction(clip);
@@ -327,7 +331,8 @@ export function createAnimator(instance: CharacterInstance, template: CharacterT
     wasReloading = motion.reloading;
     const reload = track('Pistol_Reload');
     reloadTime += (dt * reload.duration) / Math.max(0.5, motion.reloadSeconds);
-    const reloading = motion.reloading && reloadTime < reload.duration;
+    if (motion.reload !== undefined && motion.reloading) reloadTime = Math.max(0, motion.reload) * reload.duration;
+    const reloading = motion.reloading && reloadTime < reload.duration && (motion.reload ?? 0) >= 0;
     reload.time = Math.min(reload.duration - 0.01, reloadTime);
     shootTime += dt;
     const shoot = track('Pistol_Shoot');
@@ -455,6 +460,8 @@ export function createAnimator(instance: CharacterInstance, template: CharacterT
         pelvis.quaternion.premultiply(yawTurn.setFromAxisAngle(template.rootUp, legYaw * (1 - deathWeight)));
       instance.guns[1].visible = motion.slot === 1 && deathWeight < 0.5;
       instance.guns[2].visible = motion.slot === 2 && deathWeight < 0.5;
+      const progress = motion.reloading ? Math.min(1, reloadTime / track('Pistol_Reload').duration) : -1;
+      parts[motion.slot].update(motion.slot, shootTime / 0.1, progress, motion.empty);
       solveAim(motion);
       lean = approach(lean, motion.sprinting && motion.alive ? 0.21 : 0, step, 0.09);
       const chest = bones.get('spine_01');

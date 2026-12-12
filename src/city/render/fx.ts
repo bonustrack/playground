@@ -10,14 +10,18 @@ import {
   Vector3,
   type PerspectiveCamera,
   type Scene,
+  type Texture,
 } from 'three';
 import type { Owned } from '../../race/visuals';
+import { discharge } from './discharge';
+import type { CollisionWorld } from '../sim/collision';
 import type { Vec3 } from '../core/math';
 
 const TRACER_LIFE = 0.05;
 type Muzzle = () => Vec3;
 
 export interface Effects {
+  attach: (world: CollisionWorld, atlas: Texture) => void;
   tracer: (muzzle: Muzzle, end: Vec3, remote?: boolean) => void;
   impact: (x: number, y: number, z: number, axis: 0 | 1 | 2, sign: number, surface: string) => void;
   blood: (x: number, y: number, z: number) => void;
@@ -54,20 +58,16 @@ interface Particle {
 }
 
 export function createEffects(owned: Owned, scene: Scene, compact: boolean): Effects {
-  const flashMap = dot(owned, 'rgba(255,250,225,1)', 'rgba(255,170,70,0.8)');
   const tracers = Array.from({ length: compact ? 12 : 24 }, () => {
     const geometry = new PlaneGeometry();
     owned.geometries.push(geometry);
     const material = new MeshBasicMaterial({ color: '#ffe3a0', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    const flash = new Sprite(new SpriteMaterial({ map: flashMap, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-    flash.scale.setScalar(0.32);
-    owned.materials.push(material, flash.material);
+    owned.materials.push(material);
     const mesh = new Mesh(geometry, material);
-    mesh.add(flash);
     mesh.visible = false;
     mesh.frustumCulled = false;
     scene.add(mesh);
-    return { mesh, flash, muzzle: null as Muzzle | null, end: new Vector3(), life: 0 };
+    return { mesh, remote: false, muzzle: null as Muzzle | null, end: new Vector3(), life: 0 };
   });
   const origin = new Vector3();
   const start = new Vector3();
@@ -107,16 +107,21 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
   const dust = pool(compact ? 16 : 32, dot(owned, 'rgba(202,188,165,0.34)', 'rgba(175,162,145,0.09)'), false);
   const sparks = pool(compact ? 8 : 16, dot(owned, 'rgba(255,248,220,1)', 'rgba(255,170,70,0.7)'), true);
   const red = pool(compact ? 8 : 16, dot(owned, 'rgba(150,20,24,0.95)', 'rgba(110,10,14,0.55)'), false);
+  const spray = pool(compact ? 6 : 16, dot(owned, '#ffffff', 'rgba(139,210,237,0.5)'), false);
+  const chips = pool(compact ? 5 : 14, dot(owned, '#e3b07a', 'rgba(149,82,38,0.9)'), false);
+  const smoke = pool(compact ? 4 : 12, dot(owned, 'rgba(211,215,220,0.28)', 'rgba(200,201,206,0.12)'), false);
+  let firing: ReturnType<typeof discharge> | null = null;
   const holeGeometry = new PlaneGeometry(0.07, 0.07);
   owned.geometries.push(holeGeometry);
   const holeMaterial = new MeshBasicMaterial({ map: dot(owned, 'rgba(25,22,20,0.95)', 'rgba(40,36,32,0.5)'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   owned.materials.push(holeMaterial);
   const holes = Array.from({ length: compact ? 24 : 64 }, () => {
-    const mesh = new Mesh(holeGeometry, holeMaterial);
+    const mesh = new Mesh(holeGeometry, holeMaterial.clone());
+    owned.materials.push(mesh.material);
     mesh.visible = false;
     mesh.matrixAutoUpdate = false;
     scene.add(mesh);
-    return mesh;
+    return { mesh, life: 0 };
   });
   let holeIndex = 0;
   const cursors = new Map<Particle[], number>();
@@ -148,27 +153,38 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
       }
       const t = 1 - particle.life / particle.total;
       particle.sprite.position.addScaledVector(particle.velocity, dt);
-      particle.velocity.y -= dt * 2;
       particle.sprite.scale.setScalar(particle.size * (1 + particle.grow * t));
+      if (list === chips || list === spray) particle.sprite.scale.y *= 0.24;
+      particle.velocity.y -= dt * (list === smoke ? -0.22 : list === spray || list === chips ? 8 : 2);
       particle.material.opacity = list === dust ? (1 - t) ** 2 : 1 - t;
     }
   };
   const normal = new Vector3();
   return {
+    attach: (world, atlas) => {
+      firing = discharge(owned, scene, world, compact, atlas, dot(owned, '#fff9ec', 'rgba(255,162,52,0.38)'));
+    },
     tracer: (muzzle, target, remote = false) => {
       const tracer = tracers[tracerCursor];
       tracerCursor = (tracerCursor + 1) % tracers.length;
       if (!tracer) return;
       tracer.muzzle = muzzle;
       tracer.end.copy(target);
-      tracer.flash.visible = remote;
+      tracer.remote = remote;
       tracer.mesh.visible = false;
       tracer.life = TRACER_LIFE;
     },
     impact: (x, y, z, axis, sign, surface) => {
       normal.set(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0);
       if (normal.lengthSq() === 0) normal.set(0, 1, 0);
-      if (surface === 'metal') {
+      if (surface === 'water' || surface === 'wood') {
+        const wet = surface === 'water';
+        for (let i = 0; i < (compact ? 3 : 6); i++) {
+          spawn(wet ? spray : chips, x, y, z, wet ? 0.09 : 0.055, 0.4, 0,
+            normal.x + Math.random() * 2 - 1, normal.y + 0.2 + Math.random() * 2, normal.z + Math.random() * 2 - 1);
+        }
+        if (wet) return;
+      } else if (surface === 'metal') {
         spawn(sparks, x, y, z, 0.08, 0.12, 0.5, normal.x * 2, normal.y * 2 + 1, normal.z * 2);
       } else {
         for (const drift of [-0.28, 0, 0.28]) {
@@ -179,9 +195,12 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
             drift === 0 ? 0.36 : 0.24, 0.36, 2.5, normal.x * 0.1 + dx, lift, normal.z * 0.1 + dz);
         }
       }
-      const hole = holes[holeIndex];
+      const decal = holes[holeIndex];
       holeIndex = (holeIndex + 1) % holes.length;
-      if (!hole) return;
+      if (!decal) return;
+      const hole = decal.mesh;
+      decal.life = 9;
+      hole.material.opacity = 1;
       hole.position.set(x + normal.x * 0.004, y + normal.y * 0.004, z + normal.z * 0.004);
       hole.lookAt(x + normal.x, y + normal.y, z + normal.z);
       hole.rotateZ(Math.random() * Math.PI);
@@ -194,22 +213,39 @@ export function createEffects(owned: Owned, scene: Scene, compact: boolean): Eff
     update: (dt, camera, height) => {
       for (const tracer of tracers) {
         if (!tracer.muzzle) continue;
-        const { mesh, flash } = tracer;
+        const { mesh } = tracer;
         if (mesh.visible) tracer.life -= dt;
         if (tracer.life <= 0) {
           mesh.visible = false;
           tracer.muzzle = null;
           continue;
         }
-        mesh.visible = true;
         mesh.position.copy(tracer.muzzle());
+        if (!mesh.visible) {
+          const { x, y, z } = mesh.position;
+          const dx = tracer.end.x - x;
+          const dy = tracer.end.y - y;
+          const dz = tracer.end.z - z;
+          firing?.fire(x, y, z, Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)), tracer.remote ? tracer.muzzle : null);
+          spawn(smoke, x, y, z, 0.07, 0.48, 2.8, 0.06, 0.26, 0.04);
+          mesh.visible = true;
+        }
         drawTracer(mesh, tracer.end, camera, height);
-        flash.material.opacity = tracer.life / TRACER_LIFE;
-        mesh.material.opacity = flash.material.opacity * 0.85;
+        mesh.material.opacity = (tracer.life / TRACER_LIFE) * 0.85;
       }
       step(dust, dt);
       step(sparks, dt);
       step(red, dt);
+      step(smoke, dt);
+      step(chips, dt);
+      step(spray, dt);
+      firing?.update(dt);
+      for (const decal of holes) {
+        if (decal.life <= 0) continue;
+        decal.life -= dt;
+        decal.mesh.visible = decal.life > 0;
+        decal.mesh.material.opacity = Math.max(0, Math.min(1, decal.life / 1.5));
+      }
     },
   };
 }

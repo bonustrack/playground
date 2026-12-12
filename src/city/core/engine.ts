@@ -244,7 +244,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     const sim = local.sim;
     const spec = weaponIn(sim.slot);
     for (const outcome of result.results) {
-      viewmodel.fire();
+      const [pitch, yaw] = recoilAt(spec, sim.spray - 1);
+      viewmodel.fire(pitch * RADIANS_PER_TURN, -yaw * RADIANS_PER_TURN);
       localBody?.fire();
       audio.shot(spec.sound, null);
       if (sim.viewTicks > 0 && localBody) fx.tracer(localBody.muzzle, outcome, true);
@@ -376,19 +377,19 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     const renderTick = tick + alpha - INTERP_TICKS;
     const bodiesAt = performance.now();
     remotes.update(renderTick, dt, camera);
+    const reload = sim.reloadUntil > 0 ? 1 - (sim.reloadUntil - tick - alpha) / spec.reloadTicks : -1;
     if (localBody) {
       const dead = !sim.alive && sim.life > 0;
       const visible = dead || (blend > 0 && Math.hypot(camera.position.x - x, camera.position.y - y - eyeHeight(duck), camera.position.z - z) > 0.62);
       localBody.root.visible = visible;
       localBody.pose({
         x, y, z, vx: sim.vx, vz: sim.vz, yaw: toRadians(sim.yaw), pitch: toRadians(sim.pitch), duck,
-        grounded: sim.grounded, sprinting: sim.sprinting, slot: sim.slot, reloading: sim.reloadUntil > 0, alive: !dead,
+        reload, empty: sim.ammo[sim.slot].mag === 0, grounded: sim.grounded, sprinting: sim.sprinting, slot: sim.slot, reloading: sim.reloadUntil > 0, alive: !dead,
         freeLook: viewMode === 'third' && !local.aiming && tick - sim.lastShotTick > 18 && !input.held('fire'),
       }, { lod: compact ? 1 : 0, animate: visible, seen: visible, focus: null }, dt);
     }
     const bodiesMs = performance.now() - bodiesAt;
     const speed = Math.hypot(sim.vx, sim.vz);
-    const reload = sim.reloadUntil > 0 ? 1 - (sim.reloadUntil - tick - alpha) / spec.reloadTicks : -1;
     const equip = tick < sim.switchUntil ? 1 - (sim.switchUntil - tick - alpha) / spec.equipTicks : -1;
     viewmodel.update({
       slot: sim.slot,
@@ -400,6 +401,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       turnY: (input.look.pitch - lastLookPitch) / Math.max(dt, 0.001),
       aiming: aimBlend,
       reload,
+      empty: sim.ammo[sim.slot].mag === 0,
       equip,
       alive: sim.alive,
     });
@@ -440,6 +442,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       pipeline.renderer,
       compact,
       looksOf(config),
+      lookOf(config, session.myId),
       (fraction) => {
         if (!stopped) options.onProgress(0.5 + fraction * 0.2, 'Loading the players');
       },
@@ -450,6 +453,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       return;
     }
     characters = assets;
+    viewmodel.attach(assets.gear);
+    fx.attach(world, assets.gear.burst);
     remotes.attach(assets);
     localBody = createBody(assets, lookOf(config, session.myId), faces.feed(session.myId));
     localBody.root.visible = false;
@@ -475,6 +480,10 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     const hook = {
       view: () => ({ mode: viewMode, position: camera.position.toArray(), fov: camera.fov, reach: local.sim.reach, aiming: local.aiming }),
       toggleView: () => input.tap('view'),
+      gear: () => {
+        const { sim } = local;
+        return { reloadUntil: sim.reloadUntil, equipUntil: sim.switchUntil, lastShot: sim.lastShotTick, empty: sim.ammo[sim.slot].mag === 0 };
+      },
       tick: () => tick,
       lastShot: () => lastShot,
       phase: () => session.store.get().phase,

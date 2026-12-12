@@ -21,6 +21,8 @@ export interface BodyPose {
   freeLook?: boolean;
   slot: WeaponSlot;
   reloading: boolean;
+  reload?: number | undefined;
+  empty?: boolean;
   alive: boolean;
 }
 
@@ -68,7 +70,7 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
   let facing: number | null = null;
   let slot: WeaponSlot = 1;
   let fired = false;
-  const motion: Motion = { vx: 0, vz: 0, yaw: 0, pitch: 0, duck: 0, grounded: true, sprinting: false, slot: 1, reloading: false, reloadSeconds: 1, alive: true, focus: null };
+  const motion: Motion = { vx: 0, vz: 0, yaw: 0, pitch: 0, duck: 0, grounded: true, sprinting: false, slot: 1, reloading: false, reload: undefined, empty: false, reloadSeconds: 1, alive: true, focus: null };
 
   return {
     root: instance.root,
@@ -110,6 +112,8 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
       motion.sprinting = pose.sprinting === true;
       motion.slot = pose.slot;
       motion.reloading = pose.reloading;
+      motion.reload = pose.reload;
+      motion.empty = !!pose.empty;
       motion.reloadSeconds = weaponIn(pose.slot).reloadTicks / 60;
       motion.alive = pose.alive;
       motion.focus = view.focus;

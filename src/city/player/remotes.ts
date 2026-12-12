@@ -1,7 +1,7 @@
 import type { PerspectiveCamera } from 'three';
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import type { GameContext } from '../core/context';
-import { hullBlocked } from '../sim/collision';
+import { hullBlocked, raycast } from '../sim/collision';
 import { STATE_FLAGS, type CityState } from '../packets';
 import { eyeHeight } from '../sim/movement';
 import type { ShotTarget } from '../sim/combat';
@@ -25,6 +25,8 @@ export interface Snapshot {
   pitch: number;
   duck: number;
   flags: number;
+  reloadEnd: number;
+  empty: boolean;
   slot: WeaponSlot;
   life: number;
 }
@@ -149,6 +151,8 @@ export function createRemotes(ctx: GameContext): Remotes {
         pitch: packet.a[1],
         duck: packet.d,
         flags: packet.f,
+        reloadEnd: packet.r ? packet.k + Math.abs(packet.r) : 0,
+        empty: (packet.r ?? 0) < 0,
         slot: packet.w === 2 ? 2 : 1,
         life: packet.l,
       };
@@ -200,6 +204,10 @@ export function createRemotes(ctx: GameContext): Remotes {
         }
         ctx.fx.tracer(body?.muzzle ?? (() => from), { x: tx, y: ty, z: tz }, true);
         if (hit === 1) ctx.fx.blood(tx, ty, tz);
+        else {
+          const wall = raycast(ctx.world, from.x, from.y, from.z, tx - from.x, ty - from.y, tz - from.z, 1.002);
+          if (wall && Math.abs(wall.t - 1) * length < 0.08) ctx.fx.impact(tx, ty, tz, wall.axis, wall.sign, wall.box.surface);
+        }
         ctx.audio.shot(spec.sound, from);
       }
     },
@@ -281,8 +289,9 @@ export function createRemotes(ctx: GameContext): Remotes {
         const sprinting = (shown.flags & STATE_FLAGS.sprinting) !== 0;
         const grounded = (shown.flags & STATE_FLAGS.grounded) !== 0;
         const reloading = (shown.flags & STATE_FLAGS.reloading) !== 0;
+        const reload = reloading && shown.reloadEnd ? 1 - (shown.reloadEnd - renderTick) / weaponIn(shown.slot).reloadTicks : undefined;
         const freeLook = (shown.flags & STATE_FLAGS.third) !== 0 && !(shown.flags & STATE_FLAGS.aiming) && shown.k - remote.firedAt > 18;
-        body.pose({ freeLook, x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, sprinting, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
+        body.pose({ reload, empty: shown.empty, freeLook, x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, sprinting, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
         if (living && grounded && speed > 2.6 && (shown.flags & STATE_FLAGS.walking) === 0 && (shown.flags & STATE_FLAGS.crouched) === 0) {
           remote.stride += speed * dt;
           if (remote.stride > 2.6) {
