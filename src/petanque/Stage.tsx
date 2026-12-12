@@ -1,10 +1,12 @@
+import { loadTextures, releaseTextures } from './square';
+import type { FrameRate, Quality } from './quality';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CourtScene, loadTextures, releaseTextures, type CamMode, type View } from './scene';
+import { CourtScene, type CamMode, type View } from './scene';
 import { previewOf, type Aim, type Kind } from './physics';
 import { TEAM_COLORS } from './parts';
 import { counting, gap, jackRange, jackValid, teamOf, type Point } from './rules';
-import { roll, scheduleImpact, stopSounds } from './sounds';
+import { roll, scheduleImpact, startSounds, stopSounds } from './sounds';
 import type { Flow, Shot } from './state';
 import { pace, type PetanqueTable } from './usePetanque';
 
@@ -30,6 +32,8 @@ export interface AimInfo {
 }
 
 interface Props {
+  quality: Quality;
+  fps: FrameRate;
   t: PetanqueTable;
   kind: Kind;
   measure: boolean;
@@ -48,13 +52,26 @@ interface Label {
   best: boolean;
 }
 
-export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettled, onAim, onPlaceMiss }: Props): React.ReactElement {
+export function CourtStage({
+  quality,
+  fps,
+  t,
+  kind,
+  measure,
+  canAim,
+  onIdle,
+  onLoaded,
+  onSettled,
+  onAim,
+  onPlaceMiss,
+}: Props): React.ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const courtRef = useRef<CourtScene | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const labelRefs = useRef(new Map<number, HTMLDivElement>());
   const [loaded, setLoaded] = useState(false);
+  const [generation, setGeneration] = useState(0);
   const [failed, setFailed] = useState(false);
   const [settled, setSettled] = useState(false);
   const hooksRef = useRef({ onIdle, onLoaded, onSettled });
@@ -62,11 +79,20 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
   const inputFrame = useRef(0);
   const pendingInput = useRef<(() => void) | null>(null);
   const lastInput = useRef(0);
-  const initialReverse = useRef(t.game?.mene.circle.dir === -1);
+  const selected = useRef(quality);
+  const rate = useRef(fps);
+  const latestFlow = useRef(t.flow);
+  const [progress, setProgress] = useState(0);
+  useLayoutEffect(() => {
+    rate.current = fps;
+    selected.current = quality;
+    courtRef.current?.setQuality(quality);
+  }, [quality, fps]);
   const [phone] = useState(() => window.matchMedia('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) < 600);
   const drag = useRef<{ id: number; x: number; y: number; aim: Aim | null; height: number } | null>(null);
 
   useLayoutEffect(() => {
+    latestFlow.current = t.flow;
     hooksRef.current = { onIdle, onLoaded, onSettled };
   });
 
@@ -75,16 +101,26 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
     let raf = 0;
     let court: CourtScene | null = null;
     let wake = 0;
-    let cancelAlternate: (() => void) | undefined;
+    let cancelEffects: (() => void) | undefined;
     const redraw = (): void => {
       window.clearTimeout(wake);
       if (live && !raf && !document.hidden && court) raf = requestAnimationFrame(loop);
     };
-    const loop = (): void => {
+    let nextFrame = 0;
+    let interval = 1000 / rate.current;
+    const loop = (now: number): void => {
       raf = 0;
       if (!live || document.hidden || !court) return;
+      const step = 1000 / rate.current;
+      if (interval !== step || now >= nextFrame + step) nextFrame = now;
+      interval = step;
+      if (now + 0.75 < nextFrame) {
+        redraw();
+        return;
+      }
+      nextFrame += step;
       court.setPace(pace.factor);
-      const delay = court.render();
+      const delay = court.render(step);
       if (delay === 0) redraw();
       else if (delay !== null) wake = window.setTimeout(redraw, delay);
     };
@@ -93,11 +129,28 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
         stopSounds();
         cancelAnimationFrame(raf);
         raf = 0;
-      } else redraw();
+      } else {
+        if (court) startSounds();
+        redraw();
+      }
     };
+    const listen = (): void => {
+      if (court) startSounds();
+    };
+    window.addEventListener('pointerup', listen);
+    window.addEventListener('keydown', listen);
     const canvas = canvasRef.current;
+    const restore = (): void => {
+      setLoaded(false);
+      setFailed(false);
+      setProgress(0);
+      setGeneration((value) => value + 1);
+    };
+    canvas?.addEventListener('webglcontextrestored', restore);
     document.addEventListener('visibilitychange', visibility);
-    loadTextures(initialReverse.current, phone)
+    loadTextures(phone, (count, total) => {
+      if (live) setProgress(Math.floor((count / total) * 100));
+    })
       .then(async (textures) => {
         const host = hostRef.current;
         if (!live || !canvas || !host) {
@@ -119,23 +172,33 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
             },
           },
           phone,
+          selected.current,
         );
         await court.prepare();
         if (!live) return;
+        court.setQuality(selected.current);
         courtRef.current = court;
         if (import.meta.env.DEV) (window as unknown as { __petanqueCourt?: CourtScene }).__petanqueCourt = court;
         court.resize(host.clientWidth, host.clientHeight);
+        const current = latestFlow.current;
+        if (current) {
+          court.sync(viewOf(current), current.last);
+          court.render(interval);
+          nextFrame = performance.now() + interval;
+        }
+        startSounds();
+        setProgress(100);
         setLoaded(true);
         hooksRef.current.onLoaded();
-        const alternate = (): void => {
+        const deferred = (): void => {
           if (live) void court?.loadDeferred();
         };
         if (typeof window.requestIdleCallback === 'function') {
-          const id = window.requestIdleCallback(alternate, { timeout: 1800 });
-          cancelAlternate = () => window.cancelIdleCallback(id);
+          const id = window.requestIdleCallback(deferred, { timeout: 1800 });
+          cancelEffects = () => window.cancelIdleCallback(id);
         } else {
-          const id = window.setTimeout(alternate, 350);
-          cancelAlternate = () => window.clearTimeout(id);
+          const id = window.setTimeout(deferred, 350);
+          cancelEffects = () => window.clearTimeout(id);
         }
       })
       .catch(() => {
@@ -143,9 +206,12 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
       });
     return () => {
       live = false;
+      window.removeEventListener('pointerup', listen);
+      window.removeEventListener('keydown', listen);
+      canvas?.removeEventListener('webglcontextrestored', restore);
       document.removeEventListener('visibilitychange', visibility);
       window.clearTimeout(wake);
-      cancelAlternate?.();
+      cancelEffects?.();
       cancelAnimationFrame(raf);
       cancelAnimationFrame(inputFrame.current);
       inputFrame.current = 0;
@@ -155,7 +221,7 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
       court?.dispose();
       courtRef.current = null;
     };
-  }, [phone]);
+  }, [phone, generation]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -448,10 +514,40 @@ export function CourtStage({ t, kind, measure, canAim, onIdle, onLoaded, onSettl
       onPointerCancel={(event) => {
         finishDrag(event, true);
       }}
-      style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: canAim ? (placing ? 'crosshair' : 'grab') : 'default', backgroundColor: '#cdb894' }}
+      style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: canAim ? (placing ? 'crosshair' : 'grab') : 'default', backgroundColor: '#342d24' }}
     >
-      <canvas ref={canvasRef} aria-label="Pétanque court" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', opacity: loaded ? 1 : 0, transition: 'opacity 420ms ease' }} />
-      {!loaded ? <div className="pg-skeleton" aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, #8cb8e4 0%, #cdb894 46%, #c8ad83 100%)' }} /> : null}
+      <canvas
+        ref={canvasRef}
+        aria-label="Pétanque court"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          display: 'block',
+          opacity: loaded ? 1 : 0,
+          transition: 'opacity 420ms ease',
+        }}
+      />
+      {!loaded && !failed ? (
+        <div
+          role="progressbar"
+          aria-label="Loading court"
+          aria-valuenow={progress}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: '#342d24',
+            display: 'grid',
+            placeContent: 'center',
+            fontFamily: fontName.sans,
+            color: '#fff',
+            fontSize: 14,
+          }}
+        >
+          Loading court {progress}%
+        </div>
+      ) : null}
       {failed ? (
         <div role="alert" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', padding: '10px 16px', borderRadius: 12, backgroundColor: 'rgba(12,14,17,0.8)', color: '#ffffff', fontFamily: fontName.sans, fontSize: 15 }}>
           The court could not load. Check your connection and reopen the game.

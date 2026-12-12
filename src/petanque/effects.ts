@@ -1,4 +1,8 @@
 import {
+  AdditiveBlending,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Points,
   InstancedBufferAttribute,
   InstancedMesh,
   MeshBasicMaterial,
@@ -16,7 +20,7 @@ import {
 import { rng, WALL_X, WALL_Y, type SimEvent } from './physics';
 import { BOULE_R, JACK_R } from './rules';
 
-export const SUN = new Vector3(0.42, 0.62, -0.66).normalize();
+export const SUN = new Vector3(-0.69, 0.94, -0.83).normalize();
 const groundAngle = -Math.PI / 2;
 const azimuth = Math.atan2(-SUN.z, SUN.x);
 const markLimit = 24;
@@ -37,19 +41,41 @@ const MARK_CELLS = [
   [0.5, 0, -0.25],
 ] as const;
 
-const CANOPY_GLSL = `
+export const sunlight = `
 uniform sampler2D canopyMap;
-varying vec3 vLeafPos;
-float leafShade() {
-  vec2 at = vLeafPos.xz + (7.0 - vLeafPos.y) * vec2(${(SUN.x / SUN.y).toFixed(4)}, ${(SUN.z / SUN.y).toFixed(4)});
-  float light = texture2D(canopyMap, at / 12.0 + vec2(0.13, 0.41)).r;
-  float edge = smoothstep(1.4, 5.0, abs(vLeafPos.z));
-  return mix(1.0, light, 0.62 + 0.3 * edge);
+uniform vec2 penumbra;
+vec2 sunUV(vec3 p) {
+  return .5+(p.xz-p.y*vec2(${(SUN.x / SUN.y).toFixed(6)},${(SUN.z / SUN.y).toFixed(6)}))/vec2(48.,32.);
+}
+float blocker(vec2 uv) {
+  return texture2D(canopyMap,uv).g*12.75;
+}
+float visibilityAt(vec3 p){
+  vec2 uv=sunUV(p);
+  float shade=texture2D(canopyMap,uv).r;
+  if(p.y<.18)return shade;
+  vec2 radius=penumbra*.67;
+  vec4 depth=vec4(blocker(uv+radius),blocker(uv-radius),blocker(uv+vec2(radius.x,-radius.y)),blocker(uv+vec2(-radius.x,radius.y)));
+  return mix(shade,dot(vec4(.25),1.-smoothstep(p.y+.035,p.y+.145,depth)),smoothstep(.18,1.45,p.y));
 }
 `;
 
-export function withCanopy(material: MeshStandardMaterial, canopy: Texture, key: string, extra?: (shader: WebGLProgramParametersWithUniforms) => void): void {
+const CANOPY_GLSL = `
+${sunlight}
+varying vec3 vLeafPos;
+float leafShade() {
+  return visibilityAt(vLeafPos);
+}
+`;
+
+export function withCanopy(
+  material: MeshStandardMaterial,
+  canopy: Texture,
+  key: string,
+  extra?: (shader: WebGLProgramParametersWithUniforms) => void,
+): void {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.penumbra = { value: canopy.userData.texel };
     shader.uniforms.canopyMap = { value: canopy };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;')
@@ -116,7 +142,7 @@ export class CourtEffects {
           float radius = length(offset);
           float shade = profile.x < 0.0 ? 1.0 : 1.0 - smoothstep(profile.x, 1.0, radius);
           float transmission = 1.0 - shade * profile.y;
-          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - pow(transmission, 1.0 / 2.2));
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - transmission);
         }`,
     }),
     48,
@@ -126,9 +152,42 @@ export class CourtEffects {
   private readonly marks: InstancedMesh;
   private markIndex = 0;
   private readonly puffs: Puff[] = [];
+  private readonly time = { value: 0 };
   private readonly right = new Vector3();
 
   constructor(scene: Scene, canopy: Texture) {
+    const random = rng(17641);
+    const motes = new BufferGeometry();
+    const points = [];
+    for (let i = 0; i < 2050; i++) points.push(random() * 30 - 15, random() * 6, random() * 16 - 8);
+    motes.setAttribute('position', new Float32BufferAttribute(points, 3));
+    scene.add(
+      new Points(
+        motes,
+        new ShaderMaterial({
+          depthWrite: false,
+          transparent: true,
+          blending: AdditiveBlending,
+          uniforms: { time: this.time, canopyMap: { value: canopy }, penumbra: { value: canopy.userData.texel } },
+          vertexShader: `
+        uniform float time;
+        varying float power;
+        ${sunlight}
+        void main(){
+          vec3 p=position+.16*vec3(sin(position.x+time),sin(position.z*13.+time*.4),cos(position.y+time*.5));
+          vec4 view=modelViewMatrix*vec4(p,1.);
+          power=step(blocker(sunUV(p)),p.y+.02)*smoothstep(.5,1.6,-view.z)*(1.-smoothstep(3.,15.,-view.z));
+          gl_PointSize=clamp(10./max(1.,-view.z),1.,3.);
+          gl_Position=projectionMatrix*view;
+        }`,
+          fragmentShader: `
+        varying float power;
+        void main(){
+          gl_FragColor=vec4(1.,.81,.44,power*.48*(1.-smoothstep(.1,.5,length(gl_PointCoord-.5))));
+        }`,
+        }),
+      ),
+    );
     const dustMaterial = new MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, fog: false });
     dustMaterial.onBeforeCompile = sprites;
     dustMaterial.customProgramCacheKey = () => 'pq-dust';
@@ -182,7 +241,7 @@ export class CourtEffects {
       if (contact > 0) this.shadow(x, z, 3.2 * r, 3.2 * r, 0, 0, 0.87 * contact * contact);
       const blur = 0.003 + 0.009 * lift;
       const edge = Math.max(0, (r - blur) / (r + blur));
-      const alpha = (0.68 * mesh.scale.x) / (1 + 0.42 * lift);
+      const alpha = (0.56 * mesh.scale.x) / (1 + 0.42 * lift);
       this.shadow(x - (y * SUN.x) / SUN.y, z - (y * SUN.z) / SUN.y, 2 * (r / SUN.y + blur), 2 * (r + blur), azimuth, edge, alpha);
     }
     this.shape.needsUpdate = true;
@@ -240,6 +299,7 @@ export class CourtEffects {
 
   update(now: number, camera: Camera, limit: number): boolean {
     const sprite = this.dust.geometry.getAttribute('sprite') as InstancedBufferAttribute;
+    this.time.value = now * 0.00043;
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion);
     let count = 0;
     for (const puff of this.puffs) {

@@ -1,4 +1,5 @@
 import { runningAudio } from '../sound';
+import { squareAudio } from './ambience';
 import type { SimEvent } from './physics';
 
 const MUTE_KEY = 'petanque.muted';
@@ -18,11 +19,20 @@ export function isMuted(): boolean {
 export function setMuted(next: boolean): void {
   muted = next;
   if (next) stopSounds();
+
   try {
     localStorage.setItem(MUTE_KEY, next ? '1' : '0');
   } catch {
     return;
   }
+}
+
+let silenceSquare: (() => void) | undefined;
+let rollBuffer: AudioBuffer | null = null;
+
+export function startSounds(): void {
+  const audio = ready();
+  if (audio && master && compressor && !silenceSquare) silenceSquare = squareAudio(audio, master, compressor);
 }
 
 let context: AudioContext | null = null;
@@ -45,6 +55,9 @@ function stopRolling(): void {
 
 export function stopSounds(): void {
   stopRolling();
+  silenceSquare?.();
+  silenceSquare = undefined;
+  rollBuffer = null;
   master?.disconnect();
   compressor?.disconnect();
   master = null;
@@ -68,11 +81,16 @@ function ready(): AudioContext | null {
     master.connect(compressor).connect(audio.destination);
     noise = audio.createBuffer(1, audio.sampleRate * 0.5, audio.sampleRate);
     const data = noise.getChannelData(0);
+    rollBuffer = audio.createBuffer(1, audio.sampleRate * 0.5, audio.sampleRate);
+    const rumble = rollBuffer.getChannelData(0);
+    let peak = 0;
     let brown = 0;
     for (let index = 0; index < data.length; index++) {
       const white = Math.random() * 2 - 1;
       brown = (brown + 0.04 * white) / 1.04;
       data[index] = white * 0.6 + brown * 2.4;
+      peak = Math.random() < 130 / audio.sampleRate ? Math.random() ** 2 : peak * 0.989;
+      rumble[index] = (white * 0.5 + brown * 3) * (0.31 + peak * 2.54);
     }
   }
   return audio;
@@ -118,7 +136,9 @@ function ring(audio: AudioContext, at: number, partials: readonly (readonly [num
 }
 
 const STEEL = [
-  [2310, 1, 0.32],
+  [873, 0.48, 0.094],
+  [2310, 0.92, 0.29],
+  [2364, 0.3, 0.157],
   [3710, 0.7, 0.22],
   [5480, 0.45, 0.14],
   [7920, 0.25, 0.08],
@@ -134,6 +154,7 @@ const WOOD = [
 function playClack(audio: AudioContext, at: number, speed: number): void {
   const volume = Math.min(0.42, 0.05 + speed * 0.06);
   ring(audio, at, STEEL, volume);
+  grains(audio, at, { count: 2, spread: 0.003, gain: volume, frequency: 780, q: 1.25, length: 0.048 });
   grains(audio, at, { count: 2, spread: 0.004, gain: volume * 0.8, frequency: 4200, q: 0.8, length: 0.02 });
 }
 
@@ -144,7 +165,23 @@ function playKnock(audio: AudioContext, at: number, speed: number): void {
 
 function playLand(audio: AudioContext, at: number, speed: number, jack: boolean): void {
   const volume = Math.min(0.5, (jack ? 0.03 : 0.07) + speed * (jack ? 0.012 : 0.035));
-  grains(audio, at, { count: jack ? 5 : 12, spread: 0.05 + speed * 0.008, gain: volume, frequency: jack ? 2600 : 1500, q: 1.1, length: 0.035 });
+  grains(audio, at, {
+    count: jack ? 5 : 12,
+    spread: 0.05 + speed * 0.008,
+    gain: volume,
+    frequency: jack ? 2600 : 1500,
+    q: 1.1,
+    length: 0.035,
+  });
+  if (!jack)
+    grains(audio, at + 0.015, {
+      count: Math.min(8, Math.ceil(speed)),
+      spread: 0.136,
+      gain: volume * 0.64,
+      frequency: 3820,
+      q: 1.5,
+      length: 0.022,
+    });
   if (!jack) grains(audio, at, { count: 2, spread: 0.01, gain: volume * 1.1, frequency: 260, q: 0.7, length: 0.12 });
 }
 
@@ -180,7 +217,7 @@ export function roll(speed: number): void {
   if (!rolling) {
     if (speed <= 0) return;
     const source = audio.createBufferSource();
-    source.buffer = noise;
+    source.buffer = rollBuffer;
     source.loop = true;
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
@@ -200,6 +237,7 @@ export function roll(speed: number): void {
     silence = undefined;
   }
   const level = muted ? 0 : Math.min(0.2, speed * 0.045);
+  rolling.source.playbackRate.setTargetAtTime(0.48 + Math.min(6, speed) * 0.19, audio.currentTime, 0.055);
   rolling.gain.gain.setTargetAtTime(level, audio.currentTime, 0.05);
   rolling.filter.frequency.setTargetAtTime(500 + Math.min(6, speed) * 210, audio.currentTime, 0.08);
 }

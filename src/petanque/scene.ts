@@ -1,5 +1,4 @@
 import {
-  ACESFilmicToneMapping,
   AmbientLight,
   BoxGeometry,
   BufferAttribute,
@@ -15,32 +14,34 @@ import {
   HemisphereLight,
   Mesh,
   MeshBasicMaterial,
-  NoColorSpace,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   Plane,
   PlaneGeometry,
-  PMREMGenerator,
+  CubeCamera,
+  HalfFloatType,
+  LinearMipmapLinearFilter,
   Points,
   PointsMaterial,
   Quaternion,
-  RepeatWrapping,
   RingGeometry,
   Scene,
   SphereGeometry,
   SRGBColorSpace,
   Texture,
-  TextureLoader,
   TorusGeometry,
-  Vector2,
   Vector3,
   WebGLRenderer,
-  type WebGLCubeRenderTarget,
+  WebGLCubeRenderTarget,
   type Material,
 } from 'three';
+import { addSquare, load, type Textures } from './square';
+import { finishSurface, groundMaterial, steel, tread } from './surfaces';
+import { Lens } from './light';
+import type { Quality } from './quality';
 import { CourtEffects, SUN, withCanopy } from './effects';
-import { durationMs, gravel, HZ, rng, WALL_X, WALL_Y, type Preview, type SimEvent, type Track } from './physics';
+import { durationMs, gravel, HZ, WALL_X, WALL_Y, type Preview, type SimEvent, type Track } from './physics';
 import { BOULE_R, HALF_X, HALF_Y, JACK_EDGE, JACK_R, slotOf, teamOf, type Circle, type Point, type Team } from './rules';
 import type { Shot } from './state';
 
@@ -72,60 +73,6 @@ export interface CourtHooks {
   idle: (idle: boolean) => void;
 }
 
-export interface Textures {
-  gravel: Texture;
-  height: Texture | null;
-  wear: Texture;
-  canopy: Texture;
-  square: Texture;
-  reverse: boolean;
-  bark: Texture;
-  root: Texture;
-  timber: Texture;
-  jack: Texture;
-}
-
-export const TEXTURE_URLS = {
-  gravel: './petanque/court/gravel.webp',
-  height: './petanque/court/gravel-height.webp',
-  wear: './petanque/court/wear.webp',
-  canopy: './petanque/court/canopy.webp',
-  bark: './petanque/court/bark.webp',
-  root: './petanque/court/root.webp',
-  timber: './petanque/court/timber.webp',
-  dust: './petanque/court/dust.webp',
-  marks: './petanque/court/marks.webp',
-  squareA: './petanque/square-a.webp',
-  squareB: './petanque/square-b.webp',
-  jack: './petanque/jack.webp',
-} as const;
-
-async function load(url: string, data = false, repeat = false): Promise<Texture> {
-  const texture = await new TextureLoader().loadAsync(url);
-  texture.colorSpace = data ? NoColorSpace : SRGBColorSpace;
-  if (repeat) {
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-  }
-  return texture;
-}
-
-export function releaseTextures(textures: Textures): void {
-  for (const value of Object.values(textures)) if (value instanceof Texture) value.dispose();
-}
-
-export async function loadTextures(reverse: boolean, phone: boolean): Promise<Textures> {
-  const { gravel, height, wear, canopy, bark, root, timber, squareA, squareB, jack } = TEXTURE_URLS;
-  const loaded = await Promise.allSettled([load(gravel, false, true), load(wear, true, true), load(canopy, true, true), load(reverse ? squareB : squareA), load(bark, false, true), load(root), load(timber, false, true), load(jack), ...(phone ? [] : [load(height, true, true)])]);
-  const textures = loaded.flatMap((item) => (item.status === 'fulfilled' ? [item.value] : []));
-  const [ground, worn, shade, square, trees, roots, boards, wood, relief] = textures;
-  if (!ground || !worn || !shade || !square || !trees || !roots || !boards || !wood || textures.length !== loaded.length) {
-    for (const texture of textures) texture.dispose();
-    throw new Error('Court textures failed to load');
-  }
-  return { gravel: ground, height: relief ?? null, wear: worn, canopy: shade, square, reverse, bark: trees, root: roots, timber: boards, jack: wood };
-}
-
 function ease(t: number): number {
   const u = Math.max(0, Math.min(1, t));
   return u * u * (3 - 2 * u);
@@ -145,13 +92,10 @@ type Tier = 0 | 1 | 2;
 const HORIZON = 0.72;
 const SKY_TOP = EYE + R_BACK * (HORIZON / 3) * Math.PI;
 const LOB_SLOPE = 0.3;
-const GRAVEL_TILE = 1.5;
-const BARK_TILE = 2;
+const GRAVEL_TILE = 0.76;
 const TIMBER_TILE = 1.2;
 const BOARD_H = 0.13;
 const BOARD_T = 0.05;
-const TAU = Math.PI * 2;
-
 interface Tree {
   x: number;
   y: number;
@@ -168,8 +112,6 @@ const TREES: readonly Tree[] = [
   { x: 1.2, y: -6.1, r: 0.39, seed: 67 },
   { x: 10.2, y: -5.3, r: 0.3, seed: 79 },
 ];
-const TRUNK_RINGS = [-0.06, 0, 0.04, 0.1, 0.18, 0.3, 0.46, 0.7, 1.05, 1.6, 2.4, 3.5, 5, 7, 9.5];
-
 const three = (x: number, y: number, z = 0): Vector3 => new Vector3(x, z, -y);
 
 function radialCanvas(size: number, stops: [number, string][]): HTMLCanvasElement {
@@ -185,172 +127,17 @@ function radialCanvas(size: number, stops: [number, string][]): HTMLCanvasElemen
   return canvas;
 }
 
-function grooveCanvas(slot: number): HTMLCanvasElement {
-  const width = 512;
-  const height = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) return canvas;
-  const image = context.createImageData(width, height);
-  let seed = 11 + slot;
-  const random = (): number => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let index = 0; index < width * height; index++) {
-    const value = 150 + random() * 40;
-    image.data[index * 4] = value;
-    image.data[index * 4 + 1] = value;
-    image.data[index * 4 + 2] = value;
-    image.data[index * 4 + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  context.strokeStyle = '#ffffff';
-  context.lineWidth = 3;
-  const lats = slot === 0 ? [0.485, 0.515] : slot === 1 ? [0.36, 0.5, 0.64] : [0.5];
-  for (const v of lats) {
-    context.beginPath();
-    context.moveTo(0, v * height);
-    context.lineTo(width, v * height);
-    context.stroke();
-  }
-  if (slot === 2) {
-    for (const u of [0.125, 0.625]) {
-      context.beginPath();
-      context.moveTo(u * width, 0);
-      context.lineTo(u * width, height);
-      context.stroke();
+function releaseStaticMesh(object: Object3D): void {
+  if (!(object instanceof Mesh)) return;
+  const geometry: BufferGeometry = object.geometry;
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  for (const attr of [geometry.index, geometry.attributes.position, geometry.attributes.normal, geometry.attributes.uv]) {
+    if (attr instanceof BufferAttribute) {
+      attr.onUpload(() => {
+        attr.array = attr.array.slice(0, 0);
+      });
     }
   }
-  return canvas;
-}
-
-function arcGeometry(radius: number, bottom: number, top: number, from: number, to: number, segments: number): BufferGeometry {
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  for (let index = 0; index <= segments; index++) {
-    const u = index / segments;
-    const angle = from + (to - from) * u;
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius;
-    positions.push(x, bottom, -y, x, top, -y);
-    uvs.push(u, 0, u, 1);
-    if (index < segments) {
-      const a = index * 2;
-      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-interface Ring {
-  center: Vector3;
-  axis: Vector3;
-  radius: (angle: number) => number;
-  v: number;
-}
-
-function trunkGeometry(trees: readonly Tree[], segments: number): BufferGeometry {
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const seams: number[] = [];
-  const row = segments + 1;
-  const side = new Vector3();
-  const front = new Vector3();
-  const tube = (rings: Ring[], around: number): void => {
-    const first = positions.length / 3;
-    for (const ring of rings) {
-      front.set(0, 0, 1).addScaledVector(ring.axis, -ring.axis.z).normalize();
-      side.crossVectors(ring.axis, front);
-      for (let index = 0; index <= segments; index++) {
-        const angle = (index / segments) * TAU;
-        const radius = ring.radius(angle);
-        const point = ring.center.clone().addScaledVector(side, Math.sin(angle) * radius).addScaledVector(front, Math.cos(angle) * radius);
-        positions.push(point.x, point.y, point.z);
-        uvs.push((index / segments) * around, ring.v / BARK_TILE);
-      }
-    }
-    rings.forEach((_, ring) => {
-      seams.push(first + ring * row, first + ring * row + segments);
-      if (ring === rings.length - 1) return;
-      for (let index = 0; index < segments; index++) {
-        const b = first + ring * row + index;
-        const a = b + row;
-        indices.push(a, b, a + 1, b, b + 1, a + 1);
-      }
-    });
-  };
-  for (const tree of trees) {
-    const random = rng(tree.seed);
-    const lobes = Array.from({ length: 5 }, () => ({ at: random() * TAU, width: 0.22 + random() * 0.3, size: 0.35 + random() * 0.75 }));
-    const waves = [2, 3, 5].map((k) => ({ k, phase: random() * TAU, amp: 0.012 + random() * 0.022 }));
-    const lean = new Vector3((random() - 0.5) * 0.05, 1, (random() - 0.5) * 0.05);
-    const fork = 3 + random() * 1.3;
-    const base = three(tree.x, tree.y);
-    const around = Math.max(1, Math.round((TAU * tree.r) / BARK_TILE));
-    const girth = (h: number, angle: number): number => {
-      let lobe = 0;
-      for (const item of lobes) {
-        const d = Math.atan2(Math.sin(angle - item.at), Math.cos(angle - item.at));
-        lobe += item.size * Math.exp(-(d * d) / (2 * item.width * item.width));
-      }
-      let wave = 0;
-      for (const item of waves) wave += item.amp * Math.sin(item.k * angle + item.phase + h * 0.3);
-      return tree.r * (1 - 0.026 * Math.max(0, h) + wave + Math.exp(-Math.max(0, h) / 0.24) * (0.16 + 0.7 * lobe));
-    };
-    const heights = [...TRUNK_RINGS.filter((h) => h < fork - 0.2), fork];
-    tube(
-      heights.map((h) => ({ center: base.clone().addScaledVector(lean, h), axis: UP, radius: (angle) => girth(h, angle), v: h })),
-      around,
-    );
-    const top = base.clone().addScaledVector(lean, fork);
-    const cap = positions.length / 3;
-    positions.push(top.x, top.y, top.z, ...positions.slice((cap - row) * 3, cap * 3));
-    uvs.push(0, 0, ...uvs.slice((cap - row) * 2, cap * 2));
-    for (let index = 1; index <= segments; index++) indices.push(cap, cap + index, cap + index + 1);
-    const limbs = 2 + Math.floor(random() * 2);
-    const turn = random() * TAU;
-    for (let limb = 0; limb < limbs; limb++) {
-      const heading = turn + (limb * TAU) / limbs + (random() - 0.5) * 0.8;
-      const tilt = 0.28 + random() * 0.32;
-      const start = base.clone().addScaledVector(lean, fork - 0.75);
-      const direction = new Vector3(Math.sin(heading) * Math.sin(tilt), Math.cos(tilt), Math.cos(heading) * Math.sin(tilt));
-      const thick = girth(fork, heading) * (0.56 + random() * 0.12);
-      const phase = random() * TAU;
-      tube(
-        [0, 0.3, 0.7, 1.2, 1.9, 2.8, 3.9, 5.2, 6.6].map((along) => {
-          const center = start.clone().addScaledVector(direction, along);
-          center.y += 0.035 * along * along;
-          const axis = direction.clone().setY(direction.y + 0.07 * along).normalize();
-          return { center, axis, radius: (angle) => thick * (1 - 0.06 * along) * (1 + 0.04 * Math.sin(3 * angle + phase + along)), v: fork + along };
-        }),
-        Math.max(1, Math.round((TAU * thick) / BARK_TILE)),
-      );
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const normals = geometry.getAttribute('normal');
-  for (let index = 0; index < seams.length; index += 2) {
-    const a = seams[index] ?? 0;
-    const b = seams[index + 1] ?? 0;
-    const n = new Vector3(normals.getX(a) + normals.getX(b), normals.getY(a) + normals.getY(b), normals.getZ(a) + normals.getZ(b)).normalize();
-    normals.setXYZ(a, n.x, n.y, n.z);
-    normals.setXYZ(b, n.x, n.y, n.z);
-  }
-  return geometry;
 }
 
 function boardGeometry(): BufferGeometry {
@@ -461,15 +248,15 @@ export class CourtScene {
   private readonly sun: DirectionalLight;
   private readonly circleMesh: Mesh;
   private readonly actors = new Map<number, Actor>();
-  private environment: WebGLCubeRenderTarget;
-  private readonly world: Set<Object3D>;
+  private readonly environment: WebGLCubeRenderTarget;
   private readonly extraTextures: Texture[];
-  private readonly alternate: MeshBasicMaterial;
-  private readonly alternateUrl: string;
+  private readonly lens: Lens;
+  private quality: Quality;
+  private readonly phone: boolean;
   private readonly batches: InstancedMesh[] = [];
   private readonly jackMesh: Mesh;
   private readonly effects: CourtEffects;
-  private readonly maxTier: Tier;
+  private maxTier: Tier;
   private readonly anisotropy: number;
   private tier: Tier;
   private slow = 0;
@@ -503,14 +290,14 @@ export class CourtScene {
   private pace = 1;
   private placeAt: Point | null = null;
 
-  constructor(canvas: HTMLCanvasElement, textures: Textures, hooks: CourtHooks, phone: boolean) {
+  constructor(canvas: HTMLCanvasElement, textures: Textures, hooks: CourtHooks, phone: boolean, qualityName: Quality) {
     this.hooks = hooks;
-    const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.maxTier = this.tier = phone ? 1 : 2;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[this.tier].ratio));
+    const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.quality = qualityName;
+    this.phone = phone;
+    this.maxTier = this.tier = qualityName === 'Performance' ? 1 : 2;
+    this.lens = new Lens(renderer, textures.canopy);
     renderer.outputColorSpace = SRGBColorSpace;
-    renderer.toneMapping = ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
     renderer.shadowMap.enabled = false;
     renderer.localClippingEnabled = true;
     this.renderer = renderer;
@@ -522,55 +309,30 @@ export class CourtScene {
     scene.fog = new Fog('#a8927a', 20, 40);
     this.camera = new PerspectiveCamera(24, 1, 0.05, 140);
 
-    const hemi = new HemisphereLight('#c4dcff', '#9c8262', 0.42);
+    const hemi = new HemisphereLight('#c9ddff', '#d7ac78', 0.78);
     scene.add(hemi);
-    scene.add(new AmbientLight('#fff1dc', 0.08));
-    const sun = new DirectionalLight('#ffe6c2', 3.4);
+    scene.add(new AmbientLight('#fff1dc', 0.135));
+    const sun = new DirectionalLight('#ffe4bf', 7.52);
     sun.position.copy(SUN).multiplyScalar(25);
     scene.add(sun);
     scene.add(sun.target);
     this.sun = sun;
 
     const canopy = textures.canopy;
-    this.extraTextures = [canopy, textures.wear];
-    const gravel = textures.gravel;
-    const height = textures.height;
+    const prints = tread();
+    addSquare(scene, textures);
+    this.extraTextures = [prints, ...Object.values(textures).filter((value) => value instanceof Texture)];
     const groundSize = 2 * R_BACK + 8;
-    for (const texture of height ? [gravel, height] : [gravel]) {
+    for (const texture of [textures.gravel, textures.height]) {
       texture.anisotropy = anisotropy;
       texture.repeat.set(groundSize / GRAVEL_TILE, groundSize / GRAVEL_TILE);
     }
-    const groundMaterial = new MeshStandardMaterial({ map: gravel, normalMap: height, normalScale: new Vector2(1.5, 1.5), color: '#f4e6d2', roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
-    const texel = (1 / ((height?.image as { width?: number } | undefined)?.width ?? 512)).toFixed(6);
-    withCanopy(groundMaterial, canopy, 'pq-ground', (shader) => {
-      shader.uniforms.wearMap = { value: textures.wear };
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D wearMap;')
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-          float wear = texture2D(wearMap, vLeafPos.xz / 9.0 + vec2(0.37, 0.11)).r;
-          diffuseColor.rgb *= mix(0.86, 1.1, wear);
-          float lane = 1.0 - smoothstep(0.0, 2.2, abs(vLeafPos.z));
-          diffuseColor.rgb *= 1.0 - 0.06 * lane * (1.0 - smoothstep(6.0, 9.0, abs(vLeafPos.x)));`,
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `#ifdef USE_NORMALMAP_TANGENTSPACE
-          float hC = texture2D(normalMap, vNormalMapUv).r;
-          float hX = texture2D(normalMap, vNormalMapUv + vec2(${texel}, 0.0)).r;
-          float hY = texture2D(normalMap, vNormalMapUv + vec2(0.0, ${texel})).r;
-          vec3 mapN = vec3((hC - hX) * normalScale.x, (hC - hY) * normalScale.y, 1.0);
-          mapN.xy *= 1.0 - smoothstep(3.0, 8.0, length(vViewPosition));
-          normal = normalize(tbn * mapN);
-          #endif`,
-        );
-    });
-    const ground = new Mesh(new PlaneGeometry(groundSize, groundSize), groundMaterial);
+    const ground = new Mesh(new PlaneGeometry(groundSize, groundSize), groundMaterial(textures, prints));
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
     const lineMaterial = new MeshStandardMaterial({ color: '#efe9dc', roughness: 0.85 });
+    withCanopy(lineMaterial, canopy, 'pq-lines');
     const lines = new InstancedMesh(new BoxGeometry(), lineMaterial, 4);
     const item = new Object3D();
     const lineW = 0.014;
@@ -589,49 +351,33 @@ export class CourtScene {
     const timber = textures.timber;
     timber.anisotropy = anisotropy;
     const boardMaterial = new MeshStandardMaterial({ map: timber, roughness: 0.88 });
-    withCanopy(boardMaterial, canopy, 'pq-board', (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.58, 1.0, smoothstep(-0.004, 0.05, vLeafPos.y));');
-    });
+    finishSurface(boardMaterial, textures.timberDetail, canopy, 'pq-board');
     scene.add(new Mesh(boardGeometry(), boardMaterial));
 
-    const bark = textures.bark;
-    bark.anisotropy = anisotropy;
-    const barkMaterial = new MeshStandardMaterial({ map: bark, roughness: 0.93 });
-    withCanopy(barkMaterial, canopy, 'pq-bark', (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.0, smoothstep(-0.05, 0.45, vLeafPos.y));');
+    const rootMaterial = new MeshStandardMaterial({
+      map: textures.root,
+      color: '#9d8975',
+      roughness: 0.96,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
-    scene.add(new Mesh(trunkGeometry(TREES, phone ? 12 : 18), barkMaterial));
-    const rootMaterial = new MeshStandardMaterial({ map: textures.root, color: '#f4e6d2', roughness: 0.96, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     withCanopy(rootMaterial, canopy, 'pq-root');
     const roots = new InstancedMesh(new PlaneGeometry(), rootMaterial, TREES.length);
     TREES.forEach((tree, index) => {
       item.position.copy(three(tree.x, tree.y, 0.0015));
       item.rotation.set(-Math.PI / 2, 0, tree.seed * 1.7);
-      item.scale.set(tree.r * 4.8, tree.r * 4.8, 1);
+      item.scale.set(tree.r * 5.4, tree.r * 5.4, 1);
       item.updateMatrix();
       roots.setMatrixAt(index, item.matrix);
     });
     roots.renderOrder = 0;
     scene.add(roots);
 
-    const pano = (texture: Texture, from: number, horizon: number): MeshBasicMaterial => {
-      texture.anisotropy = anisotropy;
-      const f = 1 / Math.PI;
-      const top = EYE + (R_BACK * (horizon / 3)) / f;
-      const bottom = EYE - R_BACK * ((1 - horizon) / 3) / f;
-      const material = new MeshBasicMaterial({ map: texture, fog: false, toneMapped: false, side: DoubleSide });
-      const mesh = new Mesh(arcGeometry(R_BACK, bottom, top, from, from - Math.PI, 72), material);
-      scene.add(mesh);
-      return material;
-    };
-    const east = pano(textures.square, Math.PI / 2, HORIZON);
-    const west = pano(textures.square, (3 * Math.PI) / 2, HORIZON);
-    this.alternate = textures.reverse ? east : west;
-    this.alternateUrl = textures.reverse ? TEXTURE_URLS.squareA : TEXTURE_URLS.squareB;
-
-    this.world = new Set(scene.children);
+    scene.traverse(releaseStaticMesh);
     this.environment = this.capture();
-    canvas.addEventListener('webglcontextrestored', this.restore);
 
     const circle = new Mesh(new TorusGeometry(0.25, 0.008, 10, 72), new MeshStandardMaterial({ color: '#c8361f', roughness: 0.45 }));
     circle.rotation.x = -Math.PI / 2;
@@ -640,22 +386,20 @@ export class CourtScene {
 
     const quality = QUALITY[this.tier];
     const sphere = new SphereGeometry(BOULE_R, quality.segments, quality.rows);
+    const patterns = [steel(0), steel(1), steel(2)];
     for (let seat = 0; seat < 6; seat++) {
-      const grooves = new CanvasTexture(grooveCanvas(slotOf(seat)));
+      const grooves = patterns[slotOf(seat)]!;
       grooves.anisotropy = anisotropy;
       const dark = teamOf(seat) === 1;
       const material = new MeshPhysicalMaterial({
         color: dark ? '#9298a0' : '#d4d7dc',
         metalness: 1,
-        roughness: dark ? 0.46 : 0.36,
-        roughnessMap: grooves,
-        bumpMap: grooves,
-        bumpScale: -0.6,
-        envMapIntensity: 1.15,
+        roughness: dark ? 0.56 : 0.38,
+        envMapIntensity: 1.46,
         clearcoat: dark ? 0 : 0.25,
         clearcoatRoughness: 0.2,
       });
-      withCanopy(material, canopy, 'pq-steel');
+      finishSurface(material, grooves, canopy, 'pq-steel');
       const batch = new InstancedMesh(sphere, material, 6);
       batch.count = 0;
       batch.frustumCulled = false;
@@ -665,7 +409,7 @@ export class CourtScene {
     const jackTexture = textures.jack;
     jackTexture.anisotropy = anisotropy;
     const jackMaterial = new MeshStandardMaterial({ map: jackTexture, color: '#ffd9a0', roughness: 0.42, envMapIntensity: 0.6 });
-    withCanopy(jackMaterial, canopy, 'pq-jack');
+    finishSurface(jackMaterial, textures.jackDetail, canopy, 'pq-jack');
     this.jackMesh = new Mesh(new SphereGeometry(JACK_R, 24, 16), jackMaterial);
     this.jackMesh.visible = false;
     scene.add(this.jackMesh);
@@ -719,33 +463,31 @@ export class CourtScene {
     this.countRings.count = 0;
     this.countRings.frustumCulled = false;
     scene.add(this.countRings);
+    scene.traverse(releaseStaticMesh);
   }
 
   private capture(): WebGLCubeRenderTarget {
-    const hidden = this.scene.children.filter((child) => child.visible && !this.world.has(child));
-    for (const child of hidden) child.visible = false;
-    this.scene.environment = null;
-    const pmrem = new PMREMGenerator(this.renderer);
-    const target = pmrem.fromScene(this.scene, 0.015, 0.1, 120, { position: new Vector3(0, 0.35, 0), size: 128 });
-    pmrem.dispose();
-    for (const child of hidden) child.visible = true;
-    this.scene.environment = target.texture;
-    return target;
+    const probe = new WebGLCubeRenderTarget(this.phone ? 64 : 128, {
+      type: HalfFloatType,
+      generateMipmaps: true,
+      minFilter: LinearMipmapLinearFilter,
+    });
+    const camera = new CubeCamera(0.1, 120, probe);
+    camera.position.set(0, 0.35, 0);
+    camera.update(this.renderer, this.scene);
+    probe.texture.mipmaps = Array.from({ length: Math.log2(probe.width) + 1 }, (_, i) => ({ width: probe.width >> i, height: probe.width >> i, data: new Uint8Array(0) }));
+    probe.texture.isPMREMTexture = true;
+    this.scene.environment = probe.texture;
+    return probe;
   }
-
-  private readonly restore = (): void => {
-    if (this.disposed) return;
-    this.environment.dispose();
-    this.environment = this.capture();
-    this.hooks.redraw();
-  };
 
   async prepare(): Promise<void> {
     await this.renderer.compileAsync(this.scene, this.camera).catch(() => undefined);
   }
 
   async loadDeferred(): Promise<void> {
-    const [square, dust, marks] = await Promise.all([load(this.alternateUrl).catch(() => null), load(TEXTURE_URLS.dust).catch(() => null), load(TEXTURE_URLS.marks).catch(() => null)]);
+    const suffix = this.phone ? '-small' : '';
+    const [dust, marks] = await Promise.all([load('dust' + suffix).catch(() => null), load('marks' + suffix).catch(() => null)]);
     if (this.disposed || !dust || !marks) {
       dust?.dispose();
       marks?.dispose();
@@ -753,15 +495,27 @@ export class CourtScene {
       dust.anisotropy = marks.anisotropy = this.anisotropy;
       this.effects.attach(dust, marks);
     }
-    if (this.disposed) {
-      square?.dispose();
-      return;
-    }
-    if (square) {
-      square.anisotropy = this.alternate.map?.anisotropy ?? 1;
-      this.alternate.map = square;
-    }
+    if (!this.disposed) this.hooks.redraw();
+  }
+
+  setQuality(next: Quality): void {
+    if (this.quality === next) return;
+    this.quality = next;
+    this.maxTier = next === 'Performance' ? 1 : 2;
+    this.switchTier(this.maxTier);
     this.hooks.redraw();
+  }
+
+  private resolution(): void {
+    const dpr = window.devicePixelRatio || 1;
+    const scale =
+      this.quality === 'Ultra' ? Math.max(2, dpr * 1.25) :
+      this.quality === 'Native' ? Math.max(1.42, dpr) : Math.min(Math.max(1.34, dpr), QUALITY[this.tier].ratio);
+    const limit = this.phone ? 660000 : this.quality === 'Ultra' ? 5700000 : this.quality === 'Native' ? 3200000 : 1920000;
+    const ratio = Math.min(scale, Math.sqrt(limit / (this.width * this.height)));
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(this.width, this.height, false);
+    this.lens.resize(this.renderer, this.quality);
   }
 
   setPace(pace: number): void {
@@ -773,7 +527,7 @@ export class CourtScene {
     this.measureDirty = true;
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.renderer.setSize(this.width, this.height, false);
+    this.resolution();
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
   }
@@ -907,7 +661,7 @@ export class CourtScene {
     }
     const first = shot.events.find((event) => event.id === shot.bid && (event.k === 'land' || event.k === 'hit' || event.k === 'wood'));
     const contact = first ? (first.tick * 1000) / HZ : durationMs(shot);
-    const destination = first ? { x: first.x / 1000, y: first.y / 1000 } : this.aimFacing ?? { x: 0, y: 0 };
+    const destination = first ? { x: first.x / 1000, y: first.y / 1000 } : (this.aimFacing ?? { x: 0, y: 0 });
     const circle = this.view?.circle;
     const aiming = this.mode === 'aim' && performance.now() >= this.holdUntil;
     const reach = circle ? Math.hypot(destination.x - circle.x, destination.y - circle.y) : 0;
@@ -1098,6 +852,7 @@ export class CourtScene {
     const angle = Math.asin(Math.min(1, (HALF_Y - JACK_EDGE + Math.abs(circle.y)) / 6.25));
     const start = circle.dir === 1 ? -angle : Math.PI - angle;
     this.zone.geometry = new RingGeometry(6.25, Math.max(6.3, far), 96, 1, start, angle * 2);
+    releaseStaticMesh(this.zone);
     this.zone.position.copy(three(circle.x, circle.y, 0.003));
   }
 
@@ -1108,7 +863,13 @@ export class CourtScene {
   }
 
   isIdle(): boolean {
-    return this.anim === null && performance.now() >= this.holdUntil && this.view !== null && this.latest !== null && this.view.st === this.latest.st;
+    return (
+      this.anim === null &&
+      performance.now() >= this.holdUntil &&
+      this.view !== null &&
+      this.latest !== null &&
+      this.view.st === this.latest.st
+    );
   }
 
   groundAt(clientX: number, clientY: number, rect: DOMRect): Point | null {
@@ -1262,28 +1023,33 @@ export class CourtScene {
     this.pose = { pos: pose.pos.clone(), look: pose.look.clone(), fov: pose.fov };
   }
 
-  private adapt(interval: number): void {
+  private adapt(interval: number, target: number): void {
+    if (this.quality === 'Native' || this.quality === 'Ultra') return;
     if (!this.continuous || interval > 200 || interval <= 0) return;
     this.frameAverage += (interval - this.frameAverage) * 0.08;
-    const phone = this.maxTier === 1;
-    this.slow = this.frameAverage > (phone ? 36 : 22) ? this.slow + 1 : 0;
-    this.fast = this.frameAverage < (phone ? 26 : 18) ? this.fast + 1 : 0;
+    this.slow = this.frameAverage > target * 1.32 ? this.slow + 1 : 0;
+    this.fast = this.frameAverage < target * 1.08 ? this.fast + 1 : 0;
     const next = this.slow >= 24 ? Math.max(0, this.tier - 1) : this.fast >= 180 ? Math.min(this.maxTier, this.tier + 1) : this.tier;
     if (next === this.tier) return;
-    this.tier = next as Tier;
+    this.switchTier(next as Tier);
+  }
+
+  private switchTier(next: Tier): void {
+    this.tier = next;
     this.slow = this.fast = 0;
     const quality = QUALITY[this.tier];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.ratio));
+    this.resolution();
     this.batches[0]?.geometry.dispose();
     const sphere = new SphereGeometry(BOULE_R, quality.segments, quality.rows);
     for (const batch of this.batches) batch.geometry = sphere;
+    releaseStaticMesh(this.batches[0]!);
   }
 
-  render(): number | null {
+  render(target = 1000 / 30): number | null {
     if (this.disposed) return null;
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.adapt(now - this.last);
+    this.adapt(now - this.last, target);
     this.last = now;
     this.stepAnim(now);
     if (!this.anim && this.latest && this.view && this.latest.st !== this.view.st) this.advance();
@@ -1343,7 +1109,7 @@ export class CourtScene {
     }
     this.aimRing.scale.setScalar(this.placeAt ? 1.4 : 1);
     const dust = this.effects.update(now, this.camera, QUALITY[this.tier].dust);
-    this.renderer.render(this.scene, this.camera);
+    this.lens.draw(this.renderer, this.scene, this.camera);
     if (moving || this.measureDirty) this.hooks.measure();
     this.measureDirty = moving;
     if (!this.anim && this.view && this.settledStep !== this.view.st) {
@@ -1377,7 +1143,7 @@ export class CourtScene {
     for (const texture of textures) texture.dispose();
     this.scene.environment = null;
     this.environment.dispose();
-    this.renderer.domElement.removeEventListener('webglcontextrestored', this.restore);
+    this.lens.dispose();
     this.sun.shadow.dispose();
     const renderer = this.renderer;
     const canvas = renderer.domElement;

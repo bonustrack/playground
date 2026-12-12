@@ -17,12 +17,13 @@ import { Boule, HERO, KIND_HINTS, KIND_NAMES, Plate, PLATE, PETANQUE_STYLES, TEA
 import { THROW_KINDS, type Kind } from './physics';
 import { counting, distance, holder, other, teamLeft, teamOf, type Game, type Team } from './rules';
 import { RulesSheet, ScoreSheet, ScoreTable } from './Sheets';
-import { isMuted, playPoint, playTurn, playWin, setMuted } from './sounds';
+import { isMuted, playPoint, playTurn, playWin, setMuted, startSounds } from './sounds';
+import { preferredFrameRate, preferredQuality, qualities, saveFrameRate, saveQuality, type FrameRate, type Quality } from './quality';
 import { CourtStage, type AimInfo } from './Stage';
 import type { Flow, GameRecord } from './state';
 import { usePetanque, type PetanqueTable } from './usePetanque';
 
-type SheetKind = 'rules' | 'scores' | 'menu' | 'end' | null;
+type SheetKind = 'rules' | 'scores' | 'menu' | 'quality' | 'end' | null;
 
 const pluralName = (name: string): boolean => name === 'Us' || name === 'Them';
 
@@ -85,7 +86,17 @@ function useSounds(t: PetanqueTable, idle: boolean, settledStep: number): void {
   }, [turnKey]);
 }
 
-function ScorePlate({ t, game, compact, onOpen }: { t: PetanqueTable; game: Game | null; compact: boolean; onOpen: () => void }): React.ReactElement | null {
+function ScorePlate({
+  t,
+  game,
+  compact,
+  onOpen,
+}: {
+  t: PetanqueTable;
+  game: Game | null;
+  compact: boolean;
+  onOpen: () => void;
+}): React.ReactElement | null {
   const { record } = t;
   if (!record || !game) return null;
   const mene = game.mene;
@@ -106,7 +117,11 @@ function ScorePlate({ t, game, compact, onOpen }: { t: PetanqueTable; game: Game
             </div>
           );
         })}
-        {compact ? null : <span style={{ fontFamily: fontName.sans, fontSize: 13, color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' }}>{`Mène ${mene.n} · to ${game.cfg.target}`}</span>}
+        {compact ? null : (
+          <span
+            style={{ fontFamily: fontName.sans, fontSize: 13, color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' }}
+          >{`Mène ${mene.n} · to ${game.cfg.target}`}</span>
+        )}
       </Plate>
     </button>
   );
@@ -249,7 +264,23 @@ function useToast(t: PetanqueTable, idle: boolean): string | null {
   return visible ? track.text : null;
 }
 
-function GameView({ t, width, height, onLobby, onScores }: { t: PetanqueTable; width: number; height: number; onLobby: () => void; onScores: () => void }): React.ReactElement {
+function GameView({
+  quality,
+  fps,
+  t,
+  width,
+  height,
+  onLobby,
+  onScores,
+}: {
+  quality: Quality;
+  fps: FrameRate;
+  t: PetanqueTable;
+  width: number;
+  height: number;
+  onLobby: () => void;
+  onScores: () => void;
+}): React.ReactElement {
   const [kind, setKind] = useState<Kind>('half');
   const [measure, setMeasure] = useState(false);
   const [idle, setIdle] = useState(false);
@@ -316,7 +347,19 @@ function GameView({ t, width, height, onLobby, onScores }: { t: PetanqueTable; w
 
   return (
     <>
-      <CourtStage t={t} kind={kind} measure={measure} canAim={canAim} onIdle={onIdle} onSettled={setSettledStep} onLoaded={onLoaded} onAim={onAim} onPlaceMiss={onPlaceMiss} />
+      <CourtStage
+        fps={fps}
+        quality={quality}
+        t={t}
+        kind={kind}
+        measure={measure}
+        canAim={canAim}
+        onIdle={onIdle}
+        onSettled={setSettledStep}
+        onLoaded={onLoaded}
+        onAim={onAim}
+        onPlaceMiss={onPlaceMiss}
+      />
       {loaded ? (
         <>
           <div style={{ position: 'absolute', left: '50%', top: narrow ? 60 : edge, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, zIndex: 20, pointerEvents: 'none' }}>
@@ -392,10 +435,13 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
   const [rootRef, size] = useSize();
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [lobbyFor, setLobbyFor] = useState<string | null>(null);
+  const [fps, setFps] = useState(preferredFrameRate);
+  const [quality, setQuality] = useState(preferredQuality);
   const [muted, setMutedState] = useState(isMuted);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const { record, flow, game } = t;
-  useDismiss(menuRef, sheet === 'menu', () => {
+  const menuOpen = sheet === 'menu' || sheet === 'quality';
+  useDismiss(menuRef, menuOpen, () => {
     setSheet(null);
   });
 
@@ -406,6 +452,7 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
 
   const toggleMute = (): void => {
     setMuted(!muted);
+    if (muted && showGame) startSounds();
     setMutedState(!muted);
   };
 
@@ -418,6 +465,8 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
   else if (showGame)
     screen = (
       <GameView
+        fps={fps}
+        quality={quality}
         t={t}
         width={size.width}
         height={size.height}
@@ -454,44 +503,79 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
               <RoundButton
                 label="Game menu"
                 icon={IconDotGrid1x3Horizontal}
-                active={sheet === 'menu'}
+                active={menuOpen}
                 onPress={() => {
-                  setSheet(sheet === 'menu' ? null : 'menu');
+                  setSheet(menuOpen ? null : 'menu');
                 }}
               />
-              {sheet === 'menu' ? (
-                <div role="menu" aria-label="Game menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 240 }}>
-                  <DropdownMenu style={FLAT_MENU}>
-                    <DropdownMenuItem
-                      label="Score sheet"
-                      onPress={() => {
-                        setSheet('scores');
-                      }}
-                    />
-                    {t.benched ? (
+              {menuOpen ? (
+                <div role="menu" aria-label={sheet === 'quality' ? 'Quality' : 'Game menu'} style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 240 }}>
+                  {sheet === 'quality' ? (
+                    <DropdownMenu style={FLAT_MENU}>
+                      {qualities.map((item) => (
+                        <DropdownMenuItem
+                          key={item}
+                          label={item}
+                          selected={item === quality}
+                          onPress={() => {
+                            saveQuality(item);
+                            setQuality(item);
+                            setSheet(null);
+                          }}
+                        />
+                      ))}
+                      {([30, 60] as const).map((rate) => (
+                        <DropdownMenuItem
+                          key={rate}
+                          label={`${rate} fps`}
+                          selected={fps === rate}
+                          onPress={() => {
+                            saveFrameRate(rate);
+                            setFps(rate);
+                            setSheet(null);
+                          }}
+                        />
+                      ))}
+                    </DropdownMenu>
+                  ) : (
+                    <DropdownMenu style={FLAT_MENU}>
                       <DropdownMenuItem
-                        label="Take my seat back"
+                        label="Score sheet"
                         onPress={() => {
-                          t.backToSeat();
-                          setSheet(null);
+                          setSheet('scores');
                         }}
                       />
-                    ) : canLeave ? (
                       <DropdownMenuItem
-                        label="Leave the game, a bot plays for me"
+                        label={`Quality · ${quality}`}
                         onPress={() => {
-                          t.leaveGame();
-                          setSheet(null);
+                          setSheet('quality');
                         }}
                       />
-                    ) : null}
-                    <DropdownMenuItem
-                      label="End the game for everyone"
-                      onPress={() => {
-                        setSheet('end');
-                      }}
-                    />
-                  </DropdownMenu>
+                      {t.benched ? (
+                        <DropdownMenuItem
+                          label="Take my seat back"
+                          onPress={() => {
+                            t.backToSeat();
+                            setSheet(null);
+                          }}
+                        />
+                      ) : canLeave ? (
+                        <DropdownMenuItem
+                          label="Leave the game, a bot plays for me"
+                          onPress={() => {
+                            t.leaveGame();
+                            setSheet(null);
+                          }}
+                        />
+                      ) : null}
+                      <DropdownMenuItem
+                        label="End the game for everyone"
+                        onPress={() => {
+                          setSheet('end');
+                        }}
+                      />
+                    </DropdownMenu>
+                  )}
                 </div>
               ) : null}
             </div>
