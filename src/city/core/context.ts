@@ -5,6 +5,7 @@ import type { GameAudio } from '../audio';
 import type { Ledger } from '../match/ledger';
 import type { MatchConfig } from '../match/rules';
 import type { Session } from '../match/session';
+import type { CharacterAssets } from '../player/characters';
 import type { Faces } from '../player/faces';
 import type { Effects } from '../render/fx';
 import type { CollisionWorld } from '../sim/collision';
@@ -26,6 +27,7 @@ export interface GameContext {
   fx: Effects;
   audio: GameAudio;
   faces: Faces;
+  characters: () => CharacterAssets | null;
   input: InputDriver;
   hud: Store<HudState>;
   compact: boolean;

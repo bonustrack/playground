@@ -4,10 +4,81 @@ import type { FaceInput } from '../../race/faces';
 import { useStore } from '../core/store';
 import { FREE_RUN } from '../match/rules';
 import type { Member, Session } from '../match/session';
+import type { CharacterId } from '../packets';
+import portraitSizes, { versions as portraitVersions } from 'virtual:public-sizes/city/lobby';
 import { Portrait } from './Portrait';
 import { HUD_FONT, HUD_HEAD, useHudLook, useNarrow } from './styles';
 
 const ART = './city/loading.jpg';
+const CHARACTERS: readonly { id: CharacterId; name: string; crew: string }[] = [
+  { id: 'breakwater', name: 'Breakwater', crew: 'Coastal response unit' },
+  { id: 'solstice', name: 'Solstice', crew: 'Expedition crew' },
+];
+
+function portraitUrl(id: CharacterId): string {
+  const key = `city/lobby/${id}.webp`;
+  return `./${key}${portraitSizes[key] ? `?v=${portraitVersions[key] ?? '0'}` : ''}`;
+}
+
+function CharacterPicker({ session, narrow }: { session: Session; narrow: boolean }): React.ReactElement {
+  const look = useHudLook();
+  const chosen = useStore(session.store, (state) => state.character);
+  const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const size = narrow ? 64 : 128;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>Your character</span>
+      <div role="radiogroup" aria-label="Character" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 8 : 10 }}>
+        {CHARACTERS.map((character) => {
+          const selected = chosen === character.id;
+          return (
+            <button
+              key={character.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={character.name}
+              onClick={() => {
+                session.setCharacter(character.id);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: narrow ? 10 : 16,
+                padding: narrow ? 10 : 12,
+                borderRadius: 16,
+                cursor: 'pointer',
+                textAlign: 'left',
+                backgroundColor: look.palette.inputBg,
+                border: `2px solid ${selected ? look.palette.link : 'transparent'}`,
+              }}
+            >
+              <span style={{ position: 'relative', width: size, height: size, flex: 'none', borderRadius: 12, overflow: 'hidden', backgroundColor: look.palette.bg }}>
+                {loaded[character.id] ? null : <span className="pg-skeleton" style={{ position: 'absolute', inset: 0, backgroundColor: look.palette.bg }} />}
+                <img
+                  src={portraitUrl(character.id)}
+                  alt=""
+                  width={size}
+                  height={size}
+                  draggable={false}
+                  onLoad={() => {
+                    setLoaded((value) => ({ ...value, [character.id]: true }));
+                  }}
+                  style={{ position: 'absolute', inset: 0, width: size, height: size, opacity: loaded[character.id] ? 1 : 0, transition: 'opacity 200ms ease' }}
+                />
+              </span>
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                <span style={{ fontFamily: HUD_HEAD, fontSize: narrow ? 15 : 17, color: look.palette.link }}>{character.name}</span>
+                <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: look.palette.sub }}>{character.crew}</span>
+                <span style={{ minHeight: 18, fontFamily: HUD_FONT, fontSize: 13, color: '#2fa36b' }}>{selected ? 'Selected' : ''}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 const TOP_BAND = 64;
 
 const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
@@ -39,6 +110,11 @@ export function LobbySkeleton({ root }: { root: HTMLElement }): React.ReactEleme
         <div style={{ display: 'flex', gap: 8 }}>
           {[96, 96, 150].map((width, index) => (
             <div key={index} className="pg-skeleton" style={{ width, height: 32, borderRadius: 999, backgroundColor: panel }} />
+          ))}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 8 : 10, marginTop: 27 }}>
+          {[0, 1].map((index) => (
+            <div key={index} className="pg-skeleton" style={{ height: narrow ? 88 : 156, borderRadius: 16, backgroundColor: panel }} />
           ))}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 10 }}>
@@ -77,6 +153,7 @@ function PlayerCard({ member, host, face, narrow }: { member: Member; host: bool
         {member.me ? `${member.name} (you)` : member.name}
       </span>
       <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: member.ready && !member.match ? '#2fa36b' : look.palette.sub }}>{host ? `${status} · Host` : status}</span>
+      <span style={{ fontFamily: HUD_FONT, fontSize: 12, color: look.palette.sub }}>{member.character === 'solstice' ? 'Solstice' : 'Breakwater'}</span>
     </div>
   );
 }
@@ -142,6 +219,7 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
             {`A match is on with ${playing.map((member) => member.name).join(', ')}. You can play the next one.`}
           </div>
         ) : null}
+        <CharacterPicker session={session} narrow={narrow} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{`Players ${lobby.length}`}</span>
           <div role="list" aria-label="Players" style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr 1fr' : 'repeat(4, 1fr)', gap: narrow ? 8 : 10 }}>

@@ -3,8 +3,11 @@ import type { FaceInput } from '../../race/faces';
 import { createOwned, disposeOwned } from '../../race/visuals';
 import { createGameAudio } from '../audio';
 import type { Session } from '../match/session';
+import { createBody, type Body } from '../player/body';
+import { loadCharacters, type CharacterAssets } from '../player/characters';
 import { createFaces } from '../player/faces';
 import { createLocalPlayer } from '../player/local';
+import { lookOf, looksOf } from '../match/rules';
 import { createRemotes } from '../player/remotes';
 import { createViewmodel } from '../player/viewmodel';
 import { createEnvironment } from '../render/environment';
@@ -46,6 +49,8 @@ export interface Engine {
 interface FrameStats {
   intervals: Float32Array;
   cpu: Float32Array;
+  bodies: Float32Array;
+  faces: Float32Array;
   count: number;
 }
 
@@ -107,8 +112,20 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   const fx = createEffects(owned, scene, compact);
   const audio = createGameAudio(compact);
   teardown.push(audio.dispose);
-  const faces = createFaces(owned, session.myId, compact ? 120 : 66);
+  const faces = createFaces(session.myId, compact);
   teardown.push(faces.dispose);
+  const loading = new AbortController();
+  teardown.push(() => {
+    loading.abort();
+  });
+  let characters: CharacterAssets | null = null;
+  let localBody: Body | null = null;
+  teardown.push(() => {
+    localBody?.dispose();
+    localBody = null;
+    characters?.dispose();
+    characters = null;
+  });
   const viewmodel = createViewmodel(owned, 1);
   teardown.push(() => {
     scene.clear();
@@ -142,6 +159,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     hud,
     compact,
     faceInputs: options.faces,
+    characters: () => characters,
     tick: () => tick,
     live: () => session.store.get().phase === 'live',
   };
@@ -170,7 +188,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     }),
   );
 
-  const stats: FrameStats = { intervals: new Float32Array(STATS_SIZE), cpu: new Float32Array(STATS_SIZE), count: 0 };
+  const stats: FrameStats = { intervals: new Float32Array(STATS_SIZE), cpu: new Float32Array(STATS_SIZE), bodies: new Float32Array(STATS_SIZE), faces: new Float32Array(STATS_SIZE), count: 0 };
+  let localDead = false;
   let statsCursor = 0;
   let frame = 0;
   let stopped = false;
@@ -319,6 +338,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       x,
       y: y + eyeHeight(duck),
       z,
+      feetY: y,
+      clip: (ox, oy, oz, dx, dy, dz, max) => raycast(world, ox, oy, oz, dx, dy, dz, max)?.t ?? max,
       yaw: input.look.yaw,
       pitch: input.look.pitch,
       punchPitch,
@@ -329,7 +350,19 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     });
     camera.updateMatrixWorld();
     const renderTick = tick + alpha - INTERP_TICKS;
-    remotes.update(renderTick, dt);
+    const bodiesAt = performance.now();
+    remotes.update(renderTick, dt, camera);
+    if (localBody) {
+      const dead = !sim.alive && sim.life > 0;
+      if (dead !== localDead) {
+        localDead = dead;
+        localBody.root.visible = dead;
+        if (dead) scene.add(localBody.root);
+        else localBody.root.removeFromParent();
+      }
+      localBody.pose({ x, y, z, vx: 0, vz: 0, yaw: toRadians(sim.yaw), pitch: 0, duck, grounded: true, slot: sim.slot, reloading: false, alive: !dead }, { lod: compact ? 1 : 0, animate: dead, seen: true, focus: null }, dt);
+    }
+    const bodiesMs = performance.now() - bodiesAt;
     const speed = Math.hypot(sim.vx, sim.vz);
     const reload = sim.reloadUntil > 0 ? 1 - (sim.reloadUntil - tick - alpha) / spec.reloadTicks : -1;
     const equip = tick < sim.switchUntil ? 1 - (sim.switchUntil - tick - alpha) / spec.equipTicks : -1;
@@ -348,16 +381,15 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     lastLookYaw = input.look.yaw;
     lastLookPitch = input.look.pitch;
     fx.update(dt);
-    faces.update(
-      dt,
-      options.faces(),
-      (id) => session.person(id),
-      (id) => {
-        const remote = remotes.get(id);
-        if (!remote?.shown || !remote.body.root.visible) return false;
-        return Math.hypot(remote.shown.x - x, remote.shown.z - z) < 45;
-      },
-    );
+    const facesAt = performance.now();
+    faces.update(dt, options.faces(), (id) => {
+      if (id === session.myId) return localBody?.root.visible ? camera.position.distanceTo(localBody.root.position) : null;
+      const remote = remotes.get(id);
+      if (!remote?.shown || !remote.body?.root.visible || !remote.seen) return null;
+      const distance = Math.hypot(remote.shown.x - camera.position.x, remote.shown.y + 1.6 - camera.position.y, remote.shown.z - camera.position.z);
+      return distance < 60 ? distance : null;
+    });
+    const facesMs = performance.now() - facesAt;
     camera.getWorldDirection(forward);
     listener.copy(camera.position);
     const audioSettings = settings.get();
@@ -367,17 +399,37 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     const cpu = performance.now() - began;
     stats.intervals[statsCursor] = interval;
     stats.cpu[statsCursor] = cpu;
+    stats.bodies[statsCursor] = bodiesMs;
+    stats.faces[statsCursor] = facesMs;
     statsCursor = (statsCursor + 1) % STATS_SIZE;
     stats.count = Math.min(STATS_SIZE, stats.count + 1);
   };
 
   const ready = (async () => {
-    options.onProgress(0.35, 'Building Saltworks');
+    options.onProgress(0.15, 'Loading the players');
+    const assets = await loadCharacters(
+      pipeline.renderer,
+      compact,
+      looksOf(config),
+      (fraction) => {
+        if (!stopped) options.onProgress(0.15 + fraction * 0.45, 'Loading the players');
+      },
+      loading.signal,
+    );
+    if (stopped) {
+      assets.dispose();
+      return;
+    }
+    characters = assets;
+    remotes.attach(assets);
+    localBody = createBody(assets, lookOf(config, session.myId), faces.feed(session.myId));
+    localBody.root.visible = false;
+    options.onProgress(0.62, 'Building Saltworks');
     await new Promise((resolve) => requestAnimationFrame(resolve));
     if (stopped) return;
     resize();
     camera.position.set(0, 2, 0);
-    options.onProgress(0.6, 'Warming up the graphics');
+    options.onProgress(0.7, 'Warming up the graphics');
     await pipeline.renderer.compileAsync(scene, camera).catch(() => undefined);
     if (stopped) return;
     await pipeline.renderer.compileAsync(viewmodel.scene, viewmodel.camera).catch(() => undefined);
@@ -401,7 +453,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
         return { x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw, pitch: sim.pitch, health: sim.health, alive: sim.alive, life: sim.life, slot: sim.slot, mag: sim.ammo[sim.slot].mag, crouched: sim.crouched };
       },
       remotes: () =>
-        remotes.list().map((remote) => ({ id: remote.id, x: remote.shown?.x ?? null, y: remote.shown?.y ?? null, z: remote.shown?.z ?? null, life: remote.shown?.life ?? 0, visible: remote.body.root.visible })),
+        remotes.list().map((remote) => ({ id: remote.id, x: remote.shown?.x ?? null, y: remote.shown?.y ?? null, z: remote.shown?.z ?? null, life: remote.shown?.life ?? 0, visible: remote.body?.root.visible ?? false })),
       scores: () => session.ledger()?.rows() ?? [],
       feed: () => [...(session.ledger()?.feed ?? [])],
       aimAt: (tx: number, ty: number, tz: number) => {
@@ -431,9 +483,13 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
         if (count === 0) return null;
         let interval = 0;
         let cpu = 0;
+        let bodies = 0;
+        let facesTime = 0;
         for (let index = 0; index < count; index++) {
           interval += stats.intervals[index] ?? 0;
           cpu += stats.cpu[index] ?? 0;
+          bodies += stats.bodies[index] ?? 0;
+          facesTime += stats.faces[index] ?? 0;
         }
         return {
           count,
@@ -442,6 +498,10 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
           cpu: cpu / count,
           cpuP95: percentile(stats.cpu, count, 0.95),
           cpuMax: percentile(stats.cpu, count, 1),
+          bodies: bodies / count,
+          bodiesP95: percentile(stats.bodies, count, 0.95),
+          faces: facesTime / count,
+          facesP95: percentile(stats.faces, count, 0.95),
         };
       },
       resetFrames: () => {
@@ -451,6 +511,12 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       render: () => ({ ...pipeline.renderer.info.render, programs: pipeline.renderer.info.programs?.length ?? 0, quality: pipeline.level, pixelRatio: pipeline.pixelRatio }),
       net: () => session.net.stats(),
       crop: () => faces.myCrop(),
+      bodies: () => Object.fromEntries(remotes.list().map((remote) => [remote.id, remote.body ? { ...remote.body.state(), visible: remote.body.root.visible } : null])),
+      myBody: () => (localBody ? { ...localBody.state(), visible: localBody.root.visible } : null),
+      faces: () => faces.stats(),
+      videos: () => faces.videos(),
+      memory: () => ({ ...pipeline.renderer.info.memory }),
+      characters: () => characters !== null,
       hud: () => hud.get(),
     };
     (window as unknown as { __city?: unknown }).__city = hook;

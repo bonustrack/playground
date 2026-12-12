@@ -4,6 +4,12 @@ export const MAX_SHOTS_PER_STATE = 4;
 export const MAX_PACKET_CHARS = 1600;
 
 export type HitPartName = 'head' | 'body' | 'legs';
+export const CHARACTER_IDS = ['breakwater', 'solstice'] as const;
+export type CharacterId = (typeof CHARACTER_IDS)[number];
+
+export function isCharacterId(value: unknown): value is CharacterId {
+  return value === 'breakwater' || value === 'solstice';
+}
 
 interface Envelope {
   v: typeof PROTOCOL;
@@ -19,6 +25,7 @@ export interface CityLobby extends Envelope {
   ready: boolean;
   m: string;
   loaded: string;
+  ch?: CharacterId;
   ask?: 1;
 }
 
@@ -28,6 +35,7 @@ export interface CityConfig extends Envelope {
   mode: 'free';
   map: 'saltworks';
   roster: string[];
+  looks: CharacterId[];
   seed: number;
   length: number;
   kills: number;
@@ -159,6 +167,7 @@ function isLobby(p: Record<string, unknown>): boolean {
     typeof p.ready === 'boolean' &&
     (p.m === '' || isMatchId(p.m)) &&
     (p.loaded === '' || isMatchId(p.loaded)) &&
+    (p.ch === undefined || isCharacterId(p.ch)) &&
     (p.ask === undefined || p.ask === 1)
   );
 }
@@ -170,6 +179,9 @@ function isConfig(p: Record<string, unknown>): boolean {
     p.mode === 'free' &&
     p.map === 'saltworks' &&
     ids(p.roster, MAX_ROSTER) &&
+    Array.isArray(p.looks) &&
+    p.looks.length === p.roster.length &&
+    p.looks.every(isCharacterId) &&
     int(p.seed, 0, UINT32) &&
     int(p.length, 60, 60 * 60 * 30) &&
     int(p.kills, 1, 200)

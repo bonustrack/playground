@@ -1,3 +1,5 @@
+import type { PerspectiveCamera } from 'three';
+import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import type { GameContext } from '../core/context';
 import { hullBlocked } from '../sim/collision';
 import { STATE_FLAGS, type CityState } from '../packets';
@@ -7,7 +9,9 @@ import type { Pose } from '../sim/hitboxes';
 import type { WeaponSlot } from '../sim/state';
 import { toRadians } from '../sim/trig';
 import { weaponIn } from '../weapons/specs';
-import { createBody, type Body } from './body';
+import { createBody, lodForDistance, type Body } from './body';
+import { lookOf } from '../match/rules';
+import type { CharacterAssets, Team } from './characters';
 
 export interface Snapshot {
   k: number;
@@ -27,7 +31,11 @@ export interface Snapshot {
 
 export interface Remote {
   id: string;
-  body: Body;
+  team: Team;
+  body: Body | null;
+  lod: number;
+  animateIn: number;
+  seen: boolean;
   snapshots: Snapshot[];
   shown: Snapshot | null;
   lastShot: number;
@@ -42,7 +50,8 @@ export interface Remotes {
   at: (id: string, tick: number) => Snapshot | null;
   get: (id: string) => Remote | undefined;
   targets: (tick: number) => ShotTarget[];
-  update: (renderTick: number, dt: number) => void;
+  update: (renderTick: number, dt: number, camera: PerspectiveCamera) => void;
+  attach: (assets: CharacterAssets) => void;
   list: () => Remote[];
   dispose: () => void;
 }
@@ -54,6 +63,12 @@ const MAX_FALL = 40;
 const SLACK = 0.6;
 const RESYNC_AFTER = 20;
 const EXTRAPOLATE_TICKS = 6;
+const TOP_LOD_LIMIT = { desktop: 4, phone: 2 };
+
+export function animationInterval(distance: number, compact: boolean): number {
+  if (compact) return distance < 16 ? 1 / 24 : 1 / 12;
+  return distance < 16 ? 0 : distance < 32 ? 1 / 30 : 1 / 20;
+}
 
 function reachable(from: { k: number; x: number; y: number; z: number }, to: Snapshot): boolean {
   const seconds = Math.max(0, to.k - from.k) / 60;
@@ -74,12 +89,13 @@ export function createRemotes(ctx: GameContext): Remotes {
   const { map } = ctx;
   for (const id of ctx.config.roster) {
     if (id === ctx.myId) continue;
-    const person = ctx.session.person(id);
-    const body = createBody(ctx.owned, person.color, ctx.faces.get(id, person.name, person.color));
-    body.root.visible = false;
-    ctx.scene.add(body.root);
-    remotes.set(id, { id, body, snapshots: [], shown: null, lastShot: 0, life: 0, violations: 0, rejected: null, stride: 0 });
+    remotes.set(id, { id, team: lookOf(ctx.config, id), body: null, lod: -1, animateIn: 0, seen: false, snapshots: [], shown: null, lastShot: 0, life: 0, violations: 0, rejected: null, stride: 0 });
   }
+  const frustum = new Frustum();
+  const projection = new Matrix4();
+  const sphere = new Sphere(new Vector3(), 2.4);
+  const order: { remote: Remote; distance: number; seen: boolean }[] = [];
+  const slots = [...remotes.values()].map((remote) => ({ remote, distance: 0, seen: false }));
 
   const sample = (remote: Remote, tick: number): Snapshot | null => {
     const list = remote.snapshots;
@@ -167,7 +183,9 @@ export function createRemotes(ctx: GameContext): Remotes {
       for (const [seq, ex, ey, ez, hit] of packet.s ?? []) {
         if (seq <= remote.lastShot) continue;
         remote.lastShot = seq;
-        const from = remote.body.muzzle();
+        const body = remote.body;
+        const from = body?.root.visible ? body.muzzle() : eyeOf(snapshot);
+        body?.fire();
         let tx = ex / 1000;
         let ty = ey / 1000;
         let tz = ez / 1000;
@@ -199,23 +217,69 @@ export function createRemotes(ctx: GameContext): Remotes {
       }
       return list;
     },
-    update: (renderTick, dt) => {
+    attach: (assets) => {
       for (const remote of remotes.values()) {
+        if (remote.body) continue;
+        remote.body = createBody(assets, remote.team, ctx.faces.feed(remote.id));
+        remote.body.root.visible = false;
+        ctx.scene.add(remote.body.root);
+      }
+    },
+    update: (renderTick, dt, camera) => {
+      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(projection);
+      order.length = 0;
+      for (const remote of remotes.values()) {
+        const body = remote.body;
+        if (!body) continue;
         const shown = sample(remote, renderTick);
         const player = ctx.ledger.players.get(remote.id);
         if (!shown || !player || player.left || player.life === 0) {
-          remote.body.root.visible = false;
+          body.root.visible = false;
           continue;
         }
         const living = player.alive && player.life === shown.life;
         if (!living && player.life !== shown.life) {
-          remote.body.root.visible = false;
+          body.root.visible = false;
           continue;
         }
-        remote.body.root.visible = true;
+        remote.shown = shown;
+        sphere.center.set(shown.x, shown.y + 0.9, shown.z);
+        const slot = slots[order.length];
+        if (!slot) continue;
+        slot.remote = remote;
+        slot.distance = camera.position.distanceTo(sphere.center);
+        slot.seen = frustum.intersectsSphere(sphere);
+        order.push(slot);
+      }
+      order.sort((a, b) => Number(b.seen) - Number(a.seen) || a.distance - b.distance);
+      const top = ctx.compact ? 1 : 0;
+      let topCount = 0;
+      for (const { remote, distance, seen } of order) {
+        const body = remote.body;
+        const shown = remote.shown;
+        const player = ctx.ledger.players.get(remote.id);
+        if (!body || !shown || !player) continue;
+        const living = player.alive && player.life === shown.life;
+        body.root.visible = true;
+        let lod = Math.max(top, lodForDistance(distance, remote.lod));
+        if (lod === top && seen) {
+          topCount += 1;
+          if (topCount > (ctx.compact ? TOP_LOD_LIMIT.phone : TOP_LOD_LIMIT.desktop)) lod = top + 1;
+        }
+        remote.lod = lod;
+        const appeared = seen && !remote.seen;
+        remote.seen = seen;
+        remote.animateIn -= dt;
+        const animate = appeared || (remote.animateIn <= 0 && (seen || remote.animateIn < -0.5));
+        if (animate) {
+          const interval = seen ? animationInterval(distance, ctx.compact) : 0.6;
+          remote.animateIn = remote.animateIn > -interval && !appeared ? remote.animateIn + interval : interval;
+        }
         const speed = Math.hypot(shown.vx, shown.vz);
         const grounded = (shown.flags & STATE_FLAGS.grounded) !== 0;
-        remote.body.pose({ x: shown.x, y: shown.y, z: shown.z, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, speed, grounded, slot: shown.slot, alive: living, dt });
+        const reloading = (shown.flags & STATE_FLAGS.reloading) !== 0;
+        body.pose({ x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
         if (living && grounded && speed > 2.6 && (shown.flags & STATE_FLAGS.walking) === 0 && (shown.flags & STATE_FLAGS.crouched) === 0) {
           remote.stride += speed * dt;
           if (remote.stride > 2.6) {
@@ -223,12 +287,14 @@ export function createRemotes(ctx: GameContext): Remotes {
             ctx.audio.step('concrete', { x: shown.x, y: shown.y, z: shown.z }, 1);
           }
         }
-        remote.shown = shown;
       }
     },
     list: () => [...remotes.values()],
     dispose: () => {
-      for (const remote of remotes.values()) ctx.scene.remove(remote.body.root);
+      for (const remote of remotes.values()) {
+        remote.body?.dispose();
+        remote.body = null;
+      }
       remotes.clear();
     },
   };

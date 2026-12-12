@@ -1,6 +1,6 @@
 import { createStore, type Store } from '../core/store';
 import { createNet, type Net } from '../net/net';
-import { MAX_ROSTER, type CityConfig, type CityGo, type CityLobby, type CityPacket } from '../packets';
+import { isCharacterId, MAX_ROSTER, type CharacterId, type CityConfig, type CityGo, type CityLobby, type CityPacket } from '../packets';
 import { hashText } from '../sim/random';
 import { TICK_MS } from '../sim/tick';
 import { SALTWORKS } from '../world/saltworks';
@@ -15,6 +15,7 @@ export interface Person {
 
 export interface Member extends Person {
   ready: boolean;
+  character: CharacterId;
   match: string;
   loaded: string;
   seenAt: number;
@@ -30,6 +31,7 @@ export interface SessionState {
   roster: readonly string[];
   startAt: number | null;
   busy: string[];
+  character: CharacterId;
   notice: string;
   results: { rows: ReturnType<Ledger['rows']>; names: Record<string, Person> } | null;
 }
@@ -41,6 +43,7 @@ export interface Session {
   ledger: () => Ledger | null;
   person: (id: string) => Person;
   setReady: (ready: boolean) => void;
+  setCharacter: (character: CharacterId) => void;
   start: () => void;
   reportLoaded: () => void;
   matchTick: (now: number) => number;
@@ -63,6 +66,24 @@ const SILENT_MS = 6000;
 const FUTURE_TICKS = 30;
 const MAX_CLOCK_STEP_MS = 20;
 const MAX_PINGS = 8;
+const CHARACTER_KEY = 'playground.city.character';
+
+function rememberCharacter(value: CharacterId): void {
+  try {
+    sessionStorage.setItem(CHARACTER_KEY, value);
+  } catch {
+    return;
+  }
+}
+
+function storedCharacter(): CharacterId {
+  try {
+    const value = sessionStorage.getItem(CHARACTER_KEY);
+    return isCharacterId(value) ? value : 'breakwater';
+  } catch {
+    return 'breakwater';
+  }
+}
 
 function devLength(): number | null {
   if (!import.meta.env.DEV) return null;
@@ -95,11 +116,13 @@ export function createSession(options: {
     roster: [],
     startAt: null,
     busy: [],
+    character: storedCharacter(),
     notice: '',
     results: null,
   });
   const names = new Map<string, Person>();
   let ready = false;
+  let character = store.get().character;
   let loaded = '';
   let ledger: Ledger | null = null;
   let offset = 0;
@@ -122,7 +145,7 @@ export function createSession(options: {
   const meMember = (): Member => {
     const me = options.me();
     const state = store.get();
-    return { ...me, id: myId, ready, match: state.config && state.phase !== 'lobby' ? state.config.match : '', loaded, seenAt: performance.now(), me: true };
+    return { ...me, id: myId, ready, character, match: state.config && state.phase !== 'lobby' ? state.config.match : '', loaded, seenAt: performance.now(), me: true };
   };
 
   const person = (id: string): Person => {
@@ -157,7 +180,7 @@ export function createSession(options: {
 
   const beacon = (ask = false): void => {
     const me = meMember();
-    net.send({ t: 'lobby', name: me.name.slice(0, 28), color: /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : '#8a8f98', ready, m: me.match, loaded, ...(ask ? { ask: 1 as const } : {}) });
+    net.send({ t: 'lobby', name: me.name.slice(0, 28), color: /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : '#8a8f98', ready, m: me.match, loaded, ch: character, ...(ask ? { ask: 1 as const } : {}) });
   };
 
   const setPhase = (phase: MatchPhase): void => {
@@ -211,6 +234,7 @@ export function createSession(options: {
       mode: 'free',
       map: 'saltworks',
       roster: packet.roster,
+      looks: Object.fromEntries(packet.roster.map((id, index) => [id, packet.looks[index] ?? 'breakwater'])),
       seed: packet.seed,
       lengthTicks: packet.length,
       killLimit: packet.kills,
@@ -282,6 +306,7 @@ export function createSession(options: {
         ready: packet.ready,
         match: packet.m,
         loaded: packet.loaded,
+        character: packet.ch ?? 'breakwater',
         seenAt: performance.now(),
         me: false,
       };
@@ -376,6 +401,14 @@ export function createSession(options: {
       beacon();
       refresh();
     },
+    setCharacter: (next) => {
+      if (next === character) return;
+      character = next;
+      rememberCharacter(next);
+      store.patch({ character: next });
+      beacon();
+      refresh();
+    },
     start: () => {
       const state = store.get();
       if (state.phase !== 'lobby' || state.host !== myId) return;
@@ -392,12 +425,13 @@ export function createSession(options: {
         mode: 'free',
         map: 'saltworks',
         roster,
+        looks: Object.fromEntries(roster.map((id) => [id, id === myId ? character : (members.get(id)?.character ?? 'breakwater')])),
         seed: hashText(`${myId}:${performance.now()}`) ^ ((Math.random() * 4_294_967_295) >>> 0),
         lengthTicks: devLength() ?? FREE_RUN.lengthTicks,
         killLimit: FREE_RUN.killLimit,
       };
       config.seed >>>= 0;
-      net.send({ t: 'cfg', m: config.match, mode: 'free', map: 'saltworks', roster: [...roster], seed: config.seed, length: config.lengthTicks, kills: config.killLimit });
+      net.send({ t: 'cfg', m: config.match, mode: 'free', map: 'saltworks', roster: [...roster], looks: roster.map((id) => config.looks[id] ?? 'breakwater'), seed: config.seed, length: config.lengthTicks, kills: config.killLimit });
       lockConfig(config);
     },
     reportLoaded: () => {

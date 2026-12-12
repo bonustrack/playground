@@ -152,6 +152,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
         pendingShots.push([shot.seq, Math.round(result.x * 1000), Math.round(result.y * 1000), Math.round(result.z * 1000), result.target ? 1 : 0]);
         while (pendingShots.length > 4) pendingShots.shift();
         if (!result.target || !result.part) continue;
+        remotes.get(result.target)?.body?.hit(result.part);
         const target = ctx.ledger.players.get(result.target);
         if (!target) continue;
         const hit = {
@@ -181,7 +182,9 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
 
   const showRemoteHit = (hit: HitClaim): void => {
     const shown = remotes.at(hit.to, ctx.tick() - INTERP_TICKS);
-    if (shown && ctx.ledger.players.get(hit.to)?.alive) ctx.fx.blood(shown.x, shown.y + (hit.part === 'head' ? 1.65 : hit.part === 'body' ? 1.2 : 0.6), shown.z);
+    if (!shown || !ctx.ledger.players.get(hit.to)?.alive) return;
+    remotes.get(hit.to)?.body?.hit(hit.part);
+    ctx.fx.blood(shown.x, shown.y + (hit.part === 'head' ? 1.65 : hit.part === 'body' ? 1.2 : 0.6), shown.z);
   };
 
   const receiveHit = (shooter: string, hit: HitClaim, origin: readonly [number, number, number], direction: readonly [number, number, number]): void => {

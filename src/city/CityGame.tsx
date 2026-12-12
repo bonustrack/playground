@@ -43,6 +43,7 @@ function Match({
   const [CityUi, setCityUi] = useState<typeof CityUiView | null>(null);
   const [progress, setProgress] = useState({ fraction: 0.1, label: 'Loading the match' });
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const phase = useStore(session.store, (state) => state.phase);
 
   useEffect(() => {
@@ -74,7 +75,11 @@ function Match({
             if (alive) session.reportLoaded();
           },
           () => {
-            if (alive) setFailed(true);
+            if (!alive) return;
+            started?.dispose();
+            started = null;
+            setEngine(null);
+            setFailed(true);
           },
         );
       })
@@ -85,11 +90,21 @@ function Match({
       alive = false;
       started?.dispose();
     };
-  }, [session, readFaces, settings]);
+  }, [session, readFaces, settings, attempt]);
 
-  useEffect(() => {
-    if (failed) session.backToLobby();
-  }, [failed, session]);
+  const failure = failed
+    ? {
+        onRetry: () => {
+          setFailed(false);
+          setEngine(null);
+          setProgress({ fraction: 0.1, label: 'Loading the match' });
+          setAttempt((value) => value + 1);
+        },
+        onLeave: () => {
+          session.backToLobby();
+        },
+      }
+    : null;
 
   const playing = engine !== null && CityUi !== null && (phase === 'countdown' || phase === 'live' || phase === 'ended');
   return (
@@ -103,7 +118,7 @@ function Match({
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair', visibility: playing ? 'visible' : 'hidden' }}
       />
       {playing && engine && CityUi ? <CityUi session={session} engine={engine} settings={settings} faces={faces} compact={COMPACT} onLeave={onLeave} /> : null}
-      {playing ? null : <LoadingView progress={progress.fraction} label={phase === 'loading' && progress.fraction >= 1 ? 'Waiting for the other players' : progress.label} compact={COMPACT} />}
+      {playing ? null : <LoadingView progress={progress.fraction} label={phase === 'loading' && progress.fraction >= 1 ? 'Waiting for the other players' : progress.label} compact={COMPACT} failure={failure} />}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import type { CharacterId } from '../packets';
 import { ticksOf } from '../sim/tick';
 
 export type MatchPhase =
@@ -65,9 +66,18 @@ export interface MatchConfig {
   mode: 'free';
   map: 'saltworks';
   roster: readonly string[];
+  looks: Readonly<Record<string, CharacterId>>;
   seed: number;
   lengthTicks: number;
   killLimit: number;
+}
+
+export function lookOf(config: MatchConfig, id: string): CharacterId {
+  return config.looks[id] ?? 'breakwater';
+}
+
+export function looksOf(config: MatchConfig): CharacterId[] {
+  return [...new Set(config.roster.map((id) => lookOf(config, id)))];
 }
 
 export function rosterSlot(config: MatchConfig, id: string): number {
