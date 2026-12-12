@@ -4,6 +4,7 @@ import { loadNavigation } from '../bots/load';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import type { FaceInput } from '../../race/faces';
 import { createOwned, disposeOwned } from '../../race/visuals';
+import { underfoot } from '../audio/harbor';
 import { createGameAudio } from '../audio';
 import type { Session } from '../match/session';
 import { createBody, type Body } from '../player/body';
@@ -30,6 +31,7 @@ import { SALTWORKS } from '../world/saltworks';
 import { createCameraRigs, type ViewMode } from './camera';
 import type { GameContext } from './context';
 import { createHudStore, type HudState } from './hud';
+import { createFrameClock } from './pacing';
 import { createInput, type InputDriver } from './input';
 import type { CitySettings } from './settings';
 import type { Store } from './store';
@@ -96,7 +98,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   if (!config) return null;
   const scene = new Scene();
   const camera = new PerspectiveCamera(settings.get().fov, 1, 0.05, 600);
-  const pipeline = createPipeline(canvas, scene, camera, settings.get().quality, compact);
+  const pipeline = createPipeline(canvas, scene, camera, settings.get, compact);
   if (!pipeline) return null;
   teardown.push(() => {
     pipeline.dispose();
@@ -209,7 +211,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   let statsCursor = 0;
   let frame = 0;
   let stopped = false;
-  let last = performance.now();
+  const frameInterval = createFrameClock();
+  let simulationMs = 0;
   let hudAt = 0;
   let punchPitch = 0;
   let punchYaw = 0;
@@ -276,8 +279,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     if (result.weapon.reloadStarted) audio.mech('magout', null);
     if (result.weapon.reloaded) audio.mech('magin', null);
     if (result.weapon.switched) audio.mech('switch', null);
-    if (result.move.step && sim.alive && local.frame && !isHeld(local.frame, 'walk') && !sim.crouched) audio.step('concrete', null, sim.sprinting ? 1.45 : 1);
-    if (result.move.landed > 3) audio.land('concrete', null);
+    if (result.move.step && sim.alive && local.frame && !isHeld(local.frame, 'walk') && !sim.crouched) audio.step(underfoot(sim), null, sim.sprinting ? 1.45 : 1);
+    if (result.move.landed > 3) audio.land(underfoot(sim), null);
     if (bots && playing) {
       if (result.weapon.shots.length) bots.hear(ctx.myId, sim, tick);
       bots.step(tick, live);
@@ -347,10 +350,6 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   const draw = (now: number): void => {
     frame = requestAnimationFrame(draw);
     const began = performance.now();
-    const interval = now - last;
-    last = now;
-    const dt = Math.min(0.1, interval / 1000);
-    pipeline.measure(now, interval);
     if (!session.ledger()) return;
     session.advance(now);
     if (!session.ledger()) return;
@@ -363,6 +362,13 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       stepTick(tick + 1);
       steps += 1;
     }
+    const interval = frameInterval(now, settings.get().fastFrames);
+    if (!interval) {
+      simulationMs += performance.now() - began;
+      return;
+    }
+    const dt = Math.min(0.1, interval / 1000);
+    pipeline.measure(now, interval);
     const alpha = Math.max(0, Math.min(1, target - tick));
     const sim = local.sim;
     const prev = local.prev;
@@ -435,7 +441,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     lastLookPitch = input.look.pitch;
     fx.update(dt, camera, viewportHeight);
     const facesAt = performance.now();
-    faces.update(dt, options.faces(), (id) => {
+    const shareFace = ctx.config.roster.length > ctx.config.bots.length + 1;
+    faces.update(dt, options.faces(), shareFace || viewMode === 'third', (id) => {
       if (id === session.myId) return localBody?.root.visible ? camera.position.distanceTo(localBody.root.position) : null;
       const remote = remotes.get(id);
       if (!remote?.shown || !remote.body?.root.visible || !remote.seen) return null;
@@ -446,10 +453,11 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     camera.getWorldDirection(forward);
     listener.copy(camera.position);
     const audioSettings = settings.get();
-    audio.frame(listener, forward, audioSettings.muted ? 0 : audioSettings.volume);
+    audio.frame(listener, forward, audioSettings.muted ? 0 : audioSettings.volume, sim);
     pipeline.render(sim.alive && blend < 0.2 ? viewmodel : null);
     if (now - hudAt > HUD_EVERY_MS) updateHud(now);
-    const cpu = performance.now() - began;
+    const cpu = simulationMs + performance.now() - began;
+    simulationMs = 0;
     stats.intervals[statsCursor] = interval;
     stats.cpu[statsCursor] = cpu;
     stats.bodies[statsCursor] = bodiesMs;
@@ -461,7 +469,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   const ready = (async () => {
     await buildMap(owned, scene, pipeline.renderer, compact, mapLoad.signal, (fraction, label) => {
       if (!stopped) options.onProgress(0.05 + ((fraction - 0.12) / 0.57) * 0.45, label);
-    });
+    }, pipeline);
     if (stopped) return;
     if (config.host === ctx.myId && config.bots.length) {
       options.onProgress(0.5, 'Planning bot routes');
@@ -503,7 +511,6 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     options.onProgress(0.85, 'Tuning the sound');
     await audio.warm(compact ? 2500 : 1500);
     if (stopped) return;
-    last = performance.now();
     frame = requestAnimationFrame(draw);
     options.onProgress(1, 'Ready');
   })();
@@ -569,6 +576,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
         return {
           count,
           interval: interval / count,
+          intervalP50: percentile(stats.intervals, count, 0.5),
           intervalP95: percentile(stats.intervals, count, 0.95),
           cpu: cpu / count,
           cpuP95: percentile(stats.cpu, count, 0.95),

@@ -64,7 +64,7 @@ export interface Faces {
   feed: (id: string) => FaceFeed;
   setCrop: (id: string, crop: readonly [number, number, number] | null) => void;
   myCrop: () => [number, number, number] | null;
-  update: (dt: number, inputs: Record<string, FaceInput>, distance: (id: string) => number | null) => void;
+  update: (dt: number, inputs: Record<string, FaceInput>, track: boolean, distance: (id: string) => number | null) => void;
   stats: () => Record<string, FaceStats>;
   videos: () => number;
   dispose: () => void;
@@ -99,9 +99,7 @@ export function createFaces(myId: string, compact: boolean): Faces {
 
   const makeFeed = (): Feed => {
     const canvas = document.createElement('canvas');
-    const size = tiers[1]?.size ?? 128;
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = canvas.height = 1;
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     texture.minFilter = LinearFilter;
@@ -113,7 +111,7 @@ export function createFaces(myId: string, compact: boolean): Faces {
       tint: SKIN_MEAN.clone(),
       canvas,
       context: canvas.getContext('2d'),
-      tier: 1,
+      tier: -1,
       stream: null,
       video: null,
       frames: 0,
@@ -270,8 +268,8 @@ export function createFaces(myId: string, compact: boolean): Faces {
       if (!myBox || performance.now() - mySeen > LOST_AFTER_MS) return [0, 0, 0];
       return [Math.round(myBox.x * 1000), Math.round(myBox.y * 1000), Math.max(1, Math.round(myBox.size * 1000))];
     },
-    update: (dt, inputs, distance) => {
-      const stream = inputs[myId]?.stream ?? null;
+    update: (dt, inputs, track, distance) => {
+      const stream = track ? inputs[myId]?.stream ?? null : null;
       if (stream !== tracked) {
         stopTracking?.();
         stopTracking = null;
@@ -282,7 +280,7 @@ export function createFaces(myId: string, compact: boolean): Faces {
             if (!box) return;
             myBox = box;
             mySeen = performance.now();
-          });
+          }, 160);
       }
       const mine = feeds.get(myId);
       if (mine) {
@@ -347,6 +345,7 @@ export function createFaces(myId: string, compact: boolean): Faces {
         feed.canvas.width = 1;
         feed.canvas.height = 1;
       }
+      sampler.width = sampler.height = 0;
       feeds.clear();
     },
   };

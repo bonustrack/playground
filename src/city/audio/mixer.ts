@@ -165,7 +165,7 @@ export function createMixer(context: AudioContext, compact: boolean): Mixer {
   echoIn.gain.value = 0;
   reverbIn.connect(echoIn);
   const makeEcho = (pan: number): { delay: DelayNode; feedback: GainNode } => {
-    const delay = context.createDelay(1);
+    const delay = context.createDelay(0.3);
     delay.delayTime.value = 0.12;
     const filter = context.createBiquadFilter();
     filter.type = 'lowpass';
@@ -193,7 +193,9 @@ export function createMixer(context: AudioContext, compact: boolean): Mixer {
 
   const release = (voice: Voice): void => {
     voice.done = true;
+    voice.source.onended = null;
     voice.source.disconnect();
+    voice.source.buffer = null;
     voice.gain.disconnect();
     voice.filter?.disconnect();
     voice.panner?.disconnect();
@@ -405,13 +407,18 @@ export function createMixer(context: AudioContext, compact: boolean): Mixer {
       if (next !== space && impulse) {
         if (impulse.sampleRate !== context.sampleRate) return false;
         const target = active === 0 ? 1 : 0;
-        convolvers[target]?.disconnect();
         const convolver = context.createConvolver();
         convolver.normalize = false;
         try {
           convolver.buffer = impulse;
         } catch {
           return false;
+        }
+        const previous = convolvers[target];
+        if (previous) {
+          reverbIn.disconnect(previous);
+          diffuseIn.disconnect(previous);
+          previous.disconnect();
         }
         reverbIn.connect(convolver);
         diffuseIn.connect(convolver);
@@ -491,6 +498,15 @@ export function createMixer(context: AudioContext, compact: boolean): Mixer {
       for (const chain of [...chains]) chain.dispose(0.03);
       output.gain.setTargetAtTime(0, now(), 0.02);
       window.setTimeout(() => {
+        reverbIn.disconnect();
+        diffuseIn.disconnect();
+        echoIn.disconnect();
+        for (const echo of echoes) {
+          echo.feedback.disconnect();
+          echo.delay.disconnect();
+        }
+        for (const convolver of convolvers) convolver?.disconnect();
+        convolvers.fill(null);
         output.disconnect();
       }, 120);
     },

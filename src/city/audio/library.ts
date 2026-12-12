@@ -210,6 +210,8 @@ export function createLibrary(initialRate: number): Library {
       requests.clear();
       buffers.clear();
       pending.clear();
+      failed.clear();
+      lastVariant.clear();
       settle();
       waiters.clear();
     },

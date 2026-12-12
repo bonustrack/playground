@@ -1,6 +1,8 @@
 import { ShaderMaterial, UniformsLib, UniformsUtils, Vector4, type Texture } from 'three';
 
 interface SurfaceMaps {
+  plate: Texture;
+  micro: Texture;
   surface: Texture;
   relief: Texture;
   light: Texture;
@@ -23,24 +25,31 @@ const vertexShader = `
   uniform vec4 viewport;
   attribute vec2 lightUV;
   attribute vec4 tint;
-  attribute float tile;
   ${varyings}
   void main() {
-    point = position;
-    planeNormal = normal;
+    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+    point = worldPosition.xyz;
+    float encoded = normal.x + 32768.0;
+    float oct = floor(encoded * 0.25);
+    vec2 xy = (vec2(mod(oct, 128.0), floor(oct / 128.0)) - 63.0) / 63.0;
+    vec3 axis = vec3(xy, 1.0 - abs(xy.x) - abs(xy.y));
+    if (axis.z < 0.0) axis.xy = (1.0 - abs(axis.yx)) * (step(vec2(0.0), xy) * 2.0 - 1.0);
+    planeNormal = normalize(axis);
     repeatUV = uv / 512.0;
     bakedUV = lightUV;
-    finish = vec4(3.0 * tint.rgb * tint.rgb, tint.a);
+    float code = floor(tint.a * 255.0 + 0.5);
+    finish = vec4(3.0 * tint.rgb * tint.rgb, step(160.0, code));
     int corner = gl_VertexID % 4;
-    corners = tint.a > 0.5 ? vec2(float(corner == 1 || corner == 2), float(corner >= 2)) : lightUV;
-    layerId = tile;
-    vec4 worldPosition = vec4(position, 1.0);
+    corners = vec2(mod(encoded, 2.0), mod(floor(encoded * 0.5), 2.0));
+    if (code >= 80.0) corners = vec2(0.5);
+    if (code >= 160.0) corners = vec2(float(corner == 1 || corner == 2), float(corner >= 2));
+    layerId = mod(code, 80.0);
     vec4 mvPosition = viewMatrix * worldPosition;
-    vec3 transformedNormal = normalMatrix * normal;
+    vec3 transformedNormal = mat3(viewMatrix) * planeNormal;
     #include <shadowmap_vertex>
     gl_Position = projectionMatrix * mvPosition;
-    if (tile == 36.0) {
-      vec3 tangent = mat3(viewMatrix) * normal;
+    if (layerId == 36.0) {
+      vec3 tangent = mat3(viewMatrix) * planeNormal;
       vec2 projected = tangent.xy * mvPosition.z - mvPosition.xy * tangent.z;
       vec2 side = vec2(-projected.y, projected.x) / max(length(projected), 0.0001);
       gl_Position.xy += side * repeatUV.y * gl_Position.w * 1.32 / max(viewport.zw, vec2(1.0));
@@ -56,6 +65,8 @@ const fragmentShader = `
   #include <shadowmask_pars_fragment>
   uniform sampler2D albedoAtlas;
   uniform sampler2D packedAtlas;
+  uniform sampler2D plateAtlas;
+  uniform sampler2D microAtlas;
   uniform sampler2D irradiance;
   uniform sampler2D captures;
   ${varyings}
@@ -66,6 +77,11 @@ const fragmentShader = `
 
   vec2 footprint(vec2 d) {
     return d * min(0.15, 0.006 / max(length(d), 0.00001));
+  }
+
+  vec2 finishUV(float id, vec2 coord) {
+    float cell = id - 37.0;
+    return (vec2(mod(cell, 4.0), floor(cell / 4.0)) + 0.05 + fract(coord) * 0.9) / vec2(4.0, 8.0);
   }
 
   float weather(float id, vec2 coord) {
@@ -102,10 +118,20 @@ const fragmentShader = `
     vec2 st = address(id, repeatUV);
     vec2 dx = footprint(dFdx(repeatUV));
     vec2 dy = footprint(dFdy(repeatUV));
-    vec3 base = textureGrad(albedoAtlas, st, dx, dy).rgb;
-    vec3 detail = textureGrad(packedAtlas, st, dx, dy).rgb;
+    vec3 base;
+    vec3 detail;
+    if (id >= 37.0) {
+      st = finishUV(id, repeatUV);
+      dx *= vec2(1.5, 0.75);
+      dy *= vec2(1.5, 0.75);
+      base = textureGrad(plateAtlas, st, dx, dy).rgb;
+      detail = textureGrad(microAtlas, st, dx, dy).rgb;
+    } else {
+      base = textureGrad(albedoAtlas, st, dx, dy).rgb;
+      detail = textureGrad(packedAtlas, st, dx, dy).rgb;
+    }
     vec3 light = texture2D(irradiance, bakedUV).rgb;
-    light = mix(vec3(1.0), 3.0 * light * light + vec3(0.052, 0.059, 0.072), finish.a);
+    light = mix(vec3(1.0), 3.0 * light * light + vec3(0.077, 0.088, 0.117), finish.a);
 
     vec3 n = normalize(planeNormal);
     vec3 tangent = abs(n.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n));
@@ -113,13 +139,13 @@ const fragmentShader = `
     vec2 slope = (detail.rg - 0.5) * 1.55;
     vec3 normalWS = normalize(n + tangent * slope.x + bitangent * slope.y);
     vec3 eye = normalize(cameraPosition - point);
-    vec3 sun = normalize(vec3(-0.82, 0.77, -1.0));
+    vec3 sun = normalize(vec3(-0.39, 0.365, -1.0));
     float rough = clamp(detail.b, 0.16, 0.98);
     vec3 tintColor = finish.rgb;
     float puddle = 0.0;
     float rim = 0.0;
     bool trench = id == 13.0 && n.y > 0.96 && point.y < -1.55;
-    float glass = id == 13.0 && finish.a < 0.5 && abs(n.y) < 0.2 ? 1.0 : 0.0;
+    float glass = (id == 13.0 || id == 45.0 || id == 46.0) && finish.a < 0.5 && abs(n.y) < 0.2 ? 1.0 : 0.0;
     vec2 plane = vec2(abs(n.x) > 0.5 ? point.z : point.x, point.y);
     vec2 macroUV = abs(n.y) < 0.5 ? plane : point.xz;
     float mottling = weather(13.0, macroUV * 0.086);
@@ -169,11 +195,11 @@ const fragmentShader = `
       bool covered = (point.x < -26.3 && point.z < 7.6) || (abs(point.x) < 11.7 && point.z > 14.3 && point.z < 25.7);
       float trough = 1.0 - smoothstep(0.012, 0.23, edgeDistance);
       float depression = 0.55 * damp + 0.21 * trough + 0.14 * spill + 0.06 * (1.0 - grit);
-      puddle = smoothstep(0.56, 0.78, depression);
+      puddle = smoothstep(0.456, 0.664, depression);
       rim = smoothstep(0.38, 0.64, depression);
       if (covered) {
-        puddle *= 0.34;
-        rim *= 0.52;
+        puddle = smoothstep(0.365, 0.585, depression);
+        rim *= 0.88;
       }
       base *= 1.0 - 0.14 * damp - 0.13 * spill;
       if (id == 17.0) {
@@ -194,11 +220,26 @@ const fragmentShader = `
       drip += grime(vec2(plane.x * 0.62, sill * 0.66)) * step(0.0, sill) * step(4.8, roof);
       base *= vec3(1.0) - vec3(0.74, 0.9, 0.93) * min(0.86, baseDirt + 0.34 * drip);
     }
+    if (abs(n.y) < 0.2 && (id < 8.0 || id == 19.0) && dot(cameraPosition - point, cameraPosition - point) < 2500.0) {
+      bool metal = id >= 4.0 && id < 8.0;
+      float skin = metal ? (id == 7.0 ? 38.0 : 41.0) : (point.y < 0.8 ? 39.0 : (damp > 0.5 ? 40.0 : 37.0));
+      vec2 coord = plane * vec2(0.46, 0.32);
+      vec2 gx = footprint(dFdx(coord)) * vec2(1.5, 0.75);
+      vec2 gy = footprint(dFdy(coord)) * vec2(1.5, 0.75);
+      vec2 uv = finishUV(skin, coord);
+      vec3 patina = textureGrad(plateAtlas, uv, gx, gy).rgb;
+      vec3 micro = textureGrad(microAtlas, uv, gx, gy).rgb;
+      float wear = (0.13 + 0.52 * damp) * smoothstep(0.14, 0.84, 1.0 - micro.b * patina.g);
+      base = mix(base, patina * (metal ? 0.72 : 0.59), wear);
+      rough = mix(rough, micro.b, wear);
+      normalWS = normalize(normalWS + (tangent * (micro.x - 0.5) + bitangent * (micro.y - 0.5)) * wear);
+    }
     rough = mix(rough, 0.145, puddle);
     normalWS = normalize(mix(normalWS, n, puddle * 0.94));
     rough = mix(rough, 0.26, glass);
     float unblocked = smoothstep(0.33, 0.86, mix(finish.r, light.r, finish.a));
-    float shadow = getShadowMask();
+    float shadow = 1.0;
+    if (finish.a > 0.5 && n.y > 0.2) shadow = getShadowMask();
     float relief = dot(normalWS - n, sun) * mix(0.26, 0.84, unblocked);
     vec3 diffuse = base * tintColor * light * (1.0 + relief) * mix(0.52, 1.0, shadow);
     vec3 r = reflect(-eye, normalWS);
@@ -219,9 +260,17 @@ const fragmentShader = `
       color = mix(color, pool, puddle);
     }
     color = mix(color, reflection * vec3(0.71, 0.84, 0.94), 0.26 * glass);
+    if (id == 47.0 || id == 48.0) {
+      float alignment = max(0.0, dot(-eye, sun));
+      vec2 offset = (eye + sun).xy;
+      float angle = atan(offset.y, offset.x);
+      float streak = pow(abs(cos(6.0 * angle)), 28.0) * exp(-length(offset) * 9.0);
+      color += vec3(1.0, 0.69, 0.24) * (streak * 16.0 + 38.0 * smoothstep(0.9998, 1.0, alignment));
+      color += (base + 0.16) * vec3(1.0, 0.77, 0.49) * (2.8 + 11.0 * pow(alignment, 120.0));
+    }
     float distanceToEye = length(cameraPosition - point);
     bool ridge = (id == 24.0 || id == 25.0) && point.z < -152.0;
-    float haze = 1.0 - exp(-(ridge ? 0.0000063 : 0.000011) * distanceToEye * distanceToEye);
+    float haze = 1.0 - exp(-(ridge ? 0.0000063 : 0.000017) * distanceToEye * distanceToEye);
     if (ridge) {
       float scrub = weather(25.0, point.xy * vec2(0.045, 0.085) + point.z * 0.018);
       color *= mix(0.74, 1.29, smoothstep(0.02, 0.17, scrub));
@@ -230,7 +279,7 @@ const fragmentShader = `
     color *= mix(vec3(0.96, 1.0, 1.055), vec3(1.067, 1.01, 0.931), unblocked);
     color = max(vec3(0.0), color * 1.04 + (color - 0.17) * 0.057 * unblocked);
     color += vec3(0.0043, 0.0045, 0.005) * (1.0 - unblocked);
-    gl_FragColor = vec4(mix(color, vec3(0.56, 0.67, 0.73), haze), 1.0);
+    gl_FragColor = vec4(mix(color, mix(vec3(0.51, 0.54, 0.65), vec3(1.25, 0.71, 0.36), max(0.0, dot(-eye, sun))), haze), 1.0 - puddle * 0.8);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -243,6 +292,8 @@ export function depotMaterial(maps: SurfaceMaps): ShaderMaterial {
     uniforms: {
       ...UniformsUtils.clone(UniformsLib.lights),
       viewport: { value: viewport },
+      plateAtlas: { value: maps.plate },
+      microAtlas: { value: maps.micro },
       albedoAtlas: { value: maps.surface },
       packedAtlas: { value: maps.relief },
       irradiance: { value: maps.light },
@@ -251,6 +302,7 @@ export function depotMaterial(maps: SurfaceMaps): ShaderMaterial {
     vertexShader,
     fragmentShader,
   });
+  Object.assign(material.defaultAttributeValues, { lightUV: [0, 0] });
   material.onBeforeRender = (renderer) => {
     renderer.getCurrentViewport(viewport);
   };

@@ -9,6 +9,10 @@ export interface CitySettings {
   invertY: boolean;
   fov: number;
   quality: QualityChoice;
+  exposure: number;
+  fastFrames: boolean;
+  barrel: boolean;
+  hdr: boolean;
   volume: number;
   muted: boolean;
 }
@@ -19,6 +23,10 @@ const DEFAULT_SETTINGS: CitySettings = {
   invertY: false,
   fov: 68,
   quality: 'auto',
+  exposure: 0,
+  fastFrames: false,
+  barrel: false,
+  hdr: false,
   volume: 0.8,
   muted: false,
 };
@@ -57,6 +65,10 @@ function readSettings(): CitySettings {
     invertY: saved.invertY === true,
     fov: within(saved.fov, SETTING_LIMITS.fov.min, SETTING_LIMITS.fov.max, DEFAULT_SETTINGS.fov),
     quality: QUALITIES.includes(saved.quality as QualityChoice) ? (saved.quality as QualityChoice) : DEFAULT_SETTINGS.quality,
+    exposure: within(saved.exposure, -2, 2, 0),
+    fastFrames: saved.fastFrames === true,
+    barrel: saved.barrel === true,
+    hdr: saved.hdr === true,
     volume: within(saved.volume, 0, 1, DEFAULT_SETTINGS.volume),
     muted: saved.muted === true,
   };

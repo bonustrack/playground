@@ -9,9 +9,9 @@ import { centered, HUD_FONT, HUD_HEAD, useHudLook } from './styles';
 
 const QUALITY_OPTIONS: { value: QualityChoice; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
+  { value: 'low', label: 'Performance' },
+  { value: 'medium', label: 'Balanced' },
+  { value: 'high', label: 'Native' },
   { value: 'ultra', label: 'Ultra' },
 ];
 
@@ -85,6 +85,38 @@ function Settings({ settings, compact }: { settings: Store<CitySettings>; compac
           }}
         />,
         value.muted ? 'Off' : `${Math.round(value.volume * 100)}%`,
+      )}
+      {row(
+        '60 fps',
+        <CheckBox
+          displayStyle="switch"
+          value={value.fastFrames}
+          accessibility={{ label: '60 fps' }}
+          onChange={(fastFrames) => settings.patch({ fastFrames })}
+        />,
+      )}
+      {row(
+        'Exposure',
+        <Slider
+          min={-2}
+          max={2}
+          steps={40}
+          value={value.exposure}
+          showValue={false}
+          accessibility={{ label: 'Exposure in stops' }}
+          onChange={(next) => settings.patch({ exposure: Math.round(next * 10) / 10 })}
+        />,
+        `${value.exposure} EV`,
+      )}
+      {row(
+        'Curved lens',
+        <CheckBox displayStyle="switch" value={value.barrel} accessibility={{ label: 'Barrel distortion' }}
+          onChange={(barrel) => settings.patch({ barrel })} />,
+      )}
+      {'gpu' in navigator && window.matchMedia('(dynamic-range: high)').matches && row(
+        'Extended HDR',
+        <CheckBox displayStyle="switch" value={value.hdr} accessibility={{ label: 'Extended HDR output' }}
+          onChange={(hdr) => settings.patch({ hdr })} />,
       )}
       {row(
         'Graphics',

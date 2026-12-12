@@ -1,3 +1,4 @@
+import { harborCall, harborLoop, impulse } from './recipes/harbor';
 import { type Channels, createRng, type Gen, hashName, trimChannels } from './dsp';
 import { distant, gunshot, type GunClass, mechanism, type MechPart, ricochet, shell, whizz } from './recipes/guns';
 import { footstep, type Ground, hurt, impact, jump, knockout, landing, marker, respawn, ui } from './recipes/world';
@@ -18,6 +19,9 @@ interface Recipe {
 }
 
 const RECIPES: Record<string, Recipe> = {
+  ir: { quality: 'full', build: impulse, loop: true },
+  bed: { quality: 'low', build: harborLoop, loop: true },
+  port: { quality: 'low', build: harborCall },
   gun: { quality: 'full', build: (gen, part) => gunshot(gen, part as GunClass) },
   far: { quality: 'low', build: (gen, part) => distant(gen, part as 'light' | 'heavy' | 'shotgun') },
   whizz: { quality: 'full', build: (gen, part) => whizz(gen, part === 'sonic') },

@@ -1,46 +1,29 @@
-import {
-  ACESFilmicToneMapping,
-  HalfFloatType,
-  PCFShadowMap,
-  SRGBColorSpace,
-  Vector2,
-  WebGLRenderer,
-  WebGLRenderTarget,
-  type PerspectiveCamera,
-  type Scene,
-} from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { POINTER_CAN_HOVER } from '../../ui';
-import type { QualityChoice, QualityLevel } from '../core/settings';
+import { AgXToneMapping, PCFShadowMap, SRGBColorSpace, WebGLRenderer, type PerspectiveCamera, type Scene } from 'three';
+import type { CitySettings, QualityChoice, QualityLevel } from '../core/settings';
+import { createSunset } from './sunset';
+import { createExtendedOutput } from './extended';
 
 export interface QualityPreset {
   pixelRatio: number;
   shadowSize: number;
   shadowRadius: number;
-  bloom: boolean;
-  ao: boolean;
-  samples: number;
   far: number;
   detail: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualityPreset> = {
-  low: { pixelRatio: 1, shadowSize: 0, shadowRadius: 1.5, bloom: false, ao: false, samples: 0, far: 420, detail: 0.5 },
-  medium: { pixelRatio: 1.25, shadowSize: 1024, shadowRadius: 2.5, bloom: false, ao: false, samples: 0, far: 600, detail: 0.8 },
-  high: { pixelRatio: 1.75, shadowSize: 2048, shadowRadius: 3, bloom: true, ao: false, samples: 4, far: 600, detail: 1 },
-  ultra: { pixelRatio: 2, shadowSize: 2048, shadowRadius: 3, bloom: true, ao: true, samples: 4, far: 600, detail: 1 },
+  low: { pixelRatio: 1, shadowSize: 0, shadowRadius: 1.5, far: 420, detail: 0.5 },
+  medium: { pixelRatio: 1, shadowSize: 896, shadowRadius: 2.5, far: 600, detail: 0.8 },
+  high: { pixelRatio: 2, shadowSize: 1536, shadowRadius: 3, far: 600, detail: 1 },
+  ultra: { pixelRatio: 2, shadowSize: 1536, shadowRadius: 3, far: 600, detail: 1 },
 };
 
 const ORDER: readonly QualityLevel[] = ['low', 'medium', 'high', 'ultra'];
-const SLOW_FRAME_MS = 30;
-const FAST_FRAME_MS = 19;
+const SLOW_FRAME_MS = 21;
+const FAST_FRAME_MS = 17.5;
 const MEASURE_WINDOW_MS = 2000;
 const MIN_PIXEL_RATIO = 0.6;
-const RATIO_STEP = 0.25;
+const RATIO_STEP = 0.125;
 const SLOW_WINDOWS = 2;
 const FAST_WINDOWS = 3;
 const RAISE_COOLDOWN_MS = 15000;
@@ -74,27 +57,30 @@ export function createPipeline(
   canvas: HTMLCanvasElement,
   scene: Scene,
   camera: PerspectiveCamera,
-  choice: QualityChoice,
+  getSettings: () => CitySettings,
   compact: boolean,
 ): RenderPipeline | null {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+    renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   } catch {
     return null;
   }
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = AgXToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.info.autoReset = false;
   const software = softwareRenderer(renderer);
-  const autoLevel: QualityLevel = software || compact ? 'low' : POINTER_CAN_HOVER ? 'high' : 'medium';
+  const autoLevel: QualityLevel = software || compact ? 'low' : 'medium';
+  const choice = getSettings().quality;
   let auto = choice === 'auto';
   let level: QualityLevel = auto ? autoLevel : (choice as QualityLevel);
   let pixelRatio = 1;
-  let composer: EffectComposer | null = null;
+  let shadowFrame = 0;
+  let sunset: ReturnType<typeof createSunset>;
+  const extended = createExtendedOutput(canvas);
   let measureStart = 0;
   let measureFrames = 0;
   let slowWindows = 0;
@@ -105,15 +91,6 @@ export function createPipeline(
   let lowered = false;
   const startedAt = performance.now();
   const levelListeners = new Set<(level: QualityLevel) => void>();
-  const size = new Vector2();
-
-  const disposeComposer = (): void => {
-    if (!composer) return;
-    for (const pass of composer.passes) pass.dispose();
-    composer.renderTarget1.dispose();
-    composer.renderTarget2.dispose();
-    composer = null;
-  };
 
   const resize = (): void => {
     const width = Math.max(1, canvas.clientWidth);
@@ -122,10 +99,7 @@ export function createPipeline(
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (composer) {
-      composer.setPixelRatio(pixelRatio);
-      composer.setSize(width, height);
-    }
+    sunset.resize(canvas.width, canvas.height);
   };
 
   const targetRatio = (): number => Math.min(window.devicePixelRatio || 1, software ? 0.75 : QUALITY[level].pixelRatio);
@@ -135,22 +109,10 @@ export function createPipeline(
     const preset = QUALITY[level];
     pixelRatio = targetRatio();
     renderer.shadowMap.enabled = preset.shadowSize > 0;
-    disposeComposer();
-    if (preset.bloom || preset.ao) {
-      renderer.getSize(size);
-      const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), { type: HalfFloatType, samples: preset.samples });
-      composer = new EffectComposer(renderer, target);
-      composer.addPass(new RenderPass(scene, camera));
-      if (preset.ao) {
-        const ao = new GTAOPass(scene, camera, Math.max(1, size.x), Math.max(1, size.y));
-        ao.blendIntensity = 0.8;
-        composer.addPass(ao);
-      }
-      if (preset.bloom) {
-        composer.addPass(new UnrealBloomPass(new Vector2(Math.max(1, size.x) / 2, Math.max(1, size.y) / 2), 0.14, 0.5, 1.05));
-      }
-      composer.addPass(new OutputPass());
-    }
+    renderer.shadowMap.autoUpdate = level !== 'medium';
+    shadowFrame = 0;
+    sunset?.dispose();
+    sunset = createSunset(renderer, scene, camera, level);
     camera.far = preset.far;
     camera.updateProjectionMatrix();
     resize();
@@ -188,13 +150,16 @@ export function createPipeline(
     resize,
     render: (overlay) => {
       renderer.info.reset();
-      if (composer) composer.render();
-      else renderer.render(scene, camera);
-      if (!overlay) return;
-      renderer.autoClear = false;
-      renderer.clearDepth();
-      renderer.render(overlay.scene, overlay.camera);
-      renderer.autoClear = true;
+      const settings = getSettings();
+      if (level === 'medium' && (!settings.fastFrames || shadowFrame++ % 2 === 0)) renderer.shadowMap.needsUpdate = true;
+      sunset.render(settings, extended.active());
+      if (overlay) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(overlay.scene, overlay.camera);
+        renderer.autoClear = true;
+      }
+      extended.present(settings.hdr);
     },
     measure: (now, interval) => {
       if (interval > 250 || now - startedAt < 4000 || document.hidden) {
@@ -207,8 +172,9 @@ export function createPipeline(
       const average = (now - measureStart) / measureFrames;
       measureStart = now;
       measureFrames = 0;
-      slowWindows = average > SLOW_FRAME_MS ? slowWindows + 1 : 0;
-      fastWindows = average < FAST_FRAME_MS ? fastWindows + 1 : 0;
+      const scale = getSettings().fastFrames ? 1 : 2;
+      slowWindows = average > SLOW_FRAME_MS * scale ? slowWindows + 1 : 0;
+      fastWindows = average < FAST_FRAME_MS * scale ? fastWindows + 1 : 0;
       if (slowWindows >= SLOW_WINDOWS) {
         slowWindows = 0;
         if (now - raisedAt < RAISE_COOLDOWN_MS) bounces += 1;
@@ -257,7 +223,8 @@ export function createPipeline(
       };
     },
     dispose: () => {
-      disposeComposer();
+      sunset.dispose();
+      extended.dispose();
       renderer.dispose();
       queueMicrotask(() => {
         if (!canvas.isConnected) renderer.forceContextLoss();

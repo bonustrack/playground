@@ -42,6 +42,10 @@ function dot(owned: Owned, inner: string, outer: string): CanvasTexture {
     context.fillRect(0, 0, 64, 64);
   }
   const texture = new CanvasTexture(canvas);
+  texture.onUpdate = () => {
+    canvas.width = canvas.height = 0;
+    texture.onUpdate = null;
+  };
   texture.colorSpace = SRGBColorSpace;
   owned.textures.push(texture);
   return texture;

@@ -189,10 +189,17 @@ async function fetchBytes(item: Download, onBytes: (count: number) => void, sign
   throw lastError instanceof Error ? lastError : new Error(`could not load ${item.name}`);
 }
 
-async function decodeImage(buffer: ArrayBuffer, flip: boolean, signal: AbortSignal): Promise<Texture> {
+async function decodeImage(buffer: ArrayBuffer, flip: boolean, signal: AbortSignal, size: number): Promise<Texture> {
   const blob = new Blob([buffer], { type: 'image/webp' });
   if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(blob, { imageOrientation: flip ? 'flipY' : 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const bitmap = await createImageBitmap(blob, {
+      imageOrientation: flip ? 'flipY' : 'from-image',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+      resizeWidth: size,
+      resizeHeight: size,
+      resizeQuality: 'high',
+    });
     if (signal.aborted) {
       bitmap.close();
       throw new Error('aborted');
@@ -200,9 +207,13 @@ async function decodeImage(buffer: ArrayBuffer, flip: boolean, signal: AbortSign
     const texture = new Texture(bitmap);
     texture.flipY = false;
     texture.needsUpdate = true;
-    texture.onUpdate = () => {
+    const release = () => {
       bitmap.close();
+      texture.onUpdate = null;
+      texture.removeEventListener('dispose', release);
     };
+    texture.onUpdate = release;
+    texture.addEventListener('dispose', release);
     return texture;
   }
   const url = URL.createObjectURL(blob);
@@ -397,15 +408,16 @@ export async function loadCharacters(
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
 ): Promise<CharacterAssets> {
-  const textureSize = compact
-    ? { outfit: 1024, normal: 512, headgear: 256, skin: 512, boots: 512 }
-    : { outfit: 2048, normal: 1024, headgear: 512, skin: 1024, boots: 1024 };
+  const textureSize = { outfit: 1024, normal: 512, headgear: 256, skin: 512, boots: 512 };
+  const sizes: Record<string, number> = compact
+    ? { outfit: 384, normal: 192, headgear: 128, skin: 256, boots: 192, finish: 512, surface: 320, detail: 320, burst: 128 }
+    : { outfit: 512, normal: 256, headgear: 192, skin: 384, boots: 256, finish: 704, surface: 416, detail: 416, burst: 192 };
   const files: Record<string, Download> = {
     animations: download('animations', 'humans.glb'),
     arms: download('gear', `${own}-arms.glb`),
-    finish: download('gear', compact ? 'finish-small.webp' : 'finish.webp'),
-    surface: download('gear', compact ? 'surface-small.webp' : 'surface.webp'),
-    detail: download('gear', compact ? 'detail-small.webp' : 'detail.webp'),
+    finish: download('gear', 'finish-small.webp'),
+    surface: download('gear', 'surface-small.webp'),
+    detail: download('gear', 'detail-small.webp'),
     burst: download('gear', 'burst.webp'),
     rifle: download('gear', 'marlin-world.glb'),
     pistol: download('gear', 'pebble-world.glb'),
@@ -453,23 +465,27 @@ export async function loadCharacters(
     const buffer = (key: string): ArrayBuffer => {
       const found = buffers.get(key);
       if (!found) throw new Error(`missing ${key}`);
+      buffers.delete(key);
       return found;
     };
     const texture = async (key: string, color: boolean): Promise<Texture> => {
       check();
-      const made = await decodeImage(buffer(key), false, signal);
+      const size = sizes[key.slice(key.lastIndexOf(':') + 1)] ?? 256;
+      const made = await decodeImage(buffer(key), false, signal, size);
       disposables.push(made);
       check();
       if (color) made.colorSpace = SRGBColorSpace;
       made.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      renderer.initTexture(made);
       return made;
     };
     const image = async (key: string): Promise<Texture> => {
       check();
-      const made = await decodeImage(buffer(key), true, signal);
+      const made = await decodeImage(buffer(key), true, signal, compact ? 128 : 192);
       disposables.push(made);
       check();
       made.colorSpace = SRGBColorSpace;
+      renderer.initTexture(made);
       return made;
     };
     const parseGltf = async (key: string): Promise<GLTF> => {

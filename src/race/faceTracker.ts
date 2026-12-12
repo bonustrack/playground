@@ -59,7 +59,7 @@ function loadFaceApi(): Promise<FaceApi> {
   return pending;
 }
 
-export function trackFace(stream: MediaStream, onBox: (box: FaceBox | null) => void): () => void {
+export function trackFace(stream: MediaStream, onBox: (box: FaceBox | null) => void, inputSize = 416): () => void {
   let stopped = false;
   let timer = 0;
   const video = document.createElement('video');
@@ -74,7 +74,7 @@ export function trackFace(stream: MediaStream, onBox: (box: FaceBox | null) => v
   void (async () => {
     const faceapi = await loadFaceApi();
     if (stopped) return;
-    const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 });
+    const options = new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.3 });
     const detect = async (): Promise<void> => {
       if (stopped) return;
       const { videoWidth, videoHeight } = video;

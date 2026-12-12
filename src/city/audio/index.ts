@@ -1,3 +1,4 @@
+import { harborSound, underfoot } from './harbor';
 import { runningAudio } from '../../sound';
 import type { Vec3 } from '../core/math';
 import type { MechPart } from './recipes/guns';
@@ -14,7 +15,7 @@ export interface GameAudio {
   marker: (kind: 'hit' | 'head' | 'kill') => void;
   hurt: () => void;
   respawn: () => void;
-  frame: (listener: Vec3, forward: Vec3, volume: number) => void;
+  frame: (listener: Vec3, forward: Vec3, volume: number, feet: Vec3) => void;
   warm: (timeoutMs: number) => Promise<void>;
   dispose: () => void;
 }
@@ -29,20 +30,23 @@ export function createGameAudio(compact: boolean): GameAudio {
   let disposed = false;
   let listener: Vec3 = { x: 0, y: 0, z: 0 };
   let level = -1;
+  let ambience: ReturnType<typeof harborSound> | undefined;
 
   const ready = (): Mixer | null => {
     if (disposed) return null;
     if (mixer) return mixer.context.state === 'running' ? mixer : null;
     const context = runningAudio();
     if (!context) return null;
+    library.setRate(context.sampleRate);
     mixer = createMixer(context, compact);
+    ambience = harborSound(mixer, library);
     level = -1;
     return mixer;
   };
 
   const play = (name: string, gain: number, at: Vec3 | null, options: { group?: string; priority?: number; rate?: number; reach?: number } = {}): void => {
     const output = ready();
-    const buffer = library.pick(name, VARIANTS[name] ?? 1);
+    const buffer = library.pick(name, Math.min(compact ? 1 : 2, VARIANTS[name] ?? 1));
     if (!output || !buffer) return;
     let loudness = gain;
     let cutoff = 20000;
@@ -62,11 +66,14 @@ export function createGameAudio(compact: boolean): GameAudio {
       group: options.group ?? 'misc',
       priority: options.priority ?? 5,
       rate: options.rate ?? 1,
-      send: 0,
+      send: options.group === 'gun' ? 0.68 : options.group === 'impact' ? 0.38 : options.group === 'step' ? 0.24 : 0,
     });
   };
 
-  for (const [name, count] of Object.entries(VARIANTS)) library.want(name, count);
+  for (const ground of ['metal', 'water', 'wood', 'sand', 'tile', 'asphalt']) {
+    library.want('step.' + ground);
+    library.want('land.' + ground);
+  }
 
   return {
     shot: (sound, at) => {
@@ -76,10 +83,10 @@ export function createGameAudio(compact: boolean): GameAudio {
       play(`mech.${part}`, 0.5, at, { group: 'mech', reach: 3 });
     },
     step: (ground, at, loud) => {
-      play(`step.${ground}`, (at ? 0.9 : 0.32) * loud, at, { group: 'step', reach: 6, rate: 0.95 + Math.random() * 0.1 });
+      play(`step.${at ? underfoot(at) : ground}`, (at ? 0.9 : 0.32) * loud, at, { group: 'step', reach: 6, rate: 0.95 + Math.random() * 0.1 });
     },
     land: (ground, at) => {
-      play(`land.${ground}`, at ? 0.8 : 0.4, at, { group: 'step', reach: 6 });
+      play(`land.${at ? underfoot(at) : ground}`, at ? 0.8 : 0.4, at, { group: 'step', reach: 6 });
     },
     impact: (ground, at) => {
       play(`impact.${ground}`, 0.45, at, { group: 'impact', reach: 5 });
@@ -93,10 +100,11 @@ export function createGameAudio(compact: boolean): GameAudio {
     respawn: () => {
       play('respawn', 0.4, null, { priority: 7 });
     },
-    frame: (position, forward, volume) => {
+    frame: (position, forward, volume, feet) => {
       listener = position;
       const output = ready();
       if (!output) return;
+      ambience?.update(feet);
       output.setListener(position, forward, UP);
       if (volume !== level) {
         level = volume;
@@ -106,6 +114,8 @@ export function createGameAudio(compact: boolean): GameAudio {
     warm: (timeoutMs) => library.whenReady(ESSENTIAL, timeoutMs),
     dispose: () => {
       disposed = true;
+      ambience?.dispose();
+      ambience = undefined;
       mixer?.dispose();
       mixer = null;
       library.dispose();

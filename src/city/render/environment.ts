@@ -7,7 +7,6 @@ import {
   HemisphereLight,
   Mesh,
   PlaneGeometry,
-  RepeatWrapping,
   ShaderMaterial,
   type Scene,
   type Texture,
@@ -24,8 +23,15 @@ const atmosphere = `
   vec3 skyColor(vec3 ray) {
     float u = atan(ray.x, -ray.z) * 0.15915494 + 0.5;
     vec3 clouds = textureLod(panorama, vec2(u, clamp(ray.y, 0.015, 0.998)), 0.0).rgb;
-    float glow = pow(max(dot(ray, normalize(vec3(-0.82, 0.77, -1.0))), 0.0), 24.0);
-    return clouds * 1.18 + vec3(1.0, 0.77, 0.45) * glow * 0.45;
+    float glow = pow(max(dot(ray, normalize(vec3(-0.39, 0.365, -1.0))), 0.0), 24.0);
+    vec3 sun = normalize(vec3(-0.39, 0.365, -1.0));
+    float radius = length(ray - sun);
+    float angle = atan(ray.y - sun.y, ray.x - sun.x);
+    float spokes = pow(abs(cos(6.0 * angle)), 22.0) * exp(-radius * 15.0);
+    float disk = 1.0 - smoothstep(0.013, 0.017, radius);
+    float veil = exp(-max(0.0, ray.y) * 4.15);
+    vec3 sky = mix(clouds * vec3(0.85, 0.94, 1.15), vec3(1.7, 0.78, 0.31) * (0.65 + clouds.r), veil);
+    return sky + vec3(1.0, 0.57, 0.225) * (glow * 1.46 + 5.4 * spokes + 48.0 * disk + 4.1 * exp(-radius * 22.0));
   }
 `;
 
@@ -35,7 +41,6 @@ const output = `
 `;
 
 export function addHarbor(owned: Owned, scene: Scene, sky: Texture, relief: Texture, surface: Texture, reflections: Texture): void {
-  sky.wrapS = RepeatWrapping;
   const dome = new BoxGeometry();
   const clouds = new ShaderMaterial({
     side: BackSide,
@@ -134,7 +139,7 @@ export function addHarbor(owned: Owned, scene: Scene, sky: Texture, relief: Text
         float foam = textureGrad(foamAtlas, vec2(5.05) / 6.0 + fract(wash) * 0.15, clamp(dx, -0.005, 0.005), clamp(dy, -0.005, 0.005)).g;
         float fringe = 1.0 - smoothstep(-0.19, 1.41, surf + waves.x * 1.3 - 0.33 * foam);
         sea = mix(sea, vec3(0.69, 0.84, 0.82), fringe * (0.06 + 0.86 * foam));
-        float sparkle = max(0.0, dot(r, normalize(vec3(-0.82, 0.77, -1.0))));
+        float sparkle = max(0.0, dot(r, normalize(vec3(-0.39, 0.365, -1.0))));
         sea += vec3(1.85, 1.42, 0.88) * pow(sparkle, mix(100.0, 290.0, medium));
         sea = mix(sea, vec3(0.53, 0.64, 0.69), smoothstep(78.0, 410.0, rangeToEye) * 0.82);
         gl_FragColor = vec4(sea, 1.0);
@@ -156,8 +161,8 @@ export function addHarbor(owned: Owned, scene: Scene, sky: Texture, relief: Text
 export function createEnvironment(scene: Scene): Environment {
   scene.fog = new Fog('#e9d9c4', 32, 290);
   const hemi = new HemisphereLight(new Color('#d9eaff'), new Color('#cdb79a'), 1.8);
-  const sun = new DirectionalLight(new Color('#ffe6c6'), 3.65);
-  sun.position.set(-82, 77, -100);
+  const sun = new DirectionalLight(new Color('#ffcc91'), 3.65);
+  sun.position.set(-39, 36.5, -100);
   const shadow = sun.shadow.camera;
   shadow.left = -74;
   shadow.right = 74;
@@ -172,7 +177,7 @@ export function createEnvironment(scene: Scene): Environment {
     dispose: () => sun.dispose(),
     setShadows: (size) => {
       sun.castShadow = size > 0;
-      if (size > 0 && sun.shadow.mapSize.x !== size) {
+      if (sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);
         sun.shadow.map?.dispose();
         sun.shadow.map = null;

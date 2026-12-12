@@ -1,50 +1,96 @@
 {
   "geometry": {
-    "file": "depot.bin?v=6a7cadb12c7e",
-    "bytes": 6335839
-  },
-  "desktop": {
-    "surface": {
-      "file": "surface.webp?v=7923f430a51a",
-      "bytes": 2509400
-    },
-    "relief": {
-      "file": "relief.webp?v=a6bd78f79f5b",
-      "bytes": 528556
-    },
-    "light": {
-      "file": "light.webp?v=42bc449225bc",
-      "bytes": 975742
-    },
-    "sky": {
-      "file": "sky.webp?v=5e8d564af3e7",
-      "bytes": 142668
-    },
-    "reflections": {
-      "file": "reflections.webp?v=36dfc6d251bc",
-      "bytes": 159720
-    }
+    "file": "depot.bin?v=d605d9b96b15",
+    "bytes": 5268268
   },
   "compact": {
     "surface": {
-      "file": "surface-s.webp?v=17dafbfba544",
-      "bytes": 557886
+      "file": "surface-s.webp?v=f68303936469",
+      "bytes": 352282
     },
     "relief": {
-      "file": "relief-s.webp?v=c692d58b31e9",
-      "bytes": 79880
+      "file": "relief-s.webp?v=c249bc78628d",
+      "bytes": 17654
     },
     "light": {
-      "file": "light-s.webp?v=4908b469bf5a",
-      "bytes": 306566
+      "file": "light-s.webp?v=4bd31363db05",
+      "bytes": 340282
     },
     "sky": {
-      "file": "sky-s.webp?v=6039ccef7155",
-      "bytes": 43060
+      "file": "sky-s.webp?v=1f22636806c4",
+      "bytes": 27896
     },
     "reflections": {
-      "file": "reflections-s.webp?v=8b8ba85bc078",
-      "bytes": 33346
+      "file": "reflections-s.webp?v=9e8d7e5200a6",
+      "bytes": 23632
+    },
+    "plate": {
+      "file": "plate-s.webp?v=aa75d3f3700d",
+      "bytes": 95348
+    },
+    "micro": {
+      "file": "micro-s.webp?v=4b849f4c2ae6",
+      "bytes": 3000
+    }
+  },
+  "desktop": {
+    "surface": {
+      "file": "surface.webp?v=02151694b363",
+      "bytes": 876994
+    },
+    "relief": {
+      "file": "relief.webp?v=83129b9ec365",
+      "bytes": 67718
+    },
+    "light": {
+      "file": "light.webp?v=acc1ddbd85a8",
+      "bytes": 659420
+    },
+    "sky": {
+      "file": "sky.webp?v=89a78619901d",
+      "bytes": 52748
+    },
+    "reflections": {
+      "file": "reflections.webp?v=df0eb5b92de5",
+      "bytes": 58154
+    },
+    "plate": {
+      "file": "plate.webp?v=d1a080e39815",
+      "bytes": 204070
+    },
+    "micro": {
+      "file": "micro.webp?v=9326c634ad0b",
+      "bytes": 20234
+    }
+  },
+  "premium": {
+    "surface": {
+      "file": "surface-h.webp?v=9997accc15fa",
+      "bytes": 1417110
+    },
+    "relief": {
+      "file": "relief-h.webp?v=ff8ddfd6f173",
+      "bytes": 147554
+    },
+    "light": {
+      "file": "light-h.webp?v=f7d29c6d5dcb",
+      "bytes": 922088
+    },
+    "sky": {
+      "file": "sky-h.webp?v=23f0cd4515a9",
+      "bytes": 95078
+    },
+    "reflections": {
+      "file": "reflections-h.webp?v=c240efc8909a",
+      "bytes": 176254
+    },
+    "plate": {
+      "file": "plate-h.webp?v=3fd9233b023d",
+      "bytes": 516074
+    },
+    "micro": {
+      "file": "micro-h.webp?v=e7cc9b1bd81f",
+      "bytes": 52392
     }
   }
 }
