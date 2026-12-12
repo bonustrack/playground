@@ -1,4 +1,4 @@
-import { ShaderMaterial, UniformsLib, UniformsUtils, type Texture } from 'three';
+import { ShaderMaterial, UniformsLib, UniformsUtils, Vector4, type Texture } from 'three';
 
 interface SurfaceMaps {
   surface: Texture;
@@ -20,6 +20,7 @@ const varyings = `
 const vertexShader = `
   #include <common>
   #include <shadowmap_pars_vertex>
+  uniform vec4 viewport;
   attribute vec2 lightUV;
   attribute vec4 tint;
   attribute float tile;
@@ -38,6 +39,12 @@ const vertexShader = `
     vec3 transformedNormal = normalMatrix * normal;
     #include <shadowmap_vertex>
     gl_Position = projectionMatrix * mvPosition;
+    if (tile == 36.0) {
+      vec3 tangent = mat3(viewMatrix) * normal;
+      vec2 projected = tangent.xy * mvPosition.z - mvPosition.xy * tangent.z;
+      vec2 side = vec2(-projected.y, projected.x) / max(length(projected), 0.0001);
+      gl_Position.xy += side * repeatUV.y * gl_Position.w * 1.32 / max(viewport.zw, vec2(1.0));
+    }
   }
 `;
 
@@ -86,13 +93,19 @@ const fragmentShader = `
 
   void main() {
     float id = floor(layerId + 0.5);
+    if (id == 36.0) {
+      gl_FragColor = vec4(0.094, 0.107, 0.116, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      return;
+    }
     vec2 st = address(id, repeatUV);
     vec2 dx = footprint(dFdx(repeatUV));
     vec2 dy = footprint(dFdy(repeatUV));
     vec3 base = textureGrad(albedoAtlas, st, dx, dy).rgb;
     vec3 detail = textureGrad(packedAtlas, st, dx, dy).rgb;
     vec3 light = texture2D(irradiance, bakedUV).rgb;
-    light = mix(vec3(1.0), 3.0 * light * light + vec3(0.032, 0.041, 0.053), finish.a);
+    light = mix(vec3(1.0), 3.0 * light * light + vec3(0.052, 0.059, 0.072), finish.a);
 
     vec3 n = normalize(planeNormal);
     vec3 tangent = abs(n.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n));
@@ -102,23 +115,40 @@ const fragmentShader = `
     vec3 eye = normalize(cameraPosition - point);
     vec3 sun = normalize(vec3(-0.82, 0.77, -1.0));
     float rough = clamp(detail.b, 0.16, 0.98);
+    vec3 tintColor = finish.rgb;
     float puddle = 0.0;
-    float glass = id == 13.0 && abs(n.y) < 0.2 ? 1.0 : 0.0;
+    float rim = 0.0;
+    bool trench = id == 13.0 && n.y > 0.96 && point.y < -1.55;
+    float glass = id == 13.0 && finish.a < 0.5 && abs(n.y) < 0.2 ? 1.0 : 0.0;
     vec2 plane = vec2(abs(n.x) > 0.5 ? point.z : point.x, point.y);
     vec2 macroUV = abs(n.y) < 0.5 ? plane : point.xz;
     float mottling = weather(13.0, macroUV * 0.086);
-    float damp = 1.0 - smoothstep(0.038, 0.29, mottling);
+    float damp = 1.0 - smoothstep(0.038, 0.27, mottling);
     float casing = (finish.a < 0.5 || abs(n.y) < 0.2) && id != 14.0 ? 1.0 : 0.0;
     vec2 border = min(corners, 1.0 - corners) / clamp(fwidth(corners), vec2(0.0005), vec2(0.035));
     float chipped = (1.0 - smoothstep(0.0, 0.55 + detail.r, min(border.x, border.y))) * casing;
     base *= 1.05 - damp * 0.19 + chipped * (0.2 + detail.r * 0.42);
-    if (n.y > 0.96 && abs(point.y) < 0.001) {
+    if (id == 13.0 && finish.a > 0.5 && !trench) {
+      base = mix(base, vec3(0.158, 0.165, 0.156), 0.54);
+      rough = 0.84;
+    }
+    if (trench) {
+      float channel = 1.0 - smoothstep(0.43, 1.94, abs(point.z - 17.5));
+      float basin = 0.28 * channel + 0.53 * damp + 0.19 * (1.0 - smoothstep(0.065, 0.34, base.g));
+      puddle = smoothstep(0.48, 0.79, basin);
+      rim = smoothstep(0.29, 0.58, basin);
+      base = mix(vec3(0.163, 0.179, 0.173), base, 0.36);
+      light += vec3(0.13, 0.15, 0.17);
+      tintColor = vec3(0.68, 0.75, 0.76);
+      rough = 0.89;
+    } else if (n.y > 0.96 && abs(point.y) < 0.001) {
       vec2 surface = point.xz;
       vec2 slab = surface * vec2(0.258, 0.324) + vec2(0.07, 0.44);
       vec2 joint = abs(fract(slab + 0.5) - 0.5);
-      float width = max(0.001, fwidth(min(joint.x, joint.y)));
+      float edgeDistance = min(joint.x, joint.y);
+      float width = max(0.001, fwidth(edgeDistance));
       float key = randomCell(floor(slab));
-      float seam = 1.0 - smoothstep(0.0, 0.003 + width, min(joint.x, joint.y));
+      float seam = 1.0 - smoothstep(0.0, 0.003 + width, edgeDistance);
       bool paved = id == 2.0 || id == 17.0 || id == 23.0;
       float crack = 1.0 - weather(29.0, surface * 0.172 + 0.08 * mottling);
       vec2 scarUV = surface * 0.139;
@@ -130,16 +160,28 @@ const fragmentShader = `
       float tread = (1.0 - weather(28.0, tracks)) * (1.0 - smoothstep(1.5, 3.6, lanes));
       float residue = smoothstep(0.32, 0.42, mottling) * smoothstep(0.33, 0.9, weather(11.0, surface * 0.47));
       vec3 repair = textureGrad(albedoAtlas, address(paved ? 2.0 : 18.0, surface * 0.39), footprint(dFdx(surface * 0.39)), footprint(dFdy(surface * 0.39))).rgb;
-      base = mix(base, repair, 0.54 * smoothstep(0.82, 0.89, key));
+      base = mix(base, repair, (paved ? 0.42 : 0.24) * smoothstep(0.82, 0.89, key));
       if (paved) base *= (0.93 + key * 0.15) * (1.0 - 0.58 * seam * min(1.0, 0.005 / width));
       base *= 1.0 - 0.55 * crack - 0.24 * (1.0 - grit);
       base *= 1.0 - 0.39 * tread;
-      base = mix(base, base * vec3(0.61, 0.31, 0.17), damp * spill);
-      base += vec3(0.28, 0.26, 0.21) * residue;
-      puddle = smoothstep(0.76, 0.92, damp) * (0.12 + 0.88 * spill);
-      rough = mix(rough, 0.115, puddle);
-      base *= 1.0 - 0.32 * damp - 0.21 * spill;
-      normalWS = normalize(mix(normalWS, n, puddle * 0.91));
+      base = mix(base, base * vec3(0.66, 0.43, 0.28), damp * spill * 0.57);
+      base *= 1.0 + 0.12 * residue;
+      bool covered = (point.x < -26.3 && point.z < 7.6) || (abs(point.x) < 11.7 && point.z > 14.3 && point.z < 25.7);
+      float trough = 1.0 - smoothstep(0.012, 0.23, edgeDistance);
+      float depression = 0.55 * damp + 0.21 * trough + 0.14 * spill + 0.06 * (1.0 - grit);
+      puddle = smoothstep(0.56, 0.78, depression);
+      rim = smoothstep(0.38, 0.64, depression);
+      if (covered) {
+        puddle *= 0.34;
+        rim *= 0.52;
+      }
+      base *= 1.0 - 0.14 * damp - 0.13 * spill;
+      if (id == 17.0) {
+        vec3 stone = base * tintColor;
+        float value = dot(stone, vec3(0.29, 0.59, 0.12));
+        base = mix(stone, vec3(value), 0.72);
+        tintColor = vec3(0.96, 0.965, 1.035);
+      }
     } else if (abs(n.y) < 0.18 && (id <= 2.0 || id == 19.0 || id == 4.0)) {
       float roof = 3.5;
       if (abs(point.x) < 12.2 && point.z > 13.9 && point.z < 26.1) roof = 5.0;
@@ -152,24 +194,42 @@ const fragmentShader = `
       drip += grime(vec2(plane.x * 0.62, sill * 0.66)) * step(0.0, sill) * step(4.8, roof);
       base *= vec3(1.0) - vec3(0.74, 0.9, 0.93) * min(0.86, baseDirt + 0.34 * drip);
     }
-    if (id == 13.0 && n.y > 0.9 && point.y < -1.0) puddle = 1.0 - smoothstep(0.035, 0.17, base.g);
+    rough = mix(rough, 0.145, puddle);
+    normalWS = normalize(mix(normalWS, n, puddle * 0.94));
     rough = mix(rough, 0.26, glass);
-    float unblocked = smoothstep(0.33, 0.86, light.r);
+    float unblocked = smoothstep(0.33, 0.86, mix(finish.r, light.r, finish.a));
     float shadow = getShadowMask();
     float relief = dot(normalWS - n, sun) * mix(0.26, 0.84, unblocked);
-    vec3 diffuse = base * finish.rgb * light * (1.0 + relief) * mix(0.52, 1.0, shadow);
+    vec3 diffuse = base * tintColor * light * (1.0 + relief) * mix(0.52, 1.0, shadow);
     vec3 r = reflect(-eye, normalWS);
     float fresnel = pow(1.0 - clamp(dot(normalWS, eye), 0.0, 1.0), 5.0);
     float sheen = (1.0 - rough) * (1.0 - rough);
     float glint = pow(max(0.0, dot(r, sun)), mix(12.0, 174.0, sheen)) * unblocked * shadow;
     vec3 reflection = reflectionColor(r, rough);
     float exposure = clamp(light.g * 1.45, 0.1, 1.0);
-    vec3 color = diffuse + sheen * (reflection * (0.22 + fresnel) * exposure + vec3(1.0, 0.82, 0.64) * glint * 0.58);
-    color = mix(color, reflection * vec3(0.71, 0.84, 0.94), clamp(0.26 * glass + puddle * (0.24 + 0.52 * fresnel), 0.0, 0.9));
+    vec3 highlight = vec3(1.0, 0.81, 0.6) * glint;
+    vec3 specular = sheen * (reflection * (0.19 + fresnel) * exposure + highlight * 0.53);
+    vec3 color = diffuse * (1.0 - 0.38 * rim) + specular * (1.0 - rim);
+    if (puddle > 0.0) {
+      float localLight = dot(diffuse, vec3(0.24, 0.66, 0.1));
+      vec3 reflected = reflection * vec3(0.49, 0.81, 1.0);
+      vec3 gloss = reflected / (0.17 + max(max(reflected.r, reflected.g), reflected.b));
+      float skyLight = trench ? min(localLight * 1.46, 0.072) : min(localLight, 0.34);
+      vec3 pool = diffuse * 0.28 + skyLight * (gloss * (0.61 + 0.32 * fresnel) + highlight * 0.31);
+      color = mix(color, pool, puddle);
+    }
+    color = mix(color, reflection * vec3(0.71, 0.84, 0.94), 0.26 * glass);
     float distanceToEye = length(cameraPosition - point);
-    float haze = 1.0 - exp(-0.000011 * distanceToEye * distanceToEye);
-    color *= mix(vec3(0.94, 1.0, 1.07), vec3(1.04, 1.0, 0.95), unblocked);
-    color = max(vec3(0.0), color * 1.045 - 0.0007);
+    bool ridge = (id == 24.0 || id == 25.0) && point.z < -152.0;
+    float haze = 1.0 - exp(-(ridge ? 0.0000063 : 0.000011) * distanceToEye * distanceToEye);
+    if (ridge) {
+      float scrub = weather(25.0, point.xy * vec2(0.045, 0.085) + point.z * 0.018);
+      color *= mix(0.74, 1.29, smoothstep(0.02, 0.17, scrub));
+      haze += (1.0 - haze) * (1.0 - smoothstep(3.0, 32.0, point.y)) * 0.095;
+    }
+    color *= mix(vec3(0.96, 1.0, 1.055), vec3(1.067, 1.01, 0.931), unblocked);
+    color = max(vec3(0.0), color * 1.04 + (color - 0.17) * 0.057 * unblocked);
+    color += vec3(0.0043, 0.0045, 0.005) * (1.0 - unblocked);
     gl_FragColor = vec4(mix(color, vec3(0.56, 0.67, 0.73), haze), 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -177,10 +237,12 @@ const fragmentShader = `
 `;
 
 export function depotMaterial(maps: SurfaceMaps): ShaderMaterial {
-  return new ShaderMaterial({
+  const viewport = new Vector4();
+  const material = new ShaderMaterial({
     lights: true,
     uniforms: {
       ...UniformsUtils.clone(UniformsLib.lights),
+      viewport: { value: viewport },
       albedoAtlas: { value: maps.surface },
       packedAtlas: { value: maps.relief },
       irradiance: { value: maps.light },
@@ -189,4 +251,8 @@ export function depotMaterial(maps: SurfaceMaps): ShaderMaterial {
     vertexShader,
     fragmentShader,
   });
+  material.onBeforeRender = (renderer) => {
+    renderer.getCurrentViewport(viewport);
+  };
+  return material;
 }

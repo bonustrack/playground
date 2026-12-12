@@ -1,7 +1,7 @@
 {
   "geometry": {
-    "file": "depot.bin?v=57447a97b34a",
-    "bytes": 6090038
+    "file": "depot.bin?v=6a7cadb12c7e",
+    "bytes": 6335839
   },
   "desktop": {
     "surface": {
@@ -13,16 +13,16 @@
       "bytes": 528556
     },
     "light": {
-      "file": "light.webp?v=770659799a30",
-      "bytes": 980890
+      "file": "light.webp?v=42bc449225bc",
+      "bytes": 975742
     },
     "sky": {
       "file": "sky.webp?v=5e8d564af3e7",
       "bytes": 142668
     },
     "reflections": {
-      "file": "reflections.webp?v=d95891dc080d",
-      "bytes": 157012
+      "file": "reflections.webp?v=36dfc6d251bc",
+      "bytes": 159720
     }
   },
   "compact": {
@@ -35,16 +35,16 @@
       "bytes": 79880
     },
     "light": {
-      "file": "light-s.webp?v=41c354266cde",
-      "bytes": 308468
+      "file": "light-s.webp?v=4908b469bf5a",
+      "bytes": 306566
     },
     "sky": {
       "file": "sky-s.webp?v=6039ccef7155",
       "bytes": 43060
     },
     "reflections": {
-      "file": "reflections-s.webp?v=a84633d8b9b8",
-      "bytes": 33130
+      "file": "reflections-s.webp?v=8b8ba85bc078",
+      "bytes": 33346
     }
   }
 }
