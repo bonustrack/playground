@@ -10,16 +10,6 @@ export type Surface =
   | { kind: 'stick'; lift: number; slope: number }
   | { kind: 'body' };
 
-export interface Pull {
-  corner: number;
-  toward: Vec2;
-  strength: number;
-  open: number;
-  hook: Vec2;
-  tone: Vec3;
-  teeth: readonly [number, number, number, number];
-}
-
 export interface AssetSpec {
   id: FilterId;
   size: Vec2;
@@ -44,7 +34,7 @@ export interface AssetSpec {
   clip?: { from: number; to: number };
   lining?: { patch: readonly [number, number, number, number]; shade: number };
   ember?: Vec2;
-  pull?: Pull;
+  fingerTone?: Vec3;
 }
 
 export const LAYERS: Record<FilterSlot, number> = { costume: 0, hair: 1, headwear: 2, beard: 3, mustache: 4, face: 5, eyewear: 6, mouth: 7 };
@@ -437,18 +427,18 @@ export const ASSETS: Record<FilterId, AssetSpec> = {
   'finger-mouth': {
     id: 'finger-mouth',
     size: [364, 764],
-    pins: pins([25, 2, 0.41, 0.7702], [88, 199, 0.6396, 1.4881]),
+    pins: pins([25, 22, 0.268, 1.061], [88, 219, 0.4976, 1.7789]),
     rows: [
-      [0, 0.763],
-      [521, 2.6617],
+      [0, 0.981],
+      [521, 2.8797],
       [764, 9],
     ],
-    surface: { kind: 'plane', lift: -0.143, wrap: 0 },
-    controls: [291, 13, 14],
+    surface: { kind: 'plane', lift: 0, wrap: 0 },
+    controls: [310],
     reach: 0.15,
     grid: [10, 22],
     shadow: { offset: 0.06, opacity: 0.28, blur: 4 },
-    pull: { corner: 291, toward: [0.93, 0.37], strength: 0.17, open: 0.15, hook: [-0.172, -0.347], tone: [0.775, 0.56, 0.416], teeth: [196, 4, 164, 120] },
+    fingerTone: [0.775, 0.56, 0.416],
   },
   'beard-full': { id: 'beard-full', size: [600, 597], pins: pins([72, 18, -1.1, -0.08], [528, 20, 1.1, -0.08], [299, 246, 0, 1.08]), ...BEARD },
   'beard-boxed': { id: 'beard-boxed', size: [560, 434], pins: pins([10, 8, -1.1, 0.14], [550, 8, 1.1, 0.14], [280, 239, 0, 1.08]), ...BEARD },

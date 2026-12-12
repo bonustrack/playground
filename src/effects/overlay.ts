@@ -1,9 +1,9 @@
 import { BEHIND_FACE, LAYERS, underneath, type AssetSpec, type Vec2 } from './assets';
 import type { Pose } from './face';
+import { createFingerLight } from './finger';
 import { createBeard, garmentTops } from './fit';
 import { bodyAnchor, buildMesh, placeBody, placeMesh, residualBuffer, type BodyFrame, type Mesh } from './mesh';
 import { rampOf, slotOf, tintOf, TINT_CONTRAST, type HairColor } from './settings';
-import { createWarp, WARP_FRAGMENT } from './warp';
 
 const VERTEX = `#version 300 es
 in vec2 position;
@@ -40,6 +40,7 @@ uniform highp vec3 side;
 uniform float clipping;
 uniform highp vec2 size;
 uniform float shadow;
+uniform highp vec4 lipContact;
 uniform float blur;
 uniform float opacity;
 uniform float tint;
@@ -199,6 +200,10 @@ void main() {
     if (reveal < 1.5) keep *= strands.g;
     else if (reach > 0.0) hairAlpha = matte(spot.xy, at, strands.r, hairTone);
     else keep *= 1.0 - smoothstep(0.2, 0.6, strands.r);
+  }
+  if (lipContact.w > 0.0 && uv.y < 0.2) {
+    highp float edge = dot(lipContact.xyz, spot);
+    keep *= smoothstep(-0.8, 0.8, edge);
   }
   if (shadow > 0.0) {
     float a = textureLod(image, uv, blur).a * alpha * shadow * opacity * keep * (1.0 - hairAlpha);
@@ -609,14 +614,11 @@ function study(image: HTMLImageElement, spec: AssetSpec): Study {
   const data = context.getImageData(0, 0, width, height).data;
   const filled = new Uint8Array(columns * rows);
   const levels: number[] = [];
-  const [tx = 0, ty = 0, tw = 0, th = 0] = spec.pull?.teeth ?? [];
-  const sx = spec.size[0] / width;
-  const sy = spec.size[1] / height;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const index = (y * width + x) * 4;
       const alpha = at(data, index + 3);
-      if (alpha === 0 || ((x + 3) * sx > tx && (x - 2) * sx < tx + tw && (y + 3) * sy > ty && (y - 2) * sy < ty + th)) continue;
+      if (alpha === 0) continue;
       filled[Math.floor(y / 4) * columns + Math.floor(x / 4)] = 1;
       if (alpha > 160) levels.push((0.299 * at(data, index) + 0.587 * at(data, index + 1) + 0.114 * at(data, index + 2)) / 255);
     }
@@ -676,7 +678,7 @@ export function createOverlay(): Overlay {
   const program = compile(gl, VERTEX, FRAGMENT);
   const guardProgram = compile(gl, VERTEX, GUARD_FRAGMENT);
   const shapeProgram = compile(gl, VERTEX, SHAPE_FRAGMENT);
-  const warp = createWarp(gl, compile(gl, VERTEX, WARP_FRAGMENT));
+  const fingerLight = createFingerLight();
   const shape = {
     size: gl.getUniformLocation(shapeProgram, 'size'),
     offset: gl.getUniformLocation(shapeProgram, 'offset'),
@@ -689,6 +691,7 @@ export function createOverlay(): Overlay {
     offset: uniform(program, 'offset'),
     image: uniform(program, 'image'),
     shadow: uniform(program, 'shadow'),
+    lipContact: uniform(program, 'lipContact'),
     blur: uniform(program, 'blur'),
     opacity: uniform(program, 'opacity'),
     tint: uniform(program, 'tint'),
@@ -973,7 +976,22 @@ export function createOverlay(): Overlay {
     gl.uniform1f(u.contrast, TINT_CONTRAST);
     const [earLine = 0, earTop = 0] = spec.ears ?? [];
     gl.uniform3f(u.ears, earLine, earTop, 1 - smoothstep(EAR_TURN[0], EAR_TURN[1], Math.abs(at(pose.rotation, 2))));
-    gl.uniform3fv(u.light, spec.skin ? PLAIN_LIGHT : options.light);
+    let light = spec.skin ? PLAIN_LIGHT : options.light;
+    if (spec.fingerTone) {
+      const { points, scale } = pose;
+      const x = (id: number): number => at(points, id * 3);
+      const y = (id: number): number => at(points, id * 3 + 1);
+      const dx = x(308) - x(311);
+      const dy = y(308) - y(311);
+      const length = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / length;
+      const ny = dx / length;
+      const gap = Math.max(0, (x(14) - x(13)) * nx + (y(14) - y(13)) * ny);
+      const rest = Math.max(0, 0.09 * scale - gap * 0.6);
+      gl.uniform4f(u.lipContact, nx, ny, rest - nx * x(310) - ny * y(310), scale);
+      if (options.frame) light = fingerLight(pose, spec.fingerTone, options.frame) ?? light;
+    } else gl.uniform4f(u.lipContact, 0, 0, 0, 0);
+    gl.uniform3fv(u.light, light);
     const reveal = !options.hair ? 0 : spec.skin || (spec.trim && !options.bare) ? 1 : spec.behindHair && options.punch ? 2 : 0;
     gl.uniform1f(u.reveal, reveal);
     if (body) gl.uniform3f(u.side, body.x, body.width / 2, options.side);
@@ -1138,8 +1156,7 @@ export function createOverlay(): Overlay {
         gl.uniform4fv(u.under, hair.under);
         gl.uniform3fv(u.strandTone, hair.strands);
       } else gl.uniform1f(u.reach, 0);
-      const puller = options.frame ? ordered.find(({ spec }) => spec.pull) : undefined;
-      const frame = options.frame && (puller || (hair && ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin))))))) ? options.frame : null;
+      const frame = options.frame && hair && ordered.some(({ spec }) => (options.punch && spec.behindHair) || (options.skin && (spec.skin || (options.dome && underneath(spec).some((under) => under.skin))))) ? options.frame : null;
       if (frame) {
         gl.activeTexture(gl.TEXTURE5);
         gl.bindTexture(gl.TEXTURE_2D, frameTexture);
@@ -1152,7 +1169,6 @@ export function createOverlay(): Overlay {
       gl.activeTexture(gl.TEXTURE0);
       const now = performance.now();
       let dressed = false;
-      let warped = false;
       for (const { spec, item } of ordered) {
         const layer = LAYERS[slotOf(spec.id)];
         if (dressed && layer > LAYERS.costume) {
@@ -1177,11 +1193,6 @@ export function createOverlay(): Overlay {
           guarded = true;
           gl.useProgram(program);
         }
-        if (puller?.spec.pull && options.frame && !warped && layer >= LAYERS.beard) {
-          warped = true;
-          warp.draw(pose, puller.spec.pull, puller.spec.size, options.frame, puller.item.texture, width, height, options.light);
-          gl.useProgram(program);
-        }
         if (isBehind) behind = true;
         item.usedAt = now;
         if (options.dome) for (const under of underneath(spec)) {
@@ -1190,11 +1201,7 @@ export function createOverlay(): Overlay {
           item.usedAt = now;
           drawAsset(item, pose, under.skin || !spec.shaved ? options : { ...options, opacity: options.opacity * spec.shaved }, true);
         }
-        drawAsset(item, pose, spec.pull ? { ...options, light: warp.light() ?? options.light } : options);
-        if (spec.pull && warped) {
-          warp.cover(pose, spec.pull, spec.size, item.texture, width, height);
-          gl.useProgram(program);
-        }
+        drawAsset(item, pose, options);
         if (layer === LAYERS.costume) {
           cutFace(beard(pose));
           gl.useProgram(program);
@@ -1223,7 +1230,6 @@ export function createOverlay(): Overlay {
       gl.deleteTexture(personTexture);
       gl.deleteTexture(hairTexture);
       gl.deleteTexture(frameTexture);
-      warp.dispose();
       gl.deleteTexture(fieldTexture);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
