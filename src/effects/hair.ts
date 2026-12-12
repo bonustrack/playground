@@ -192,16 +192,6 @@ function soften(values: Float32Array, scratch: Float32Array, size: number, radiu
   }
 }
 
-function inside(polygon: readonly (readonly [number, number])[], x: number, y: number): boolean {
-  let hit = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i] ?? [0, 0];
-    const [xj, yj] = polygon[j] ?? [0, 0];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-  }
-  return hit;
-}
-
 function fillPolygon(polygon: readonly (readonly [number, number])[], size: number, target: Float32Array): void {
   target.fill(0);
   let minX = size;
@@ -214,8 +204,22 @@ function fillPolygon(polygon: readonly (readonly [number, number])[], size: numb
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
+  const crossings: number[] = [];
   for (let y = Math.max(0, Math.floor(minY)); y <= Math.min(size - 1, Math.ceil(maxY)); y++) {
-    for (let x = Math.max(0, Math.floor(minX)); x <= Math.min(size - 1, Math.ceil(maxX)); x++) if (inside(polygon, x + 0.5, y + 0.5)) target[y * size + x] = 1;
+    const py = y + 0.5;
+    crossings.length = 0;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [xi, yi] = polygon[i] ?? [0, 0];
+      const [xj, yj] = polygon[j] ?? [0, 0];
+      if (yi > py !== yj > py) crossings.push(((xj - xi) * (py - yi)) / (yj - yi) + xi);
+    }
+    if (crossings.length === 0) continue;
+    for (let x = Math.max(0, Math.floor(minX)); x <= Math.min(size - 1, Math.ceil(maxX)); x++) {
+      const px = x + 0.5;
+      let hit = false;
+      for (const crossing of crossings) if (px < crossing) hit = !hit;
+      if (hit) target[y * size + x] = 1;
+    }
   }
 }
 

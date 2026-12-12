@@ -15,15 +15,28 @@ import { IconText1 } from '@central-icons-react-native/round-outlined-radius-1-s
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
 import { IconZoomOut } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconZoomOut';
 import { KitThemeProvider } from '@stage-labs/kit/react-native/theme-context';
-import { kitPalette, type Scheme } from '@stage-labs/kit/tokens';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { kitPalette, type KitPalette, type Scheme } from '@stage-labs/kit/tokens';
+import {
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ComponentType,
+  type Dispatch,
+  type MemoExoticComponent,
+  type SetStateAction,
+} from 'react';
 import {
   centerCamera,
   DEFAULT_ZOOM,
   fitWorldRect,
   focusWorldPoint,
   getViewportWorldRect,
-  pointInRect,
   screenToWorld,
   ZOOM_BUTTON_FACTOR,
   zoomAtPoint,
@@ -62,12 +75,14 @@ import { PICKER_TASK } from './meet/EffectsLoading';
 import { lazyChunk } from './loading/chunks';
 import cityArt from 'virtual:public-sizes/city/loading.jpg';
 import { clearEffects, hasEffects, readEffects, saveEffects, type EffectSettings } from './effects/settings';
-import { GENERIC_ACTIVITIES, isGenericActivity } from './activities/registry';
+import { GENERIC_ACTIVITIES, GENERIC_ACTIVITY_IDS, isGenericActivity, type GenericActivity } from './activities/registry';
+import type { ActivityProps } from './activities/types';
 import { useCameraEffects } from './effects/useCameraEffects';
 import { LayoutPanel } from './meet/LayoutPanel';
 import { Lobby } from './meet/Lobby';
 import type { TileEffects } from './meet/ParticipantTile';
 import { useTabBadge } from './meet/useTabBadge';
+import { createLivePeers, parseView, peersSeeing, peersSeeingCursor, pickPeers, sameRoster, viewOf, type LivePeers } from './meet/livePeers';
 import { ActivityInvite } from './meet/ActivityInvite';
 import { useActivityInvites } from './meet/useActivityInvites';
 import { useFloatingPlayer } from './meet/useFloatingPlayer';
@@ -170,16 +185,20 @@ const NO_APP_STATE: Readonly<Record<string, JsonValue>> = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
 const PLAYGROUND = { task: 'playground', keys: ['components/DotGridCanvas', 'components/Hud'] };
-const BeanRace = lazyChunk('race/BeanRace', () => import('./race/BeanRace'));
-const CityGame = lazyChunk('city/CityGame', () => import('./city/CityGame'), { art: cityArt });
+const BeanRace = memo(lazyChunk('race/BeanRace', () => import('./race/BeanRace')));
+const CityGame = memo(lazyChunk('city/CityGame', () => import('./city/CityGame'), { art: cityArt }));
 const DotGridCanvas = lazyChunk(
   'components/DotGridCanvas',
   () => import('./components/DotGridCanvas').then((module) => ({ default: module.DotGridCanvas })),
   PLAYGROUND,
 );
-const Hud = lazyChunk('components/Hud', () => import('./components/Hud').then((module) => ({ default: module.Hud })), PLAYGROUND);
+const Hud = memo(lazyChunk('components/Hud', () => import('./components/Hud').then((module) => ({ default: module.Hud })), PLAYGROUND));
 const EffectsPicker = lazyChunk(PICKER_TASK, () => import('./meet/EffectsPicker'));
-const WatchTogether = lazyChunk('meet/Watch', () => import('./meet/Watch').then((module) => ({ default: module.WatchTogether })));
+const WatchTogether = memo(lazyChunk('meet/Watch', () => import('./meet/Watch').then((module) => ({ default: module.WatchTogether }))));
+const ACTIVITY_COMPONENTS = Object.fromEntries(GENERIC_ACTIVITY_IDS.map((id) => [id, memo(GENERIC_ACTIVITIES[id].Component)])) as Record<
+  GenericActivity,
+  MemoExoticComponent<ComponentType<ActivityProps>>
+>;
 const NO_ROOM_LOOK = { theme: 'default', party: false, banner: '' } as const;
 const DEFAULT_TIMER_SECONDS = 180;
 const DEFAULT_SPINNER_ENTRIES = ['1', '2', '3', '4', '5', '6'];
@@ -344,6 +363,17 @@ function stopStreamTracks(stream: MediaStream | null): void {
   }
 }
 
+const PlaygroundCanvas = memo(function PlaygroundCanvas({
+  live,
+  ...props
+}: Omit<ComponentProps<typeof DotGridCanvas>, 'peers'> & { live: LivePeers }): React.ReactElement {
+  const everyone = useSyncExternalStore(live.subscribe, live.peers);
+  const peers = useMemo(() => everyone.filter((peer) => peer.activity === 'playground'), [everyone]);
+  return <DotGridCanvas {...props} peers={peers} />;
+});
+
+const noop = (): void => undefined;
+
 function RoomContexts({
   avatars,
   files,
@@ -362,6 +392,23 @@ function RoomContexts({
 
 export function App(): React.ReactElement {
   const [scheme, setScheme] = useState<Scheme>(readInitialScheme);
+  const palette = useMemo(() => kitPalette(scheme), [scheme]);
+  return (
+    <KitThemeProvider value={palette} scheme={scheme}>
+      <Meet scheme={scheme} palette={palette} setScheme={setScheme} />
+    </KitThemeProvider>
+  );
+}
+
+function Meet({
+  scheme,
+  palette,
+  setScheme,
+}: {
+  scheme: Scheme;
+  palette: KitPalette;
+  setScheme: Dispatch<SetStateAction<Scheme>>;
+}): React.ReactElement {
   const [roomId, setRoomId] = useState<string>(readRoomFromUrl);
   const [profile, setProfile] = useState<UserProfile>(loadOrCreateProfile);
   const [peers, setPeers] = useState<RemotePeer[]>([]);
@@ -372,8 +419,7 @@ export function App(): React.ReactElement {
   const [viewportSize, setViewportSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [camera, setCamera] = useState<CameraState>(() => centerCamera(window.innerWidth, window.innerHeight, DEFAULT_ZOOM));
   const [followedPeerId, setFollowedPeerId] = useState<string | null>(null);
-  const [cursorWorld, setCursorWorld] = useState<Point>({ x: 0, y: 0 });
-  const [cursorVisible, setCursorVisible] = useState(true);
+  const [live] = useState(createLivePeers);
 
   const [localCamera, setLocalCamera] = useState<LocalCameraInput | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -427,7 +473,6 @@ export function App(): React.ReactElement {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [windowHeight, setWindowHeight] = useState(window.innerHeight);
   const visibleViewport = useVisibleViewport();
-  const [stageElement, setStageElement] = useState<HTMLElement | null>(null);
   const stageElementRef = useRef<HTMLElement | null>(null);
   const viewportSizeRef = useRef({ width: window.innerWidth, height: window.innerHeight });
   const centeredRef = useRef(false);
@@ -448,10 +493,11 @@ export function App(): React.ReactElement {
     () => (followedPeerId ? (peers.find((peer) => peer.id === followedPeerId) ?? null) : null),
     [followedPeerId, peers],
   );
+  const followedView = useSyncExternalStore(live.subscribe, () => viewOf(live.peers(), followedPeerId));
 
   const effectiveCamera = useMemo(
-    () => (followedPeer ? fitWorldRect(followedPeer.viewport, viewportSize.width, viewportSize.height) : camera),
-    [camera, followedPeer, viewportSize.height, viewportSize.width],
+    () => (followedView ? fitWorldRect(parseView(followedView), viewportSize.width, viewportSize.height) : camera),
+    [camera, followedView, viewportSize.height, viewportSize.width],
   );
 
   const myViewportWorld = useMemo(
@@ -462,12 +508,11 @@ export function App(): React.ReactElement {
   const remoteWebcams = useMemo(() => remoteCameras.filter((cam) => cam.screen !== true), [remoteCameras]);
   const remoteScreens = useMemo(() => remoteCameras.filter((cam) => cam.screen === true), [remoteCameras]);
 
-  const seeingPeers = useMemo(() => peers.filter((peer) => peer.visible && pointInRect(peer, myViewportWorld)), [myViewportWorld, peers]);
+  const seeingIds = useSyncExternalStore(live.subscribe, () => peersSeeing(live.peers(), myViewportWorld));
+  const seeingPeers = useMemo(() => pickPeers(peers, seeingIds), [peers, seeingIds]);
 
-  const seenByPeers = useMemo(
-    () => peers.filter((peer) => cursorVisible && pointInRect(cursorWorld, peer.viewport)),
-    [cursorVisible, cursorWorld, peers],
-  );
+  const seenByIds = useSyncExternalStore(live.subscribe, () => peersSeeingCursor(live.peers(), live.cursor()));
+  const seenByPeers = useMemo(() => pickPeers(peers, seenByIds), [peers, seenByIds]);
 
   const sessionRef = useRef<PresenceSession | null>(null);
   const profileRef = useRef(profile);
@@ -491,14 +536,12 @@ export function App(): React.ReactElement {
   }, []);
   const shownStream = useCameraEffects(localStream, effects, handleEffectsUnavailable);
   const shownStreamRef = useRef(shownStream);
-  const cursorRef = useRef({ world: cursorWorld, visible: false });
+  const cursorRef = useRef<{ world: Point; visible: boolean }>({ world: { x: 0, y: 0 }, visible: false });
   const itemsRef = useRef(items);
   const peersRef = useRef<RemotePeer[]>([]);
   const rollViewsRef = useRef<Record<string, RollView>>({});
   const screenRef = useRef<{ tile: LocalCameraInput | null; stream: MediaStream | null }>({ tile: null, stream: null });
   const messagesRef = useRef<ChatMessage[]>([]);
-
-  const palette = useMemo(() => kitPalette(scheme), [scheme]);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--pg-scrollbar-thumb', palette.sub);
@@ -545,12 +588,12 @@ export function App(): React.ReactElement {
     };
   }, []);
 
-  useEffect(() => {
-    stageElementRef.current = stageElement;
-    if (!stageElement) return;
+  const handleStageRef = useCallback((stage: HTMLElement | null): (() => void) | undefined => {
+    if (!stage) return undefined;
+    stageElementRef.current = stage;
     const measure = (): void => {
-      const width = stageElement.clientWidth;
-      const height = stageElement.clientHeight;
+      const width = stage.clientWidth;
+      const height = stage.clientHeight;
       if (width === 0 || height === 0) return;
       viewportSizeRef.current = { width, height };
       setViewportSize((current) => (current.width === width && current.height === height ? current : { width, height }));
@@ -561,11 +604,12 @@ export function App(): React.ReactElement {
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(stageElement);
+    observer.observe(stage);
     return () => {
       observer.disconnect();
+      if (stageElementRef.current === stage) stageElementRef.current = null;
     };
-  }, [stageElement]);
+  }, []);
 
   useEffect(() => {
     activityRef.current = activity;
@@ -592,9 +636,9 @@ export function App(): React.ReactElement {
     setReactions([]);
     if (next !== 'playground') {
       cursorRef.current = { world: cursorRef.current.world, visible: false };
-      setCursorVisible(false);
+      live.setCursor({ world: live.cursor().world, visible: false });
     }
-  }, []);
+  }, [live]);
 
   const canvasColor = roomBackground(roomLook?.theme ?? 'default', scheme, palette.bg);
 
@@ -644,10 +688,12 @@ export function App(): React.ReactElement {
         if (peer.hand && handsBefore.get(peer.id) === false) announce(`${peer.name} raised a hand`);
       }
       peersRef.current = members;
-      setPeers(members);
-      setLobbyPeers(next.filter((peer) => peer.lobby));
+      live.setPeers(members);
+      const lobby = next.filter((peer) => peer.lobby);
+      setPeers((current) => (sameRoster(current, members) ? current : members));
+      setLobbyPeers((current) => (sameRoster(current, lobby) ? current : lobby));
     },
-    [announce],
+    [announce, live],
   );
 
   const handleRollViews = useCallback(
@@ -673,9 +719,11 @@ export function App(): React.ReactElement {
     [announce, nameOf],
   );
 
+  const [clock, setClock] = useState(() => performance.now());
   const handleRaceChange = useCallback((next: RaceRecord | null, finishes: RaceFinish[]): void => {
     setRace(next);
     setRaceFinishes(finishes);
+    setClock(performance.now());
   }, []);
 
   const handleTranscriptChange = useCallback(
@@ -755,6 +803,7 @@ export function App(): React.ReactElement {
     setFileRecords([]);
     setPeers([]);
     setLobbyPeers([]);
+    live.setPeers([]);
     setRemoteCameras([]);
     setRemoteStreams({});
     messagesRef.current = [];
@@ -780,7 +829,7 @@ export function App(): React.ReactElement {
     setTranscriptState(null);
     setCaptions([]);
     setFollowedPeerId(null);
-  }, [changeActivity]);
+  }, [changeActivity, live]);
 
   useEffect(() => {
     phaseRef.current = phase;
@@ -936,10 +985,9 @@ export function App(): React.ReactElement {
 
   const handlePointerWorldMove = useCallback((point: Point, visible: boolean, pressed: boolean): void => {
     cursorRef.current = { world: point, visible };
-    setCursorWorld(point);
-    setCursorVisible(visible);
+    live.setCursor({ world: point, visible });
     sessionRef.current?.updateCursor(point.x, point.y, visible, pressed);
-  }, []);
+  }, [live]);
 
   const handleToggleScheme = useCallback((): void => {
     setScheme((prev) => {
@@ -951,7 +999,7 @@ export function App(): React.ReactElement {
       }
       return next;
     });
-  }, []);
+  }, [setScheme]);
 
   const handleUpdateProfile = useCallback((next: UserProfile): void => {
     setProfile(next);
@@ -1348,15 +1396,16 @@ export function App(): React.ReactElement {
     changeActivity(null);
   }, [changeActivity]);
 
-  const [clock, setClock] = useState(() => performance.now());
+  const raceEndsAt = race !== null && race.phase !== 'lobby' ? (race.startsAt ?? 0) + RACE_LIVE_S * 1000 : null;
   useEffect(() => {
-    const ticking = setInterval(() => {
+    if (raceEndsAt === null || clock >= raceEndsAt) return;
+    const timer = setTimeout(() => {
       setClock(performance.now());
-    }, 5000);
+    }, raceEndsAt - clock);
     return () => {
-      clearInterval(ticking);
+      clearTimeout(timer);
     };
-  }, []);
+  }, [clock, raceEndsAt]);
   const raceIsLive = race !== null && (race.phase === 'lobby' || (clock - (race.startsAt ?? 0)) / 1000 < RACE_LIVE_S);
 
   const handleSelectActivity = useCallback(
@@ -1782,7 +1831,7 @@ export function App(): React.ReactElement {
   );
 
   const { speaking, lastSpeaker } = useSpeaking(
-    participants.map((person) => ({ id: person.id, stream: person.stream, micOn: person.micOn })),
+    phase === 'joined' ? participants.map((person) => ({ id: person.id, stream: person.stream, micOn: person.micOn })) : [],
     mySessionId ?? 'me',
   );
 
@@ -2048,21 +2097,40 @@ export function App(): React.ReactElement {
   const handleFloatingFailed = useCallback((): void => {
     setNotice('The floating window could not open. Try again from More.');
   }, []);
+  const floatingFeatured = pinned ?? lastSpeaker;
+  const floatingActivity = activity ? ACTIVITY_NAMES[activity] : null;
+  const floatingCall = useMemo(
+    () =>
+      phase === 'joined'
+        ? {
+            scheme,
+            people: participants,
+            screens,
+            speaking,
+            featuredId: floatingFeatured,
+            activity: floatingActivity,
+            avatarImages,
+            onToggleMic: handleToggleLocalMic,
+            onToggleCam: handleToggleLocalCam,
+            onLeave: handleLeave,
+          }
+        : null,
+    [
+      avatarImages,
+      floatingActivity,
+      floatingFeatured,
+      handleLeave,
+      handleToggleLocalCam,
+      handleToggleLocalMic,
+      participants,
+      phase,
+      scheme,
+      screens,
+      speaking,
+    ],
+  );
   const floatingPlayer = useFloatingPlayer(
-    phase === 'joined'
-      ? {
-          scheme,
-          people: participants,
-          screens,
-          speaking,
-          featuredId: pinned ?? lastSpeaker,
-          activity: activity ? ACTIVITY_NAMES[activity] : null,
-          avatarImages,
-          onToggleMic: handleToggleLocalMic,
-          onToggleCam: handleToggleLocalCam,
-          onLeave: handleLeave,
-        }
-      : null,
+    floatingCall,
     localStream?.getTracks().some((track) => track.readyState === 'live') === true,
     handleFloatingFailed,
   );
@@ -2109,15 +2177,25 @@ export function App(): React.ReactElement {
     () => [...items].reverse().find((item): item is VideoItem => item.kind === 'video' && item.stage === true) ?? null,
     [items],
   );
-  const watchSummary: RaceSummary = watchItem
-    ? { detail: watchItem.queue.length > 0 ? `Playing now, ${watchItem.queue.length} up next` : 'Playing now', action: 'Join' }
-    : { detail: 'YouTube in sync for everyone', action: 'Open' };
+  const watchQueued = watchItem ? watchItem.queue.length : null;
+  const watchSummary = useMemo<RaceSummary>(
+    () =>
+      watchQueued !== null
+        ? { detail: watchQueued > 0 ? `Playing now, ${watchQueued} up next` : 'Playing now', action: 'Join' }
+        : { detail: 'YouTube in sync for everyone', action: 'Open' },
+    [watchQueued],
+  );
 
-  const raceSummary: RaceSummary = !raceIsLive
-    ? { detail: 'A new 3D course every time', action: 'Start' }
-    : race?.phase === 'lobby'
-      ? { detail: `${raceHostName} opened a lobby`, action: 'Join' }
-      : { detail: 'A race is going on', action: 'Join' };
+  const raceLobby = race?.phase === 'lobby';
+  const raceSummary = useMemo<RaceSummary>(
+    () =>
+      !raceIsLive
+        ? { detail: 'A new 3D course every time', action: 'Start' }
+        : raceLobby
+          ? { detail: `${raceHostName} opened a lobby`, action: 'Join' }
+          : { detail: 'A race is going on', action: 'Join' },
+    [raceHostName, raceIsLive, raceLobby],
+  );
 
   const genericNs = isGenericActivity(activity) ? activity : null;
   const setGenericState = useCallback(
@@ -2149,12 +2227,12 @@ export function App(): React.ReactElement {
   const narrow = windowWidth < NARROW_LAYOUT_BELOW_WIDTH;
   const compact = windowWidth < COMPACT_BELOW_WIDTH || short;
   const myParticipant = participants.find((person) => person.isMe) ?? null;
-  const GenericActivityComponent = isGenericActivity(activity) ? GENERIC_ACTIVITIES[activity].Component : null;
+  const GenericActivityComponent = isGenericActivity(activity) ? ACTIVITY_COMPONENTS[activity] : null;
   const showStrip = layout.stripWithActivities && !short;
   const panelBeside = windowWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH;
   const filmstripBeside = windowWidth - (panel && panelBeside ? 376 : 0) >= FILMSTRIP_BESIDE_FROM_WIDTH;
   const shellBackground = scheme === 'dark' ? '#111113' : '#eef0f3';
-  const floating = reactions.map((reaction) => ({ key: reaction.key, emoji: reaction.emoji, name: reaction.name }));
+  const floating = useMemo(() => reactions.map((reaction) => ({ key: reaction.key, emoji: reaction.emoji, name: reaction.name })), [reactions]);
 
   const menuEntries = (target: MenuTarget): MenuEntry[] => {
     if (target.kind === 'canvas') {
@@ -2363,586 +2441,631 @@ export function App(): React.ReactElement {
     />
   );
 
-  const handleOpenMenu = (point: Point, target: MenuTarget): void => {
+  const menuEntriesRef = useRef(menuEntries);
+  useEffect(() => {
+    menuEntriesRef.current = menuEntries;
+  });
+  const handleOpenMenu = useCallback((point: Point, target: MenuTarget): void => {
     if (target.kind === 'item') setSelectedItemId(target.itemId);
-    const entries = menuEntries(target);
+    const entries = menuEntriesRef.current(target);
     setMenu(entries.length > 0 ? { point, entries } : null);
-  };
+  }, []);
+
+  const sidePanelNotice = useMemo(
+    () =>
+      panelOverlay ? (
+        <ConnectionPill
+          status={connection}
+          support={support}
+          others={participants.length - 1}
+          top={0}
+          placement="row"
+          linkCopied={copied}
+          onCopyLink={handleCopyLink}
+          onCopyDetails={copyDetails}
+        />
+      ) : null,
+    [connection, copied, copyDetails, handleCopyLink, panelOverlay, participants.length, support],
+  );
+  const handleClosePanel = useCallback((): void => {
+    showPanel(null);
+  }, [showPanel]);
+  const handleShowPeople = useCallback((): void => {
+    showPanel('people');
+  }, [showPanel]);
+  const handleOpenTranscript = useCallback((): void => {
+    showPanel('transcript');
+  }, [showPanel]);
+  const handleToggleReactions = useCallback((): void => {
+    setMoreView(null);
+    setReactionsOpen((open) => !open);
+  }, []);
+  const handleToggleMore = useCallback((): void => {
+    setReactionsOpen(false);
+    setMoreView((current) => (current ? null : 'menu'));
+  }, []);
+  const effectsPanel = useMemo(
+    () => (
+      <div className="pg-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <Guard label="Visual effects" look="inline">
+          <Suspense fallback={<TilesLoading panel />}>
+            <EffectsPicker settings={effects} onChange={handleChangeEffects} />
+          </Suspense>
+        </Guard>
+      </div>
+    ),
+    [effects, handleChangeEffects],
+  );
+  const lobbyEffects = useMemo(
+    () => (
+      <Guard label="Visual effects" look="inline">
+        <Suspense fallback={<TilesLoading />}>
+          <EffectsPicker settings={effects} onChange={handleChangeEffects} />
+        </Suspense>
+      </Guard>
+    ),
+    [effects, handleChangeEffects],
+  );
+  const transcriptPanel = useMemo(
+    () => (
+      <TranscriptView
+        lines={transcriptLines}
+        state={transcriptState}
+        device={deviceTranscription}
+        consent={transcribeMe}
+        helped={helpedByPeer}
+        lang={transcriptLang}
+        onToggle={handleToggleTranscript}
+        onAllowDevice={handleAllowDevice}
+        onToggleConsent={handleToggleTranscribeMe}
+        onChangeLang={handleChangeTranscriptLang}
+      />
+    ),
+    [
+      deviceTranscription,
+      handleAllowDevice,
+      handleChangeTranscriptLang,
+      handleToggleTranscribeMe,
+      handleToggleTranscript,
+      helpedByPeer,
+      transcribeMe,
+      transcriptLang,
+      transcriptLines,
+      transcriptState,
+    ],
+  );
 
   return (
-    <KitThemeProvider value={palette} scheme={scheme}>
-      <RoomContexts avatars={avatarImages} files={roomFiles}>
-        {phase === 'left' ? (
-          <LeftScreen minutes={leftAfterMinutes} transcript={leftTranscript} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
-        ) : phase === 'lobby' ? (
-          <Lobby
-            profile={profile}
-            stream={localStream}
-            previewStream={shownStream}
-            effectsOn={hasEffects(effects)}
-            effectsPicker={
-              <Guard label="Visual effects" look="inline">
-                <Suspense fallback={<TilesLoading />}>
-                  <EffectsPicker settings={effects} onChange={handleChangeEffects} />
-                </Suspense>
-              </Guard>
-            }
-            micOn={localCamera?.active === true && localCamera.micEnabled}
-            camOn={localCamera?.active === true && localCamera.camEnabled}
-            busy={cameraBusy}
-            compact={windowWidth < 640}
-            copied={copied}
-            chosenMicrophone={chosenDevices.audio}
-            chosenCamera={chosenDevices.video}
-            people={peers}
-            connection={connection}
-            support={support}
-            onCopyDetails={copyDetails}
-            onToggleMic={handleToggleLocalMic}
-            onToggleCam={handleToggleLocalCam}
-            onChooseDevice={handleChooseDevice}
-            onCopyLink={handleCopyLink}
-            onJoin={handleJoin}
-          />
-        ) : (
+    <RoomContexts avatars={avatarImages} files={roomFiles}>
+      {phase === 'left' ? (
+        <LeftScreen minutes={leftAfterMinutes} transcript={leftTranscript} onRejoin={handleRejoin} onNewRoom={handleNewRoom} />
+      ) : phase === 'lobby' ? (
+        <Lobby
+          profile={profile}
+          stream={localStream}
+          previewStream={shownStream}
+          effectsOn={hasEffects(effects)}
+          effectsPicker={lobbyEffects}
+          micOn={localCamera?.active === true && localCamera.micEnabled}
+          camOn={localCamera?.active === true && localCamera.camEnabled}
+          busy={cameraBusy}
+          compact={windowWidth < 640}
+          copied={copied}
+          chosenMicrophone={chosenDevices.audio}
+          chosenCamera={chosenDevices.video}
+          people={peers}
+          connection={connection}
+          support={support}
+          onCopyDetails={copyDetails}
+          onToggleMic={handleToggleLocalMic}
+          onToggleCam={handleToggleLocalCam}
+          onChooseDevice={handleChooseDevice}
+          onCopyLink={handleCopyLink}
+          onJoin={handleJoin}
+        />
+      ) : (
+        <div
+          className="pg-meet"
+          style={{
+            position: 'fixed',
+            left: 0,
+            right: 0,
+            top: visibleViewport?.top ?? 0,
+            height: visibleViewport?.height ?? '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            backgroundColor: shellBackground,
+          }}
+        >
           <div
-            className="pg-meet"
             style={{
-              position: 'fixed',
-              left: 0,
-              right: 0,
-              top: visibleViewport?.top ?? 0,
-              height: visibleViewport?.height ?? '100%',
+              position: 'relative',
+              flex: 1,
+              minHeight: 0,
               display: 'flex',
-              flexDirection: 'column',
-              backgroundColor: shellBackground,
+              gap: 16,
+              padding: compact ? '8px 8px 0' : '16px 16px 0',
             }}
           >
-            <div
+            <main
+              aria-label="Call"
               style={{
                 position: 'relative',
                 flex: 1,
+                minWidth: 0,
                 minHeight: 0,
                 display: 'flex',
-                gap: 16,
-                padding: compact ? '8px 8px 0' : '16px 16px 0',
+                flexDirection: activity && filmstripBeside ? 'row' : 'column',
+                gap: 10,
               }}
             >
-              <main
-                aria-label="Call"
-                style={{
-                  position: 'relative',
-                  flex: 1,
-                  minWidth: 0,
-                  minHeight: 0,
-                  display: 'flex',
-                  flexDirection: activity && filmstripBeside ? 'row' : 'column',
-                  gap: 10,
-                }}
-              >
-                {activity ? (
-                  <>
-                    {filmstripBeside || !showStrip ? null : (
-                      <Filmstrip
-                        participants={participants}
-                        screens={screens}
-                        speaking={speaking}
-                        vertical={false}
-                        pinnedId={pinned}
-                        onPickScreen={handleCloseActivity}
-                        effects={tileEffects}
-                      />
-                    )}
-                    <section
-                      ref={(element) => {
-                        setStageElement(element);
-                      }}
-                      aria-label={ACTIVITY_NAMES[activity]}
-                      className="pg-stage-frame"
-                      style={{
-                        position: 'relative',
-                        flex: 1,
-                        minWidth: 0,
-                        minHeight: 0,
-                        borderRadius: 16,
-                        overflow: 'hidden',
-                        backgroundColor: activity === 'playground' ? canvasColor : palette.bg,
-                      }}
-                    >
-                      <Guard key={activity} label={ACTIVITY_NAMES[activity]} look="fill">
-                      {activity === 'playground' ? (
-                        <Suspense fallback={<ActivityLoading label="Loading the playground" task={PLAYGROUND.task} />}>
-                          <DotGridCanvas
-                            camera={effectiveCamera}
-                            profile={profile}
-                            peers={peers.filter((peer) => peer.activity === 'playground')}
-                            followedPeer={followedPeer}
-                            localScreen={null}
-                            localScreenStream={null}
-                            canvasColor={canvasColor}
-                            handRaised={handRaised}
-                            remoteCameras={NO_REMOTE_CAMERAS}
-                            remoteStreams={remoteStreams}
-                            tool={tool}
-                            penColor={penColor}
-                            penWidth={penWidth}
-                            penShape={penShape}
-                            strokes={strokes}
-                            items={items}
-                            table={table}
-                            assetUrls={assetUrls}
-                            selectedItemId={selectedItemId}
-                            editingItemId={activeEditingItemId}
-                            reactions={reactions}
-                            cursorNote={cursorNote}
-                            cursorNoteEditor={cursorNoteEditor}
-                            onReactionDone={handleReactionDone}
-                            onOpenMenu={handleOpenMenu}
-                            onSelectItem={setSelectedItemId}
-                            onEditItem={handleEditItem}
-                            onFinishEditingItem={handleFinishEditingItem}
-                            onUpdateItem={handleUpdateItem}
-                            onRemoveItem={handleRemoveItem}
-                            onVideoPlayback={handleVideoPlayback}
-                            onRollItem={handleRollItem}
-                            onSetTimer={handleSetTimer}
-                            onFinishEditingChoices={handleFinishEditingChoices}
-                            onQueueVideo={handleQueueVideo}
-                            onUnqueueVideo={handleUnqueueVideo}
-                            onPlayNextVideo={handlePlayNextVideo}
-                            onMoveLocalScreen={handleMoveLocalScreen}
-                            onResizeLocalScreen={handleResizeLocalScreen}
-                            onRemoveLocalScreen={handleStopScreenShare}
-                            onHighFive={handleHighFive}
-                            onDrawStroke={handleDrawStroke}
-                            onEraseStrokes={handleEraseStrokes}
-                            onCameraChange={setCamera}
-                            onPointerWorldMove={handlePointerWorldMove}
-                            onFocusPeer={handleFocusPeer}
-                            onBreakFollow={handleStopFollowing}
-                          />
-                          <Hud
-                            width={viewportSize.width}
-                            profile={profile}
-                            peers={peers}
-                            seenByPeers={seenByPeers}
-                            seeingPeers={seeingPeers}
-                            followedPeer={followedPeer}
-                            zoom={effectiveCamera.zoom}
-                            roomLook={roomLook ?? NO_ROOM_LOOK}
-                            onChangeRoomLook={handleChangeRoomLook}
-                            tool={tool}
-                            penColor={penColor}
-                            penWidth={penWidth}
-                            penShape={penShape}
-                            canUndoStroke={strokes.some((stroke) => stroke.authorId === mySessionId)}
-                            onChangeTool={setTool}
-                            onChangePenColor={setPenColor}
-                            onChangePenWidth={setPenWidth}
-                            onChangePenShape={setPenShape}
-                            onUndoStroke={handleUndoStroke}
-                            onAddText={handleAddText}
-                            onPickImages={handlePickImages}
-                            onAddSticker={handleAddSticker}
-                            onAddRoller={handleAddRoller}
-                            onAddTimer={handleAddTimer}
-                            onZoomIn={handleZoomIn}
-                            onZoomOut={handleZoomOut}
-                            onResetZoom={handleResetZoom}
-                            onCenterOrigin={handleCenterOrigin}
-                            onToggleFollowPeer={handleToggleFollowPeer}
-                            onStopFollowing={handleStopFollowing}
-                            onShowPeople={() => {
-                              showPanel('people');
-                            }}
-                          />
-                        </Suspense>
-                      ) : activity === 'city' && mySessionId ? (
-                        <Suspense fallback={<ActivityLoading label="Loading Sunset City" task="city/CityGame" />}>
-                          <CityGame
-                            roomId={roomId}
-                            me={raceMe}
-                            faces={raceFaces}
-                            subscribe={subscribeCity}
-                            onSend={handleSendCity}
-                            onLeave={handleCloseActivity}
-                          />
-                        </Suspense>
-                      ) : activity === 'watch' ? (
-                        <Suspense fallback={<ActivityLoading label="Loading Watch together" task="meet/Watch" />}>
-                          <WatchTogether
-                            item={watchItem}
-                            onStart={handleAddVideo}
-                            onQueue={handleQueueVideo}
-                            onUnqueue={handleUnqueueVideo}
-                            onPlayNext={handlePlayNextVideo}
-                            onPlayback={handleVideoPlayback}
-                            onStop={handleRemoveItem}
-                          />
-                        </Suspense>
-                      ) : GenericActivityComponent && genericNs && myParticipant && mySessionId ? (
-                        <Suspense
-                          fallback={
-                            <ActivityLoading
-                              label={`Loading ${GENERIC_ACTIVITIES[genericNs].name}`}
-                              task={GENERIC_ACTIVITIES[genericNs].chunk}
-                            />
-                          }
-                        >
-                          <GenericActivityComponent
-                            key={genericNs}
-                            ns={genericNs}
-                            roomId={roomId}
-                            me={myParticipant}
-                            people={participants}
-                            state={appStates[genericNs] ?? NO_APP_STATE}
-                            setState={setGenericState}
-                            send={sendGeneric}
-                            subscribe={subscribeGeneric}
-                            scheme={scheme}
-                            compact={compact}
-                            onLeave={handleCloseActivity}
-                          />
-                        </Suspense>
-                      ) : activity === 'race' && race && mySessionId ? (
-                        <Suspense fallback={<ActivityLoading label="Loading the race" task="race/BeanRace" />}>
-                          <BeanRace
-                            race={race}
-                            finishes={raceFinishes}
-                            me={raceMe}
-                            faces={raceFaces}
-                            subscribeBeans={subscribeBeans}
-                            onSendBean={handleSendBean}
-                            onStart={handleStartRace}
-                            onFinish={handleFinishRace}
-                            onRaceAgain={handleOpenRace}
-                            onLeave={handleCloseActivity}
-                          />
-                        </Suspense>
-                      ) : (
-                        <ActivityLoading label="Loading the race" />
-                      )}
-                      </Guard>
-                      <ActivityHeader
-                        name={ACTIVITY_NAMES[activity]}
-                        onClose={handleCloseActivity}
-                        extra={compact && !panelOverlay ? connectionPill(16, 'contents') : null}
-                      />
-                      {compact || panelOverlay ? null : connectionPill(64)}
-                    </section>
-                    {filmstripBeside && showStrip ? (
-                      <Filmstrip
-                        participants={participants}
-                        screens={screens}
-                        speaking={speaking}
-                        vertical
-                        pinnedId={pinned}
-                        onPickScreen={handleCloseActivity}
-                        effects={tileEffects}
-                      />
-                    ) : null}
-                  </>
-                ) : (
-                  <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-                    <ConferenceGrid
+              {activity ? (
+                <>
+                  {filmstripBeside || !showStrip ? null : (
+                    <Filmstrip
                       participants={participants}
                       screens={screens}
                       speaking={speaking}
-                      layout={layout}
-                      featuredId={lastSpeaker}
+                      vertical={false}
                       pinnedId={pinned}
-                      onTogglePin={handleTogglePin}
+                      onPickScreen={handleCloseActivity}
                       effects={tileEffects}
                     />
-                    {panelOverlay ? null : connectionPill(16)}
-                  </div>
-                )}
-                {activity === 'playground' ? null : <FloatingReactions reactions={floating} />}
-                {transcriptOn ? <Captions captions={captions} lift={activity === 'playground' ? 72 : 16} /> : null}
-                {panel === 'chat' ? null : (
-                  <div
+                  )}
+                  <section
+                    ref={handleStageRef}
+                    aria-label={ACTIVITY_NAMES[activity]}
+                    className="pg-stage-frame"
                     style={{
-                      position: 'absolute',
-                      left: 16,
-                      bottom: activity === 'playground' ? 72 : 16,
-                      zIndex: 36,
-                      maxWidth: 'calc(100% - 32px)',
-                      pointerEvents: 'none',
+                      position: 'relative',
+                      flex: 1,
+                      minWidth: 0,
+                      minHeight: 0,
+                      borderRadius: 16,
+                      overflow: 'hidden',
+                      backgroundColor: activity === 'playground' ? canvasColor : palette.bg,
                     }}
                   >
-                    <ChatOverlay
-                      messages={messages}
-                      recentMessageIds={recentMessageIds}
-                      events={tableEvents}
-                      mySessionId={mySessionId}
-                      open={false}
-                      connecting={roomConnecting}
-                      onSend={handleSendChat}
-                      onClose={() => undefined}
+                    <Guard key={activity} label={ACTIVITY_NAMES[activity]} look="fill">
+                    {activity === 'playground' ? (
+                      <Suspense fallback={<ActivityLoading label="Loading the playground" task={PLAYGROUND.task} />}>
+                        <PlaygroundCanvas
+                          live={live}
+                          camera={effectiveCamera}
+                          profile={profile}
+                          followedPeer={followedPeer}
+                          localScreen={null}
+                          localScreenStream={null}
+                          canvasColor={canvasColor}
+                          handRaised={handRaised}
+                          remoteCameras={NO_REMOTE_CAMERAS}
+                          remoteStreams={remoteStreams}
+                          tool={tool}
+                          penColor={penColor}
+                          penWidth={penWidth}
+                          penShape={penShape}
+                          strokes={strokes}
+                          items={items}
+                          table={table}
+                          assetUrls={assetUrls}
+                          selectedItemId={selectedItemId}
+                          editingItemId={activeEditingItemId}
+                          reactions={reactions}
+                          cursorNote={cursorNote}
+                          cursorNoteEditor={cursorNoteEditor}
+                          onReactionDone={handleReactionDone}
+                          onOpenMenu={handleOpenMenu}
+                          onSelectItem={setSelectedItemId}
+                          onEditItem={handleEditItem}
+                          onFinishEditingItem={handleFinishEditingItem}
+                          onUpdateItem={handleUpdateItem}
+                          onRemoveItem={handleRemoveItem}
+                          onVideoPlayback={handleVideoPlayback}
+                          onRollItem={handleRollItem}
+                          onSetTimer={handleSetTimer}
+                          onFinishEditingChoices={handleFinishEditingChoices}
+                          onQueueVideo={handleQueueVideo}
+                          onUnqueueVideo={handleUnqueueVideo}
+                          onPlayNextVideo={handlePlayNextVideo}
+                          onMoveLocalScreen={handleMoveLocalScreen}
+                          onResizeLocalScreen={handleResizeLocalScreen}
+                          onRemoveLocalScreen={handleStopScreenShare}
+                          onHighFive={handleHighFive}
+                          onDrawStroke={handleDrawStroke}
+                          onEraseStrokes={handleEraseStrokes}
+                          onCameraChange={setCamera}
+                          onPointerWorldMove={handlePointerWorldMove}
+                          onFocusPeer={handleFocusPeer}
+                          onBreakFollow={handleStopFollowing}
+                        />
+                        <Hud
+                          width={viewportSize.width}
+                          profile={profile}
+                          peers={peers}
+                          seenByPeers={seenByPeers}
+                          seeingPeers={seeingPeers}
+                          followedPeer={followedPeer}
+                          zoom={effectiveCamera.zoom}
+                          roomLook={roomLook ?? NO_ROOM_LOOK}
+                          onChangeRoomLook={handleChangeRoomLook}
+                          tool={tool}
+                          penColor={penColor}
+                          penWidth={penWidth}
+                          penShape={penShape}
+                          canUndoStroke={strokes.some((stroke) => stroke.authorId === mySessionId)}
+                          onChangeTool={setTool}
+                          onChangePenColor={setPenColor}
+                          onChangePenWidth={setPenWidth}
+                          onChangePenShape={setPenShape}
+                          onUndoStroke={handleUndoStroke}
+                          onAddText={handleAddText}
+                          onPickImages={handlePickImages}
+                          onAddSticker={handleAddSticker}
+                          onAddRoller={handleAddRoller}
+                          onAddTimer={handleAddTimer}
+                          onZoomIn={handleZoomIn}
+                          onZoomOut={handleZoomOut}
+                          onResetZoom={handleResetZoom}
+                          onCenterOrigin={handleCenterOrigin}
+                          onToggleFollowPeer={handleToggleFollowPeer}
+                          onStopFollowing={handleStopFollowing}
+                          onShowPeople={handleShowPeople}
+                        />
+                      </Suspense>
+                    ) : activity === 'city' && mySessionId ? (
+                      <Suspense fallback={<ActivityLoading label="Loading Sunset City" task="city/CityGame" />}>
+                        <CityGame
+                          roomId={roomId}
+                          me={raceMe}
+                          faces={raceFaces}
+                          subscribe={subscribeCity}
+                          onSend={handleSendCity}
+                          onLeave={handleCloseActivity}
+                        />
+                      </Suspense>
+                    ) : activity === 'watch' ? (
+                      <Suspense fallback={<ActivityLoading label="Loading Watch together" task="meet/Watch" />}>
+                        <WatchTogether
+                          item={watchItem}
+                          onStart={handleAddVideo}
+                          onQueue={handleQueueVideo}
+                          onUnqueue={handleUnqueueVideo}
+                          onPlayNext={handlePlayNextVideo}
+                          onPlayback={handleVideoPlayback}
+                          onStop={handleRemoveItem}
+                        />
+                      </Suspense>
+                    ) : GenericActivityComponent && genericNs && myParticipant && mySessionId ? (
+                      <Suspense
+                        fallback={
+                          <ActivityLoading
+                            label={`Loading ${GENERIC_ACTIVITIES[genericNs].name}`}
+                            task={GENERIC_ACTIVITIES[genericNs].chunk}
+                          />
+                        }
+                      >
+                        <GenericActivityComponent
+                          key={genericNs}
+                          ns={genericNs}
+                          roomId={roomId}
+                          me={myParticipant}
+                          people={participants}
+                          state={appStates[genericNs] ?? NO_APP_STATE}
+                          setState={setGenericState}
+                          send={sendGeneric}
+                          subscribe={subscribeGeneric}
+                          scheme={scheme}
+                          compact={compact}
+                          onLeave={handleCloseActivity}
+                        />
+                      </Suspense>
+                    ) : activity === 'race' && race && mySessionId ? (
+                      <Suspense fallback={<ActivityLoading label="Loading the race" task="race/BeanRace" />}>
+                        <BeanRace
+                          race={race}
+                          finishes={raceFinishes}
+                          me={raceMe}
+                          faces={raceFaces}
+                          subscribeBeans={subscribeBeans}
+                          onSendBean={handleSendBean}
+                          onStart={handleStartRace}
+                          onFinish={handleFinishRace}
+                          onRaceAgain={handleOpenRace}
+                          onLeave={handleCloseActivity}
+                        />
+                      </Suspense>
+                    ) : (
+                      <ActivityLoading label="Loading the race" />
+                    )}
+                    </Guard>
+                    <ActivityHeader
+                      name={ACTIVITY_NAMES[activity]}
+                      onClose={handleCloseActivity}
+                      extra={compact && !panelOverlay ? connectionPill(16, 'contents') : null}
                     />
-                  </div>
-                )}
+                    {compact || panelOverlay ? null : connectionPill(64)}
+                  </section>
+                  {filmstripBeside && showStrip ? (
+                    <Filmstrip
+                      participants={participants}
+                      screens={screens}
+                      speaking={speaking}
+                      vertical
+                      pinnedId={pinned}
+                      onPickScreen={handleCloseActivity}
+                      effects={tileEffects}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+                  <ConferenceGrid
+                    participants={participants}
+                    screens={screens}
+                    speaking={speaking}
+                    layout={layout}
+                    featuredId={lastSpeaker}
+                    pinnedId={pinned}
+                    onTogglePin={handleTogglePin}
+                    effects={tileEffects}
+                  />
+                  {panelOverlay ? null : connectionPill(16)}
+                </div>
+              )}
+              {activity === 'playground' ? null : <FloatingReactions reactions={floating} />}
+              {transcriptOn ? <Captions captions={captions} lift={activity === 'playground' ? 72 : 16} /> : null}
+              {panel === 'chat' ? null : (
                 <div
-                  aria-live="polite"
                   style={{
                     position: 'absolute',
-                    top: narrow ? 8 : 16,
-                    left: narrow ? 8 : 16,
-                    right: narrow ? 8 : 16,
-                    zIndex: 38,
-                    display: 'flex',
-                    justifyContent: 'center',
+                    left: 16,
+                    bottom: activity === 'playground' ? 72 : 16,
+                    zIndex: 36,
+                    maxWidth: 'calc(100% - 32px)',
                     pointerEvents: 'none',
                   }}
                 >
-                  {invites.invite ? (
-                    <ActivityInvite
-                      invite={invites.invite}
-                      narrow={narrow}
-                      onJoin={handleSelectActivity}
-                      onDismiss={invites.dismiss}
-                      onHold={invites.hold}
-                    />
-                  ) : null}
+                  <ChatOverlay
+                    messages={messages}
+                    recentMessageIds={recentMessageIds}
+                    events={tableEvents}
+                    mySessionId={mySessionId}
+                    open={false}
+                    connecting={roomConnecting}
+                    onSend={handleSendChat}
+                    onClose={noop}
+                  />
                 </div>
-              </main>
-              {panel ? (
-                <SidePanel
-                  view={panel}
-                  overlay={!panelBeside}
-                  notice={panelOverlay ? connectionPill(0, 'row') : null}
-                  participants={participants}
-                  lobby={lobbyPeers}
-                  activity={activity}
-                  race={raceSummary}
-                  watch={watchSummary}
-                  messages={messages}
-                  mySessionId={mySessionId}
-                  connecting={roomConnecting}
-                  copied={copied}
-                  onChangeView={showPanel}
-                  onClose={() => {
-                    showPanel(null);
-                  }}
-                  onSelectActivity={handleSelectActivity}
-                  onCloseActivity={handleCloseActivity}
-                  onSendChat={handleSendChat}
-                  onCopyLink={handleCopyLink}
-                  showTranscriptTab={transcriptOn || transcriptLines.length > 0}
-                  effects={
-                    <div className="pg-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                      <Guard label="Visual effects" look="inline">
-                        <Suspense fallback={<TilesLoading panel />}>
-                          <EffectsPicker settings={effects} onChange={handleChangeEffects} />
-                        </Suspense>
-                      </Guard>
-                    </div>
-                  }
-                  transcript={
-                    <TranscriptView
-                      lines={transcriptLines}
-                      state={transcriptState}
-                      device={deviceTranscription}
-                      consent={transcribeMe}
-                      helped={helpedByPeer}
-                      lang={transcriptLang}
-                      onToggle={handleToggleTranscript}
-                      onAllowDevice={handleAllowDevice}
-                      onToggleConsent={handleToggleTranscribeMe}
-                      onChangeLang={handleChangeTranscriptLang}
-                    />
-                  }
-                />
-              ) : null}
-              {audioBlocked ? (
-                <AudioBlockedPill
-                  onPress={() => {
-                    for (const player of document.querySelectorAll<HTMLAudioElement>('audio[data-remote-audio]')) void player.play();
-                    setAudioBlocked(false);
-                  }}
-                />
-              ) : null}
-            </div>
-            <div style={{ position: 'relative', flex: 'none' }}>
-              {reactionsOpen || moreView ? (
-                <div
-                  ref={popoverRef}
-                  style={{
-                    position: 'absolute',
-                    bottom: '100%',
-                    left: 0,
-                    right: 0,
-                    display: 'flex',
-                    justifyContent: 'center',
-                    padding: 8,
-                    zIndex: 50,
-                  }}
-                >
-                  {reactionsOpen ? (
-                    <ReactionPicker
-                      handRaised={handRaised}
-                      onReact={handleReact}
-                      onToggleHand={compact ? handleToggleHand : undefined}
-                      onStartCursorNote={
-                        activity === 'playground'
-                          ? () => {
-                              setReactionsOpen(false);
-                              handleStartCursorNote();
-                            }
-                          : undefined
-                      }
-                    />
-                  ) : moreView === 'layout' ? (
-                    <LayoutPanel
-                      layout={layout}
-                      onChange={handleChangeLayout}
-                      onClose={() => {
-                        setMoreView(null);
-                      }}
-                    />
-                  ) : moreView === 'devices' ? (
-                    <DeviceSettings
-                      stream={localStream}
-                      microphone={chosenDevices.audio}
-                      camera={chosenDevices.video}
-                      busy={cameraBusy}
-                      onChoose={handleChooseDevice}
-                      onClose={() => {
-                        setMoreView(null);
-                      }}
-                    />
-                  ) : moreView === 'profile' ? (
-                    <ProfileSettings
-                      profile={profile}
-                      onUpdateProfile={handleUpdateProfile}
-                      onUploadAvatar={handleUploadAvatar}
-                      onClose={() => {
-                        setMoreView(null);
-                      }}
-                    />
-                  ) : (
-                    <MoreMenu
-                      copied={copied}
-                      floating={
-                        floatingPlayer.supported
-                          ? {
-                              on: floatingPlayer.floating,
-                              onToggle: () => {
-                                floatingPlayer.toggle();
-                                setMoreView(null);
-                              },
-                            }
-                          : undefined
-                      }
-                      onCopyDetails={copyDetails}
-                      transcriptOn={transcriptOn}
-                      onToggleTranscript={() => {
-                        setMoreView(null);
-                        handleToggleTranscript();
-                      }}
-                      peopleCount={participants.length}
-                      lobbyCount={lobbyPeers.length}
-                      presenting={localScreenStream !== null}
-                      onTogglePresent={
-                        compact && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
-                          ? () => {
-                              setMoreView(null);
-                              handleToggleScreenShare();
-                            }
-                          : undefined
-                      }
-                      onShowPeople={
-                        compact
-                          ? () => {
-                              setMoreView(null);
-                              showPanel('people');
-                            }
-                          : undefined
-                      }
-                      onEditProfile={() => {
-                        setMoreView('profile');
-                      }}
-                      onChangeLayout={() => {
-                        setMoreView('layout');
-                      }}
-                      onOpenDevices={() => {
-                        setMoreView('devices');
-                      }}
-                      onOpenEffects={() => {
-                        setMoreView(null);
-                        showPanel('effects');
-                      }}
-                      onCopyLink={() => {
-                        handleCopyLink();
-                        setMoreView(null);
-                      }}
-                      onToggleScheme={() => {
-                        handleToggleScheme();
-                        setMoreView(null);
-                      }}
-                    />
-                  )}
-                </div>
-              ) : null}
-              {notice ? <NoticeToast text={notice} /> : null}
-              {compact && activity ? null : (
-              <ControlBar
-                joinedAt={joinedAt}
-                compact={compact}
-                tight={windowWidth < 360}
-                micOn={localCamera?.active === true && localCamera.micEnabled}
-                camOn={localCamera?.active === true && localCamera.camEnabled}
-                mediaBusy={cameraBusy}
-                presenting={localScreenStream !== null}
-                handRaised={handRaised}
-                reactionsOpen={reactionsOpen}
-                moreOpen={moreView !== null}
-                panel={panel}
-                unreadChat={unreadChat}
-                unreadInvite={invites.unread}
-                peopleCount={participants.length}
+              )}
+              <div
+                aria-live="polite"
+                style={{
+                  position: 'absolute',
+                  top: narrow ? 8 : 16,
+                  left: narrow ? 8 : 16,
+                  right: narrow ? 8 : 16,
+                  zIndex: 38,
+                  display: 'flex',
+                  justifyContent: 'center',
+                  pointerEvents: 'none',
+                }}
+              >
+                {invites.invite ? (
+                  <ActivityInvite
+                    invite={invites.invite}
+                    narrow={narrow}
+                    onJoin={handleSelectActivity}
+                    onDismiss={invites.dismiss}
+                    onHold={invites.hold}
+                  />
+                ) : null}
+              </div>
+            </main>
+            {panel ? (
+              <SidePanel
+                view={panel}
+                overlay={!panelBeside}
+                notice={sidePanelNotice}
+                participants={participants}
                 lobby={lobbyPeers}
-                onToggleMic={handleToggleLocalMic}
-                onToggleCam={handleToggleLocalCam}
-                onTogglePresent={handleToggleScreenShare}
-                onToggleReactions={() => {
-                  setMoreView(null);
-                  setReactionsOpen((open) => !open);
-                }}
-                onToggleHand={handleToggleHand}
-                onToggleMore={() => {
-                  setReactionsOpen(false);
-                  setMoreView((current) => (current ? null : 'menu'));
-                }}
-                onLeave={handleLeave}
-                onTogglePanel={handleTogglePanel}
-                transcriptOn={transcriptOn}
+                activity={activity}
+                race={raceSummary}
+                watch={watchSummary}
+                messages={messages}
+                mySessionId={mySessionId}
+                connecting={roomConnecting}
                 copied={copied}
-                onInvite={handleCopyLink}
-                onOpenTranscript={() => {
-                  showPanel('transcript');
+                onChangeView={showPanel}
+                onClose={handleClosePanel}
+                onSelectActivity={handleSelectActivity}
+                onCloseActivity={handleCloseActivity}
+                onSendChat={handleSendChat}
+                onCopyLink={handleCopyLink}
+                showTranscriptTab={transcriptOn || transcriptLines.length > 0}
+                effects={effectsPanel}
+                transcript={transcriptPanel}
+              />
+            ) : null}
+            {audioBlocked ? (
+              <AudioBlockedPill
+                onPress={() => {
+                  for (const player of document.querySelectorAll<HTMLAudioElement>('audio[data-remote-audio]')) void player.play();
+                  setAudioBlocked(false);
                 }}
               />
-              )}
-            </div>
-            <RemoteAudio streams={remoteAudio} muted={floatingPlayer.carriesAudio} onBlockedChange={setAudioBlocked} />
+            ) : null}
           </div>
-        )}
-        <TipHost />
-        {menu ? <ContextMenu point={menu.point} entries={menu.entries} onClose={handleCloseMenu} /> : null}
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          aria-label="Choose photos to add"
-          onChange={(event) => {
-            handleAddImages([...(event.target.files ?? [])], imagePickPointRef.current);
-            event.target.value = '';
-          }}
-        />
-      </RoomContexts>
-    </KitThemeProvider>
+          <div style={{ position: 'relative', flex: 'none' }}>
+            {reactionsOpen || moreView ? (
+              <div
+                ref={popoverRef}
+                style={{
+                  position: 'absolute',
+                  bottom: '100%',
+                  left: 0,
+                  right: 0,
+                  display: 'flex',
+                  justifyContent: 'center',
+                  padding: 8,
+                  zIndex: 50,
+                }}
+              >
+                {reactionsOpen ? (
+                  <ReactionPicker
+                    handRaised={handRaised}
+                    onReact={handleReact}
+                    onToggleHand={compact ? handleToggleHand : undefined}
+                    onStartCursorNote={
+                      activity === 'playground'
+                        ? () => {
+                            setReactionsOpen(false);
+                            handleStartCursorNote();
+                          }
+                        : undefined
+                    }
+                  />
+                ) : moreView === 'layout' ? (
+                  <LayoutPanel
+                    layout={layout}
+                    onChange={handleChangeLayout}
+                    onClose={() => {
+                      setMoreView(null);
+                    }}
+                  />
+                ) : moreView === 'devices' ? (
+                  <DeviceSettings
+                    stream={localStream}
+                    microphone={chosenDevices.audio}
+                    camera={chosenDevices.video}
+                    busy={cameraBusy}
+                    onChoose={handleChooseDevice}
+                    onClose={() => {
+                      setMoreView(null);
+                    }}
+                  />
+                ) : moreView === 'profile' ? (
+                  <ProfileSettings
+                    profile={profile}
+                    onUpdateProfile={handleUpdateProfile}
+                    onUploadAvatar={handleUploadAvatar}
+                    onClose={() => {
+                      setMoreView(null);
+                    }}
+                  />
+                ) : (
+                  <MoreMenu
+                    copied={copied}
+                    floating={
+                      floatingPlayer.supported
+                        ? {
+                            on: floatingPlayer.floating,
+                            onToggle: () => {
+                              floatingPlayer.toggle();
+                              setMoreView(null);
+                            },
+                          }
+                        : undefined
+                    }
+                    onCopyDetails={copyDetails}
+                    transcriptOn={transcriptOn}
+                    onToggleTranscript={() => {
+                      setMoreView(null);
+                      handleToggleTranscript();
+                    }}
+                    peopleCount={participants.length}
+                    lobbyCount={lobbyPeers.length}
+                    presenting={localScreenStream !== null}
+                    onTogglePresent={
+                      compact && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+                        ? () => {
+                            setMoreView(null);
+                            handleToggleScreenShare();
+                          }
+                        : undefined
+                    }
+                    onShowPeople={
+                      compact
+                        ? () => {
+                            setMoreView(null);
+                            showPanel('people');
+                          }
+                        : undefined
+                    }
+                    onEditProfile={() => {
+                      setMoreView('profile');
+                    }}
+                    onChangeLayout={() => {
+                      setMoreView('layout');
+                    }}
+                    onOpenDevices={() => {
+                      setMoreView('devices');
+                    }}
+                    onOpenEffects={() => {
+                      setMoreView(null);
+                      showPanel('effects');
+                    }}
+                    onCopyLink={() => {
+                      handleCopyLink();
+                      setMoreView(null);
+                    }}
+                    onToggleScheme={() => {
+                      handleToggleScheme();
+                      setMoreView(null);
+                    }}
+                  />
+                )}
+              </div>
+            ) : null}
+            {notice ? <NoticeToast text={notice} /> : null}
+            {compact && activity ? null : (
+            <ControlBar
+              joinedAt={joinedAt}
+              compact={compact}
+              tight={windowWidth < 360}
+              micOn={localCamera?.active === true && localCamera.micEnabled}
+              camOn={localCamera?.active === true && localCamera.camEnabled}
+              mediaBusy={cameraBusy}
+              presenting={localScreenStream !== null}
+              handRaised={handRaised}
+              reactionsOpen={reactionsOpen}
+              moreOpen={moreView !== null}
+              panel={panel}
+              unreadChat={unreadChat}
+              unreadInvite={invites.unread}
+              peopleCount={participants.length}
+              lobby={lobbyPeers}
+              onToggleMic={handleToggleLocalMic}
+              onToggleCam={handleToggleLocalCam}
+              onTogglePresent={handleToggleScreenShare}
+              onToggleReactions={handleToggleReactions}
+              onToggleHand={handleToggleHand}
+              onToggleMore={handleToggleMore}
+              onLeave={handleLeave}
+              onTogglePanel={handleTogglePanel}
+              transcriptOn={transcriptOn}
+              copied={copied}
+              onInvite={handleCopyLink}
+              onOpenTranscript={handleOpenTranscript}
+            />
+            )}
+          </div>
+          <RemoteAudio streams={remoteAudio} muted={floatingPlayer.carriesAudio} onBlockedChange={setAudioBlocked} />
+        </div>
+      )}
+      <TipHost />
+      {menu ? <ContextMenu point={menu.point} entries={menu.entries} onClose={handleCloseMenu} /> : null}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        aria-label="Choose photos to add"
+        onChange={(event) => {
+          handleAddImages([...(event.target.files ?? [])], imagePickPointRef.current);
+          event.target.value = '';
+        }}
+      />
+    </RoomContexts>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { ParticipantTile, ScreenTile, type TileEffects } from './ParticipantTile';
 import type { Participant, ScreenShare } from './types';
 
@@ -75,7 +75,7 @@ export interface ConferenceGridProps extends TilesProps {
   onTogglePin: (id: string) => void;
 }
 
-export function ConferenceGrid({
+export const ConferenceGrid = memo(function ConferenceGrid({
   participants,
   screens,
   speaking,
@@ -167,7 +167,7 @@ export function ConferenceGrid({
       {content}
     </div>
   );
-}
+});
 
 export interface FilmstripProps extends TilesProps {
   vertical: boolean;
@@ -176,7 +176,7 @@ export interface FilmstripProps extends TilesProps {
   onTogglePin?: (id: string) => void;
 }
 
-export function Filmstrip({
+export const Filmstrip = memo(function Filmstrip({
   participants,
   screens,
   speaking,
@@ -228,4 +228,4 @@ export function Filmstrip({
       ))}
     </div>
   );
-}
+});

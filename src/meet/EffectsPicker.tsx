@@ -7,7 +7,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Spinner } from '@stage-labs/kit/react-native/spinner';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { HoverTip } from '../components/Tips';
 import {
   applyLook,
@@ -31,6 +31,7 @@ import {
   type FilterId,
   type FilterSlot,
   type HairColor,
+  type Look,
 } from '../effects/settings';
 import { EFFECTS_TASK, failedEffects, pendingEffects, retryFailedEffects, shownCamera } from '../effects/status';
 import { LoadRing } from '../loading/LoadBar';
@@ -51,6 +52,23 @@ const BLUR_THUMB = './backgrounds/thumbs/blur.jpg';
 const NOTICE_MS = 6000;
 const PIP_WIDTH = 120;
 const GAP_BETWEEN = 18;
+
+const BACKGROUND_THUMBS = BACKGROUNDS.flatMap((option) =>
+  option.id === 'none' || option.id === 'image' ? [] : [BLURRED[option.id] === undefined ? backgroundThumb(option.id) : BLUR_THUMB],
+);
+const FUN_THUMBS = FUN_BACKGROUNDS.map((option) => backgroundThumb(option.id));
+const LOOK_THUMBS = LOOKS.map((look) => lookThumb(look.id));
+const SLOTS = FILTER_SLOTS.map((slot) => {
+  const options = FILTERS.filter((option) => option.slot === slot.id);
+  return { slot, options, thumbs: options.map((option) => filterThumb(option.id)) };
+});
+
+interface Tone {
+  link: string;
+  danger: string;
+  bg: string;
+  sub: string;
+}
 
 const decoded = new Set<string>();
 const loads = new Map<string, Promise<HTMLImageElement | null>>();
@@ -158,7 +176,7 @@ function tint(image: HTMLImageElement, color: HairColor): ImageData | null {
   return pixels;
 }
 
-function Thumb({ src, blur = 0, color }: { src: string; blur?: number; color?: HairColor }): React.ReactElement {
+const Thumb = memo(function Thumb({ src, blur = 0, color }: { src: string; blur?: number; color?: HairColor }): React.ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const recolor = color !== undefined && rampOf(color) !== null;
   useLayoutEffect(() => {
@@ -183,7 +201,7 @@ function Thumb({ src, blur = 0, color }: { src: string; blur?: number; color?: H
   };
   if (recolor) return <canvas ref={canvasRef} width={THUMB} height={THUMB} style={style} />;
   return <img src={thumbUrls.get(src) ?? src} alt="" width={TILE} height={TILE} draggable={false} style={style} />;
-}
+});
 
 function Tile({
   label,
@@ -191,6 +209,7 @@ function Tile({
   pending,
   failed,
   backdrop,
+  tone,
   onPress,
   children,
 }: {
@@ -199,10 +218,10 @@ function Tile({
   pending: boolean;
   failed: boolean;
   backdrop: string;
+  tone: Tone;
   onPress: () => void;
   children: React.ReactNode;
 }): React.ReactElement {
-  const palette = useKitPalette();
   const broken = selected && failed;
   const name = broken ? `${label} did not load. Tap to try again` : label;
   return (
@@ -220,7 +239,7 @@ function Tile({
           height: CELL,
           padding: 1,
           borderRadius: 14,
-          border: `${RING}px solid ${broken ? palette.danger : selected ? palette.link : 'transparent'}`,
+          border: `${RING}px solid ${broken ? tone.danger : selected ? tone.link : 'transparent'}`,
           backgroundColor: 'transparent',
           cursor: 'pointer',
           display: 'flex',
@@ -252,8 +271,8 @@ function Tile({
               width: 24,
               height: 24,
               borderRadius: 999,
-              backgroundColor: broken ? palette.danger : palette.link,
-              border: `2px solid ${palette.bg}`,
+              backgroundColor: broken ? tone.danger : tone.link,
+              border: `2px solid ${tone.bg}`,
               boxSizing: 'content-box',
               display: 'flex',
               alignItems: 'center',
@@ -262,11 +281,11 @@ function Tile({
             }}
           >
             {broken ? (
-              <Glyph icon={IconExclamationCircle} size={ICON_SIZE} color={palette.bg} />
+              <Glyph icon={IconExclamationCircle} size={ICON_SIZE} color={tone.bg} />
             ) : pending ? (
-              <PendingBadge label={label} color={palette.bg} />
+              <PendingBadge label={label} color={tone.bg} />
             ) : (
-              <Glyph icon={IconCheckmark1} size={ICON_SIZE} color={palette.bg} />
+              <Glyph icon={IconCheckmark1} size={ICON_SIZE} color={tone.bg} />
             )}
           </span>
         ) : null}
@@ -275,14 +294,137 @@ function Tile({
   );
 }
 
+type BackgroundOption = (typeof BACKGROUNDS)[number] | (typeof FUN_BACKGROUNDS)[number];
+
+const BackgroundTile = memo(function BackgroundTile({
+  option,
+  selected,
+  pending,
+  failed,
+  backdrop,
+  tone,
+  onPick,
+}: {
+  option: BackgroundOption;
+  selected: boolean;
+  pending: boolean;
+  failed: boolean;
+  backdrop: string;
+  tone: Tone;
+  onPick: (id: BackgroundId) => void;
+}): React.ReactElement {
+  const blur = BLURRED[option.id];
+  return (
+    <Tile
+      label={option.label}
+      selected={selected}
+      pending={pending}
+      failed={failed}
+      backdrop={backdrop}
+      tone={tone}
+      onPress={() => {
+        onPick(option.id);
+      }}
+    >
+      {option.id === 'none' ? (
+        <Glyph icon={IconCircleBanSign} size={ICON_SIZE} color={tone.sub} />
+      ) : (
+        <Thumb src={blur === undefined ? backgroundThumb(option.id) : BLUR_THUMB} blur={blur} />
+      )}
+    </Tile>
+  );
+});
+
+const LookTile = memo(function LookTile({
+  look,
+  selected,
+  pending,
+  failed,
+  backdrop,
+  tone,
+  onApply,
+}: {
+  look: Look;
+  selected: boolean;
+  pending: boolean;
+  failed: boolean;
+  backdrop: string;
+  tone: Tone;
+  onApply: (look: Look) => void;
+}): React.ReactElement {
+  return (
+    <Tile
+      label={look.label}
+      selected={selected}
+      pending={pending}
+      failed={failed}
+      backdrop={backdrop}
+      tone={tone}
+      onPress={() => {
+        onApply(look);
+      }}
+    >
+      <Thumb src={lookThumb(look.id)} />
+    </Tile>
+  );
+});
+
+const FilterTile = memo(function FilterTile({
+  id,
+  label,
+  selected,
+  pending,
+  failed,
+  backdrop,
+  tone,
+  color,
+  onToggle,
+}: {
+  id: FilterId;
+  label: string;
+  selected: boolean;
+  pending: boolean;
+  failed: boolean;
+  backdrop: string;
+  tone: Tone;
+  color: HairColor | undefined;
+  onToggle: (id: FilterId) => void;
+}): React.ReactElement {
+  return (
+    <Tile
+      label={label}
+      selected={selected}
+      pending={pending}
+      failed={failed}
+      backdrop={backdrop}
+      tone={tone}
+      onPress={() => {
+        onToggle(id);
+      }}
+    >
+      <Thumb src={filterThumb(id)} color={color} />
+    </Tile>
+  );
+});
+
 function PendingBadge({ label, color }: { label: string; color: string }): React.ReactElement {
   const fraction = useLoading(EFFECTS_TASK)?.fraction ?? null;
   return fraction === null ? <Spinner size={16} color={color} /> : <LoadRing fraction={fraction} size={16} color={color} label={`Loading ${label}`} />;
 }
 
-function Swatches({ label, value, onChange }: { label: string; value: HairColor; onChange: (color: HairColor) => void }): React.ReactElement {
-  const palette = useKitPalette();
-  const edge = useKitScheme() === 'dark' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.1)';
+const Swatches = memo(function Swatches({
+  label,
+  value,
+  link,
+  edge,
+  onChange,
+}: {
+  label: string;
+  value: HairColor;
+  link: string;
+  edge: string;
+  onChange: (color: HairColor) => void;
+}): React.ReactElement {
   return (
     <div role="group" aria-label={`${label} color`} style={{ display: 'flex', gap: 2 }}>
       {HAIR_COLORS.map((color) => {
@@ -301,7 +443,7 @@ function Swatches({ label, value, onChange }: { label: string; value: HairColor;
                 height: 32,
                 padding: 0,
                 borderRadius: 999,
-                border: `${RING}px solid ${selected ? palette.link : 'transparent'}`,
+                border: `${RING}px solid ${selected ? link : 'transparent'}`,
                 backgroundColor: 'transparent',
                 cursor: 'pointer',
                 display: 'flex',
@@ -325,7 +467,7 @@ function Swatches({ label, value, onChange }: { label: string; value: HairColor;
       })}
     </div>
   );
-}
+});
 
 function Section({
   title,
@@ -476,7 +618,7 @@ export interface EffectsPickerProps {
   onChange: (settings: EffectSettings) => void;
 }
 
-export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React.ReactElement {
+export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }: EffectsPickerProps): React.ReactElement {
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -485,6 +627,11 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
   const [notice, setNotice] = useState<string | null>(null);
   const itemBackdrop = scheme === 'dark' ? '#d8d4ce' : '#ece9e4';
   const iconBackdrop = palette.inputBg;
+  const edge = scheme === 'dark' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.1)';
+  const tone = useMemo<Tone>(
+    () => ({ link: palette.link, danger: palette.danger, bg: palette.bg, sub: palette.sub }),
+    [palette.link, palette.danger, palette.bg, palette.sub],
+  );
   const [graphics] = useState(checkGraphics);
   const supported = graphics === 'ok';
 
@@ -502,38 +649,41 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
     const tint = tintOf(id);
     return tint === 'hair' ? settings.hairColor : tint === 'beard' ? settings.beardColor : undefined;
   };
-  const swatches: Partial<Record<FilterSlot, React.ReactNode>> = {
-    hair: (
-      <Swatches
-        label="Hair"
-        value={settings.hairColor}
-        onChange={(hairColor) => {
-          onChange({ ...settings, hairColor });
-        }}
-      />
-    ),
-    beard: (
-      <Swatches
-        label="Beard"
-        value={settings.beardColor}
-        onChange={(beardColor) => {
-          onChange({ ...settings, beardColor });
-        }}
-      />
-    ),
-    mustache: (
-      <Swatches
-        label="Mustache"
-        value={settings.beardColor}
-        onChange={(beardColor) => {
-          onChange({ ...settings, beardColor });
-        }}
-      />
-    ),
-  };
-  const backgroundThumbs = BACKGROUNDS.flatMap((option) =>
-    option.id === 'none' || option.id === 'image' ? [] : [BLURRED[option.id] === undefined ? backgroundThumb(option.id) : BLUR_THUMB],
+  const pickBackground = useCallback(
+    (background: BackgroundId): void => {
+      onChange({ ...settings, background });
+    },
+    [onChange, settings],
   );
+  const pickLook = useCallback(
+    (look: Look): void => {
+      onChange({ ...settings, filters: applyLook(settings.filters, look) });
+    },
+    [onChange, settings],
+  );
+  const pickFilter = useCallback(
+    (id: FilterId): void => {
+      onChange({ ...settings, filters: toggleFilter(settings.filters, id) });
+    },
+    [onChange, settings],
+  );
+  const pickHairColor = useCallback(
+    (hairColor: HairColor): void => {
+      onChange({ ...settings, hairColor });
+    },
+    [onChange, settings],
+  );
+  const pickBeardColor = useCallback(
+    (beardColor: HairColor): void => {
+      onChange({ ...settings, beardColor });
+    },
+    [onChange, settings],
+  );
+  const swatches: Partial<Record<FilterSlot, React.ReactNode>> = {
+    hair: <Swatches label="Hair" value={settings.hairColor} link={tone.link} edge={edge} onChange={pickHairColor} />,
+    beard: <Swatches label="Beard" value={settings.beardColor} link={tone.link} edge={edge} onChange={pickBeardColor} />,
+    mustache: <Swatches label="Mustache" value={settings.beardColor} link={tone.link} edge={edge} onChange={pickBeardColor} />,
+  };
 
   return (
     <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: GAP_BETWEEN, paddingTop: 4, paddingRight: 4 }}>
@@ -542,7 +692,7 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
       <Section
         title="Background"
         main
-        thumbs={backgroundThumbs}
+        thumbs={BACKGROUND_THUMBS}
         count={BACKGROUNDS.length}
         aside={
           settings.image ? (
@@ -572,6 +722,7 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
                 pending={busy}
                 failed={false}
                 backdrop={iconBackdrop}
+                tone={tone}
                 onPress={() => {
                   if (settings.image && !selected) onChange({ ...settings, background: 'image' });
                   else fileRef.current?.click();
@@ -581,25 +732,17 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
               </Tile>
             );
           }
-          const blur = BLURRED[option.id];
           return (
-            <Tile
+            <BackgroundTile
               key={option.id}
-              label={option.label}
+              option={option}
               selected={selected}
               pending={busy}
               failed={failed.has(option.id)}
               backdrop={iconBackdrop}
-              onPress={() => {
-                onChange({ ...settings, background: option.id });
-              }}
-            >
-              {option.id === 'none' ? (
-                <Glyph icon={IconCircleBanSign} size={ICON_SIZE} color={palette.sub} />
-              ) : (
-                <Thumb src={blur === undefined ? backgroundThumb(option.id) : BLUR_THUMB} blur={blur} />
-              )}
-            </Tile>
+              tone={tone}
+              onPick={pickBackground}
+            />
           );
         })}
       </Section>
@@ -608,21 +751,18 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
           {notice}
         </span>
       ) : null}
-      <Section title="Fun places" thumbs={FUN_BACKGROUNDS.map((option) => backgroundThumb(option.id))} count={FUN_BACKGROUNDS.length}>
+      <Section title="Fun places" thumbs={FUN_THUMBS} count={FUN_BACKGROUNDS.length}>
         {FUN_BACKGROUNDS.map((option) => (
-          <Tile
+          <BackgroundTile
             key={option.id}
-            label={option.label}
+            option={option}
             selected={settings.background === option.id}
             pending={pending.has(option.id)}
             failed={failed.has(option.id)}
             backdrop={iconBackdrop}
-            onPress={() => {
-              onChange({ ...settings, background: option.id });
-            }}
-          >
-            <Thumb src={backgroundThumb(option.id)} />
-          </Tile>
+            tone={tone}
+            onPick={pickBackground}
+          />
         ))}
       </Section>
       <div role="group" aria-label="Filters" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -644,47 +784,40 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
           ) : null}
         </div>
         {supported && LOOKS.length > 0 ? (
-          <Section title="Looks" thumbs={LOOKS.map((look) => lookThumb(look.id))} count={LOOKS.length}>
+          <Section title="Looks" thumbs={LOOK_THUMBS} count={LOOKS.length}>
             {LOOKS.map((look) => (
-              <Tile
+              <LookTile
                 key={look.id}
-                label={look.label}
+                look={look}
                 selected={lookOn(settings.filters, look)}
                 pending={look.filters.some((id) => pending.has(id))}
                 failed={look.filters.some((id) => failed.has(id))}
                 backdrop={itemBackdrop}
-                onPress={() => {
-                  onChange({ ...settings, filters: applyLook(settings.filters, look) });
-                }}
-              >
-                <Thumb src={lookThumb(look.id)} />
-              </Tile>
+                tone={tone}
+                onApply={pickLook}
+              />
             ))}
           </Section>
         ) : null}
         {supported ? (
-          FILTER_SLOTS.map((slot) => {
-            const options = FILTERS.filter((option) => option.slot === slot.id);
-            return (
-              <Section key={slot.id} title={slot.label} aside={swatches[slot.id]} thumbs={options.map((option) => filterThumb(option.id))} count={options.length}>
-                {options.map((option) => (
-                  <Tile
-                    key={option.id}
-                    label={option.label}
-                    selected={settings.filters.includes(option.id)}
-                    pending={pending.has(option.id)}
-                    failed={failed.has(option.id)}
-                    backdrop={itemBackdrop}
-                    onPress={() => {
-                      onChange({ ...settings, filters: toggleFilter(settings.filters, option.id) });
-                    }}
-                  >
-                    <Thumb src={filterThumb(option.id)} color={colorOf(option.id)} />
-                  </Tile>
-                ))}
-              </Section>
-            );
-          })
+          SLOTS.map(({ slot, options, thumbs }) => (
+            <Section key={slot.id} title={slot.label} aside={swatches[slot.id]} thumbs={thumbs} count={options.length}>
+              {options.map((option) => (
+                <FilterTile
+                  key={option.id}
+                  id={option.id}
+                  label={option.label}
+                  selected={settings.filters.includes(option.id)}
+                  pending={pending.has(option.id)}
+                  failed={failed.has(option.id)}
+                  backdrop={itemBackdrop}
+                  tone={tone}
+                  color={colorOf(option.id)}
+                  onToggle={pickFilter}
+                />
+              ))}
+            </Section>
+          ))
         ) : (
           <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
             <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '20px', color: palette.sub }}>
@@ -718,6 +851,6 @@ export function EffectsPicker({ settings, onChange }: EffectsPickerProps): React
       />
     </div>
   );
-}
+});
 
 export default EffectsPicker;

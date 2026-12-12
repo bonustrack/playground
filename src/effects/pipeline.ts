@@ -3,7 +3,7 @@ import { ASSETS, underneath, type AssetSpec } from './assets';
 import { createShoulders } from './body';
 import { createFaceTracker, type Pose } from './face';
 import { createFit } from './fit';
-import { createHair, type StripMode } from './hair';
+import { createHair, type Hair, type StripMode } from './hair';
 import { maskScratch, refineMask, type MaskScratch } from './mask';
 import { createOverlay, type Overlay } from './overlay';
 import { backgroundPhoto, slotOf, type EffectSettings, type FilterId } from './settings';
@@ -222,7 +222,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     },
     alive,
   );
-  const hair = createHair();
+  let hair: Hair | null = null;
   const shoulders = createShoulders();
   const fit = createFit();
   let frameIndex = 0;
@@ -322,10 +322,10 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       if (!enhanced(spec)) {
         if (spec.skin) return 'failed';
       } else if (
-        !hair.ready() ||
+        hair?.ready() !== true ||
         (needsPerson(spec) && !masked) ||
         !underneath(spec).every((item) => overlay?.has(item)) ||
-        (withUnder(spec).some((item) => item.skin) && !hair.skin()) ||
+        (withUnder(spec).some((item) => item.skin) && !hair?.skin()) ||
         (withUnder(spec).some((item) => item.strip) && (stripWanted === '' || stripKey !== stripWanted))
       )
         return 'pending';
@@ -366,7 +366,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       hairWantedAt = now;
       hairModel.want();
     } else {
-      if (hair.ready()) {
+      if (hair?.ready() === true) {
         hair.reset();
         stripKey = '';
         strippedVersion = -1;
@@ -510,7 +510,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     personCtx.globalCompositeOperation = 'copy';
     personCtx.imageSmoothingQuality = 'high';
     personCtx.drawImage(maskCanvas, 0, 0, w, h);
-    if (stripped) hair.paint(personCtx, stripped, opacity, true);
+    if (stripped) hair?.paint(personCtx, stripped, opacity, true);
     personCtx.globalCompositeOperation = 'source-in';
     personCtx.drawImage(frame, 0, 0, w, h);
     personCtx.globalCompositeOperation = 'source-over';
@@ -627,8 +627,8 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       smoke.draw(out, null, view?.scale ?? 0, now);
       return;
     }
-    const hairOn = hair.ready() && shown.some(enhanced);
-    const bare = hairOn && hair.bare();
+    const strands = hair !== null && hair.ready() && shown.some(enhanced) ? hair : null;
+    const bare = strands !== null && strands.bare();
     target.draw(w, h, view, shown, {
       hairColor: settings.hairColor,
       beardColor: settings.beardColor,
@@ -636,11 +636,11 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
       light,
       person: mask,
       frame,
-      hair: hairOn ? hair.texture(view) : null,
-      skin: hairOn && !bare ? hair.skin() : null,
-      side: hairOn ? hair.side() : 0,
+      hair: strands ? strands.texture(view) : null,
+      skin: strands && !bare ? strands.skin() : null,
+      side: strands ? strands.side() : 0,
       body: extras.body,
-      dome: hairOn && !bare && shown.some((spec) => spec.under !== undefined && enhanced(spec)),
+      dome: strands !== null && !bare && shown.some((spec) => spec.under !== undefined && enhanced(spec)),
       punch: extras.stripMode === null,
       bare,
     });
@@ -688,9 +688,10 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     const hairTracker = hairModel.value;
     const still = calm >= CALM_FRAMES;
     const hairEvery = still ? HAIR_EVERY * (frameCost > BUDGET_MS ? 3 : 2) : HAIR_EVERY;
-    const stale = view !== null && hair.ready() && hair.stale(view);
-    if (view && hairTracker && specs.some(needsHair) && (frameIndex % hairEvery === 0 || !hair.ready() || stale)) {
+    const stale = view !== null && hair !== null && hair.ready() && hair.stale(view);
+    if (view && hairTracker && specs.some(needsHair) && (frameIndex % hairEvery === 0 || hair?.ready() !== true || stale)) {
       const started = performance.now();
+      hair ??= createHair();
       ranHair = hair.capture(frame, w, h, view, hairTracker, now);
       stats.hair += performance.now() - started;
     }
@@ -704,7 +705,7 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     stripWanted = wantedStrip ? `${wantedStrip}|${background !== 'none'}` : '';
     const body = view && (wantedStrip || specs.some(needsPose)) ? shoulders.frame(view, now) : null;
     const urgent = stripWanted !== stripKey || (stale && ranHair);
-    if (view && wantedStrip && body && maskImage && hair.ready() && (urgent || (!ranHair && !ranPose)) && (hair.version() !== strippedVersion || stripWanted !== stripKey)) {
+    if (view && wantedStrip && body && maskImage && hair !== null && hair.ready() && (urgent || (!ranHair && !ranPose)) && (hair.version() !== strippedVersion || stripWanted !== stripKey)) {
       if (!masked && stripOnly) segment();
       const started = performance.now();
       hair.strip(view, { mode: wantedStrip, person: maskImage, body, backdrop: background !== 'none', moved: stale && ranHair, width: w, height: h });
@@ -722,17 +723,17 @@ export function createPipeline(sourceTrack: MediaStreamTrack, initial: EffectSet
     const stripped = view && stripMode && stripKey !== '' && faceAlpha > 0 ? view : null;
     const dressed = body;
     const extras: Extras = { body: dressed, stripMode };
-    stats.skin = hair.skinSource();
+    stats.skin = hair?.skinSource() ?? '';
     stats.body = body ? (shoulders.trusted() ? 'pose' : 'face') : '';
 
     if (background === 'none') {
       out.drawImage(frame, 0, 0, w, h);
-      if (stripped) hair.paint(out, stripped, opacity, false);
+      if (stripped) hair?.paint(out, stripped, opacity, false);
       decorate(frame, w, h, now, view, shown, masked ? maskImage : null, extras);
     } else if (masked) {
       backdrop(frame, w, h);
       cutOut(frame, w, h, stripped, opacity);
-      if (stripped) hair.paint(out, stripped, opacity, false);
+      if (stripped) hair?.paint(out, stripped, opacity, false);
       decorate(frame, w, h, now, view, shown, maskImage, extras);
     } else {
       out.drawImage(blurred(frame, w, h, true), 0, 0, w, h);

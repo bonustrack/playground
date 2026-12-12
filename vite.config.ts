@@ -104,23 +104,54 @@ function loadSizes(): Plugin {
   };
 }
 
+const shim = (name: string): string => fileURLToPath(new URL(`./src/shims/${name}`, import.meta.url));
+
+const SHIMMED: Record<string, string> = {
+  '@stage-labs/kit/src/react-native/spinner.tsx': 'af7a9e394550',
+  '@stage-labs/kit/src/react-native/fonts.load.ts': '5620afdc4d25',
+  '@stage-labs/kit/src/react-native/fonts.ts': '1392f35a301e',
+  '@stage-labs/kit/src/react-native/check-box.tsx': '1d635d9488e6',
+  '@stage-labs/kit/src/react-native/icon.tsx': 'eff69bcf13ea',
+  'react-native-gesture-handler/lib/module/components/GestureHandlerRootView.web.js': '42802b8dec2b',
+};
+
+const kitShims: Plugin = {
+  name: 'kit-shims',
+  enforce: 'pre',
+  buildStart() {
+    for (const [file, hash] of Object.entries(SHIMMED)) {
+      const source = readFileSync(fileURLToPath(new URL(`./node_modules/${file}`, import.meta.url)));
+      if (!createHash('sha256').update(source).digest('hex').startsWith(hash)) this.error(`${file} changed: review its shim in src/shims and update its hash`);
+    }
+  },
+  resolveId(source, importer) {
+    const from = importer?.split('/@stage-labs/kit/src/react-native/')[1];
+    if (source === '@stage-labs/kit/react-native/spinner' || (from && source === './spinner')) return shim('kit-spinner.tsx');
+    if (from && source === './fonts.load') return shim('kit-fonts.ts');
+    if (from === 'check-box.tsx' && source === './icon') return shim('kit-icon.tsx');
+    if (from === 'dialog.tsx' && source === 'react-native-gesture-handler') return shim('gesture-handler.tsx');
+    return null;
+  },
+};
+
 const webExtensions = ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js'];
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), localIce, loadSizes()],
+  plugins: [kitShims, react(), localIce, loadSizes()],
   server: { hmr: process.env.PG_NO_HMR ? false : undefined },
   define: { __DEV__: JSON.stringify(mode !== 'production'), global: 'globalThis' },
   resolve: {
     alias: [
-      { find: /^react-native$/, replacement: fileURLToPath(new URL('./src/shims/react-native.ts', import.meta.url)) },
+      { find: /^react-native$/, replacement: shim('react-native.ts') },
       {
         find: /^react-native-svg$/,
         replacement: fileURLToPath(new URL('./node_modules/react-native-svg/lib/module/ReactNativeSVG.web.js', import.meta.url)),
       },
-      { find: /^react-native-markdown-display$/, replacement: fileURLToPath(new URL('./src/shims/markdown-display.tsx', import.meta.url)) },
+      { find: /^react-native-markdown-display$/, replacement: shim('markdown-display.tsx') },
+      { find: /^@faker-js\/faker\/locale\/en$/, replacement: shim('faker.ts') },
     ],
     extensions: webExtensions,
   },
-  optimizeDeps: { rolldownOptions: { resolve: { extensions: webExtensions } } },
+  optimizeDeps: { rolldownOptions: { plugins: [kitShims], resolve: { extensions: webExtensions } } },
 }));

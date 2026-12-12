@@ -1,7 +1,7 @@
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { Tooltip } from '@stage-labs/kit/react-native/tooltip';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 const TIP_OFFSET = 6;
 const SCREEN_MARGIN = 8;
@@ -120,7 +120,7 @@ function Tip({ tip }: { tip: ShownTip }): React.ReactElement {
   );
 }
 
-export function TipHost(): React.ReactElement | null {
+export const TipHost = memo(function TipHost(): React.ReactElement | null {
   const tip = useSyncExternalStore(subscribe, () => shownTip);
   if (!tip) return null;
   return (
@@ -128,4 +128,4 @@ export function TipHost(): React.ReactElement | null {
       <Tip key={`${tip.label}:${tip.centerX}`} tip={tip} />
     </div>
   );
-}
+});

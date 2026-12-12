@@ -1,6 +1,6 @@
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 const LIFETIME_MS = 3200;
 
@@ -10,7 +10,7 @@ export interface FloatingReaction {
   name?: string;
 }
 
-export function FloatingReactions({ reactions }: { reactions: readonly FloatingReaction[] }): React.ReactElement {
+export const FloatingReactions = memo(function FloatingReactions({ reactions }: { reactions: readonly FloatingReaction[] }): React.ReactElement {
   const palette = useKitPalette();
   const seenRef = useRef(new Set<string>());
   const [shown, setShown] = useState<(FloatingReaction & { lane: number })[]>([]);
@@ -62,4 +62,4 @@ export function FloatingReactions({ reactions }: { reactions: readonly FloatingR
       ))}
     </div>
   );
-}
+});

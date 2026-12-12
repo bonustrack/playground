@@ -8,7 +8,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Select } from '../components/Select';
 import { HoverTip } from '../components/Tips';
@@ -70,14 +70,14 @@ function PreviewButton({
             aria-hidden
             style={{ position: 'absolute', bottom: 8, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 2 }}
           >
-            {LEVEL_BARS.map((threshold) => (
+            {LEVEL_BARS.map((threshold, index) => (
               <span
                 key={threshold}
                 style={{
                   width: 4,
                   height: 4,
                   borderRadius: 999,
-                  backgroundColor: level > threshold ? '#34c759' : 'rgba(255, 255, 255, 0.45)',
+                  backgroundColor: index < level ? '#34c759' : 'rgba(255, 255, 255, 0.45)',
                   transition: 'background-color 80ms linear',
                 }}
               />
@@ -142,7 +142,7 @@ export interface LobbyProps {
   onJoin: (name: string) => void;
 }
 
-export function Lobby({
+export const Lobby = memo(function Lobby({
   profile,
   stream,
   previewStream,
@@ -171,7 +171,7 @@ export function Lobby({
   const colors = tileColors(scheme);
   const [name, setName] = useState(profile.name);
   const [effectsOpen, setEffectsOpen] = useState(false);
-  const level = useAudioLevel(stream, micOn);
+  const level = useAudioLevel(stream, micOn, LEVEL_BARS);
   const { microphones, cameras } = useMediaDevices(stream);
   const showVideo = camOn && previewStream !== null && previewStream.getVideoTracks().length > 0;
   const join = (): void => {
@@ -410,4 +410,4 @@ export function Lobby({
       </div>
     </div>
   );
-}
+});

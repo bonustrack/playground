@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 const SPEAKING_LEVEL = 0.018;
 const SPEAKING_HOLD_MS = 650;
@@ -11,7 +11,7 @@ export interface StreamVideoProps {
   label: string;
 }
 
-export function StreamVideo({ stream, mirrored = false, fit = 'cover', label }: StreamVideoProps): React.ReactElement {
+export const StreamVideo = memo(function StreamVideo({ stream, mirrored = false, fit = 'cover', label }: StreamVideoProps): React.ReactElement {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [showing, setShowing] = useState(false);
 
@@ -48,7 +48,7 @@ export function StreamVideo({ stream, mirrored = false, fit = 'cover', label }: 
       }}
     />
   );
-}
+});
 
 function RemoteAudioTrack({ stream, muted, onBlocked }: { stream: MediaStream; muted: boolean; onBlocked: () => void }): React.ReactElement {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -72,7 +72,7 @@ export interface RemoteAudioProps {
   onBlockedChange: (blocked: boolean) => void;
 }
 
-export function RemoteAudio({ streams, muted = false, onBlockedChange }: RemoteAudioProps): React.ReactElement {
+export const RemoteAudio = memo(function RemoteAudio({ streams, muted = false, onBlockedChange }: RemoteAudioProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const blockedRef = useRef(onBlockedChange);
 
@@ -109,7 +109,7 @@ export function RemoteAudio({ streams, muted = false, onBlockedChange }: RemoteA
       ))}
     </div>
   );
-}
+});
 
 let sharedContext: AudioContext | null = null;
 
@@ -157,6 +157,7 @@ export function useSpeaking(sources: { id: string; stream: MediaStream | null; m
         continue;
       }
     }
+    if (meters.length === 0) return;
     const samples = new Float32Array(512);
     let last = '';
     const timer = window.setInterval(() => {
@@ -204,7 +205,7 @@ export function useVisibleViewport(): { top: number; height: number } | null {
   return box;
 }
 
-export function useAudioLevel(stream: MediaStream | null, active: boolean): number {
+export function useAudioLevel(stream: MediaStream | null, active: boolean, steps: readonly number[]): number {
   const [level, setLevel] = useState(0);
   const track = active ? (stream?.getAudioTracks().find((candidate) => candidate.readyState === 'live') ?? null) : null;
   useEffect(() => {
@@ -219,14 +220,15 @@ export function useAudioLevel(stream: MediaStream | null, active: boolean): numb
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       for (const sample of samples) sum += sample * sample;
-      setLevel(Math.min(1, Math.sqrt(sum / samples.length) * 8));
+      const value = Math.min(1, Math.sqrt(sum / samples.length) * 8);
+      setLevel(steps.filter((step) => value > step).length);
     }, 90);
     return () => {
       window.clearInterval(timer);
       node.disconnect();
       setLevel(0);
     };
-  }, [track]);
+  }, [steps, track]);
   return track ? level : 0;
 }
 

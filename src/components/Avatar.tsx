@@ -1,7 +1,7 @@
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { readableForeground } from '@stage-labs/kit/tokens';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useState } from 'react';
 import { CUSTOM_AVATAR_ID } from '../board';
 import { blockie } from './blockie';
 
@@ -37,7 +37,7 @@ export function BlockieImage({ address, size }: { address: string; size: number 
   );
 }
 
-export function Avatar({ address, name, color, size }: AvatarProps): React.ReactElement {
+export const Avatar = memo(function Avatar({ address, name, color, size }: AvatarProps): React.ReactElement {
   const palette = useKitPalette();
   const uploads = useContext(AvatarImagesContext);
   const source = avatarSource(address, uploads);
@@ -97,4 +97,4 @@ export function Avatar({ address, name, color, size }: AvatarProps): React.React
       )}
     </div>
   );
-}
+});

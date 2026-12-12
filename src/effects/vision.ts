@@ -68,6 +68,29 @@ async function withDelegates<T>(create: (delegate: 'GPU' | 'CPU') => Promise<T>)
   }
 }
 
+interface Created<T> {
+  task: T;
+  canvas: unknown;
+}
+
+const host = globalThis as { Module?: { canvas?: unknown } };
+
+async function withCanvas<T>(create: () => Promise<T>): Promise<Created<T>> {
+  const hook: { canvas?: unknown } = {};
+  host.Module = hook;
+  try {
+    return { task: await create(), canvas: hook.canvas };
+  } finally {
+    if (host.Module === hook) host.Module = undefined;
+  }
+}
+
+function loseGraphics(canvas: unknown): void {
+  const owner =
+    canvas instanceof HTMLCanvasElement || (typeof OffscreenCanvas !== 'undefined' && canvas instanceof OffscreenCanvas) ? canvas : null;
+  owner?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
 export interface Tracker<T> {
   run: (frame: TexImageSource) => T | null;
   close: () => void;
@@ -82,27 +105,35 @@ function clock(): () => number {
 }
 
 async function createSegmenter(model: Model, last: boolean): Promise<Tracker<PersonMask>> {
-  const segmenter = await withDelegates((delegate) =>
-    ImageSegmenter.createFromOptions(FILESET, {
-      baseOptions: { modelAssetBuffer: model, delegate },
-      runningMode: 'VIDEO',
-      outputCategoryMask: false,
-      outputConfidenceMasks: true,
-    }),
+  const { task: segmenter, canvas } = await withDelegates((delegate) =>
+    withCanvas(() =>
+      ImageSegmenter.createFromOptions(FILESET, {
+        baseOptions: { modelAssetBuffer: model, delegate },
+        runningMode: 'VIDEO',
+        outputCategoryMask: false,
+        outputConfidenceMasks: true,
+      }),
+    ),
   );
   const tick = clock();
+  let buffer = new Float32Array(0);
   return {
     run: (frame) => {
       let mask: PersonMask | null = null;
       segmenter.segmentForVideo(frame, tick(), (result) => {
         const masks = result.confidenceMasks ?? [];
         const confidence = masks[last ? masks.length - 1 : 0];
-        if (confidence) mask = { data: confidence.getAsFloat32Array().slice(), width: confidence.width, height: confidence.height };
+        if (!confidence) return;
+        const values = confidence.getAsFloat32Array();
+        if (buffer.length !== values.length) buffer = new Float32Array(values.length);
+        buffer.set(values);
+        mask = { data: buffer, width: confidence.width, height: confidence.height };
       });
       return mask;
     },
     close: () => {
       segmenter.close();
+      loseGraphics(canvas);
     },
   };
 }
@@ -110,13 +141,15 @@ async function createSegmenter(model: Model, last: boolean): Promise<Tracker<Per
 export const BODY_POINTS = [0, 7, 8, 11, 12];
 
 async function createPoseLandmarker(model: Model): Promise<Tracker<Float32Array>> {
-  const landmarker = await withDelegates((delegate) =>
-    PoseLandmarker.createFromOptions(FILESET, {
-      baseOptions: { modelAssetBuffer: model, delegate },
-      runningMode: 'VIDEO',
-      numPoses: 1,
-      outputSegmentationMasks: false,
-    }),
+  const { task: landmarker, canvas } = await withDelegates((delegate) =>
+    withCanvas(() =>
+      PoseLandmarker.createFromOptions(FILESET, {
+        baseOptions: { modelAssetBuffer: model, delegate },
+        runningMode: 'VIDEO',
+        numPoses: 1,
+        outputSegmentationMasks: false,
+      }),
+    ),
   );
   const tick = clock();
   return {
@@ -134,19 +167,23 @@ async function createPoseLandmarker(model: Model): Promise<Tracker<Float32Array>
     },
     close: () => {
       landmarker.close();
+      loseGraphics(canvas);
     },
   };
 }
 
 async function createLandmarker(model: Model): Promise<Tracker<NormalizedLandmark[]>> {
-  const landmarker = await withDelegates((delegate) =>
-    FaceLandmarker.createFromOptions(FILESET, { baseOptions: { modelAssetBuffer: model, delegate }, runningMode: 'VIDEO', numFaces: 1 }),
+  const { task: landmarker, canvas } = await withDelegates((delegate) =>
+    withCanvas(() =>
+      FaceLandmarker.createFromOptions(FILESET, { baseOptions: { modelAssetBuffer: model, delegate }, runningMode: 'VIDEO', numFaces: 1 }),
+    ),
   );
   const tick = clock();
   return {
     run: (frame) => landmarker.detectForVideo(frame, tick()).faceLandmarks[0] ?? null,
     close: () => {
       landmarker.close();
+      loseGraphics(canvas);
     },
   };
 }
@@ -162,7 +199,10 @@ function oneAtATime<T>(path: string, create: (model: Model) => Promise<T>): Prom
   files.catch(() => undefined);
   const task = (): Promise<T> => files.then(([model]) => create(model));
   const next = queue.then(task, task);
-  queue = next.catch(() => undefined);
+  queue = next.then(
+    () => undefined,
+    () => undefined,
+  );
   return next;
 }
 

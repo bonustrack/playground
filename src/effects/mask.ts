@@ -34,27 +34,40 @@ const smoothstep = (value: number): number => {
 
 function labelCores(confidence: Float32Array, width: number, threshold: number, scratch: MaskScratch): number[] {
   const { labels, queue } = scratch;
+  const count = confidence.length;
   labels.fill(0);
   const areas = [0];
-  for (let start = 0; start < confidence.length; start++) {
+  for (let start = 0; start < count; start++) {
     if (labels[start] !== 0 || (confidence[start] ?? 0) <= threshold) continue;
     const label = areas.length;
     let area = 0;
     let top = 0;
-    const visit = (next: number): void => {
-      if (next < 0 || next >= confidence.length || labels[next] !== 0 || (confidence[next] ?? 0) <= threshold) return;
-      labels[next] = label;
-      queue[top++] = next;
-    };
-    visit(start);
+    labels[start] = label;
+    queue[top++] = start;
     while (top > 0) {
       const index = queue[--top] ?? 0;
       area += 1;
       const x = index % width;
-      if (x > 0) visit(index - 1);
-      if (x < width - 1) visit(index + 1);
-      visit(index - width);
-      visit(index + width);
+      const left = index - 1;
+      if (x > 0 && labels[left] === 0 && !((confidence[left] ?? 0) <= threshold)) {
+        labels[left] = label;
+        queue[top++] = left;
+      }
+      const right = index + 1;
+      if (x < width - 1 && right < count && labels[right] === 0 && !((confidence[right] ?? 0) <= threshold)) {
+        labels[right] = label;
+        queue[top++] = right;
+      }
+      const up = index - width;
+      if (up >= 0 && labels[up] === 0 && !((confidence[up] ?? 0) <= threshold)) {
+        labels[up] = label;
+        queue[top++] = up;
+      }
+      const down = index + width;
+      if (down < count && labels[down] === 0 && !((confidence[down] ?? 0) <= threshold)) {
+        labels[down] = label;
+        queue[top++] = down;
+      }
     }
     areas.push(area);
   }
@@ -63,10 +76,11 @@ function labelCores(confidence: Float32Array, width: number, threshold: number, 
 
 function grow(confidence: Float32Array, width: number, threshold: number, share: number, scratch: MaskScratch): void {
   const { queue, reach } = scratch;
+  const count = confidence.length;
   const limit = Math.max(2, Math.round(width * share));
   let head = 0;
   let tail = 0;
-  for (let index = 0; index < confidence.length; index++) {
+  for (let index = 0; index < count; index++) {
     if (reach[index] === UNSEEN) continue;
     reach[index] = 0;
     queue[tail++] = index;
@@ -76,15 +90,26 @@ function grow(confidence: Float32Array, width: number, threshold: number, share:
     const step = (reach[index] ?? 0) + 1;
     if (step > limit) continue;
     const x = index % width;
-    const visit = (next: number): void => {
-      if (next < 0 || next >= confidence.length || reach[next] !== UNSEEN || (confidence[next] ?? 0) <= threshold) return;
-      reach[next] = step;
-      queue[tail++] = next;
-    };
-    if (x > 0) visit(index - 1);
-    if (x < width - 1) visit(index + 1);
-    visit(index - width);
-    visit(index + width);
+    const left = index - 1;
+    if (x > 0 && reach[left] === UNSEEN && !((confidence[left] ?? 0) <= threshold)) {
+      reach[left] = step;
+      queue[tail++] = left;
+    }
+    const right = index + 1;
+    if (x < width - 1 && right < count && reach[right] === UNSEEN && !((confidence[right] ?? 0) <= threshold)) {
+      reach[right] = step;
+      queue[tail++] = right;
+    }
+    const up = index - width;
+    if (up >= 0 && reach[up] === UNSEEN && !((confidence[up] ?? 0) <= threshold)) {
+      reach[up] = step;
+      queue[tail++] = up;
+    }
+    const down = index + width;
+    if (down < count && reach[down] === UNSEEN && !((confidence[down] ?? 0) <= threshold)) {
+      reach[down] = step;
+      queue[tail++] = down;
+    }
   }
 }
 
@@ -92,13 +117,15 @@ function blurPass(source: Float32Array, target: Float32Array, width: number, hei
   for (let y = 0; y < height; y++) {
     const row = y * width;
     for (let x = 0; x < width; x++) {
-      target[row + x] = ((source[row + Math.max(0, x - 1)] ?? 0) + (source[row + x] ?? 0) + (source[row + Math.min(width - 1, x + 1)] ?? 0)) / 3;
+      target[row + x] =
+        ((source[row + Math.max(0, x - 1)] ?? 0) + (source[row + x] ?? 0) + (source[row + Math.min(width - 1, x + 1)] ?? 0)) / 3;
     }
   }
   for (let y = 0; y < height; y++) {
     const up = Math.max(0, y - 1) * width;
     const down = Math.min(height - 1, y + 1) * width;
-    for (let x = 0; x < width; x++) source[y * width + x] = ((target[up + x] ?? 0) + (target[y * width + x] ?? 0) + (target[down + x] ?? 0)) / 3;
+    for (let x = 0; x < width; x++)
+      source[y * width + x] = ((target[up + x] ?? 0) + (target[y * width + x] ?? 0) + (target[down + x] ?? 0)) / 3;
   }
 }
 

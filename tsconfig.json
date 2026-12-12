@@ -1,5 +1,5 @@
 {
   "extends": "@stage-labs/config/tsconfig/base.json",
-  "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client"] },
+  "compilerOptions": { "jsx": "react-jsx", "types": ["vite/client"], "paths": { "@faker-js/faker/locale/en": ["./src/shims/faker.ts"] } },
   "include": ["src", "vite.config.ts"]
 }

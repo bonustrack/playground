@@ -46,10 +46,13 @@ export function useFloatingPlayer(call: FloatingCall | null, capturing: boolean,
   useEffect(() => {
     callRef.current = call;
     failedRef.current = onFailed;
+  });
+
+  useEffect(() => {
     if (!call) return;
     sessionRef.current?.update(call);
     preparedRef.current?.update(call);
-  });
+  }, [call]);
 
   const stop = useCallback((): void => {
     const session = sessionRef.current;

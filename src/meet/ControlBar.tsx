@@ -15,7 +15,7 @@ import { IconVideoOff } from '@central-icons-react-native/round-outlined-radius-
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
 import { AvatarStack, listNames, type LobbyPerson } from './Shell';
@@ -255,7 +255,7 @@ export interface ControlBarProps {
   onInvite: () => void;
 }
 
-export function ControlBar({
+export const ControlBar = memo(function ControlBar({
   joinedAt,
   compact,
   tight,
@@ -500,4 +500,4 @@ export function ControlBar({
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{side}</div>
     </div>
   );
-}
+});

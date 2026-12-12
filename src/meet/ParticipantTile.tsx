@@ -4,6 +4,7 @@ import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
+import { memo } from 'react';
 import { Avatar } from '../components/Avatar';
 import { HoverTip } from '../components/Tips';
 import { ICON_SIZE } from '../ui';
@@ -71,7 +72,7 @@ export interface ParticipantTileProps {
   effects?: TileEffects;
 }
 
-export function ParticipantTile({
+export const ParticipantTile = memo(function ParticipantTile({
   participant,
   speaking,
   compact = false,
@@ -221,9 +222,9 @@ export function ParticipantTile({
       </div>
     </div>
   );
-}
+});
 
-export function ScreenTile({ screen, compact = false }: { screen: ScreenShare; compact?: boolean }): React.ReactElement {
+export const ScreenTile = memo(function ScreenTile({ screen, compact = false }: { screen: ScreenShare; compact?: boolean }): React.ReactElement {
   const scheme = useKitScheme();
   const colors = tileColors(scheme);
   const title = screen.isMe ? 'You are presenting' : `${screen.ownerName} is presenting`;
@@ -246,4 +247,4 @@ export function ScreenTile({ screen, compact = false }: { screen: ScreenShare; c
       </div>
     </div>
   );
-}
+});

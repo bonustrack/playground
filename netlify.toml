@@ -1,3 +1,8 @@
 [build]
   command = "bun run build && bun scripts/headers.mjs && bun scripts/keep-assets.mjs"
   publish = "dist"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

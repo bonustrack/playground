@@ -11,7 +11,7 @@ import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { type ConnectionStatus, type StatusPerson, type SupportDetails, type SupportResult } from '../net/support';
 import { ICON_SIZE } from '../ui';
 import { AvatarStack, listNames } from './Shell';
@@ -561,7 +561,7 @@ export interface ConnectionPillProps extends NoticeActionsProps {
   placement?: PillPlacement;
 }
 
-export function ConnectionPill({
+export const ConnectionPill = memo(function ConnectionPill({
   status,
   support,
   others,
@@ -606,4 +606,4 @@ export function ConnectionPill({
       <PillBody key={view.text} view={view} compact={false} {...actions} />
     </div>
   );
-}
+});

@@ -522,6 +522,46 @@ function roundRect(rect: WorldRect): WorldRect {
   };
 }
 
+function sameRect(a: WorldRect, b: WorldRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function samePeer(a: RemotePeer, b: RemotePeer): boolean {
+  return (
+    a.name === b.name &&
+    a.color === b.color &&
+    a.avatar === b.avatar &&
+    a.note === b.note &&
+    a.hand === b.hand &&
+    a.activity === b.activity &&
+    a.canTranscribe === b.canTranscribe &&
+    a.transcribeMe === b.transcribeMe &&
+    a.lobby === b.lobby &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.visible === b.visible &&
+    a.pressed === b.pressed &&
+    sameRect(a.viewport, b.viewport) &&
+    a.transport === b.transport
+  );
+}
+
+function sameCamera(a: RemoteCameraTile, b: RemoteCameraTile): boolean {
+  return (
+    a.name === b.name &&
+    a.color === b.color &&
+    a.avatar === b.avatar &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.micEnabled === b.micEnabled &&
+    a.camEnabled === b.camEnabled &&
+    a.active === b.active &&
+    a.screen === b.screen
+  );
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -898,7 +938,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       const mySessionAgeMs = performance.now() - startedAt;
       if (!inLobby && packet.sessionAgeMs !== undefined && packet.sessionAgeMs < mySessionAgeMs) options.onPeerJoinedAfterMe();
     }
-    peers.set(packet.id, {
+    const next: RemotePeer = {
       id: packet.id,
       name: packet.name.slice(0, 28) || 'Guest',
       color: packet.color,
@@ -917,8 +957,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       lastSeq: packet.seq,
       lastSeen: Date.now(),
       transport: existing?.transport === 'webrtc' || transport === 'webrtc' ? 'webrtc' : 'local',
-    });
-    emitPeers();
+    };
+    peers.set(packet.id, next);
+    if (!existing || !samePeer(existing, next)) emitPeers();
   };
 
   const dropPeer = (clientId: string): boolean => {
@@ -944,8 +985,9 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (remoteStreams.delete(packet.id)) emitStreams();
       return;
     }
-    remoteCameras.set(packet.id, { ...packet, name: packet.name.slice(0, 28) || 'Guest', lastSeen: Date.now() });
-    emitCameras();
+    const next: RemoteCameraTile = { ...packet, name: packet.name.slice(0, 28) || 'Guest', lastSeen: Date.now() };
+    remoteCameras.set(packet.id, next);
+    if (!existing || !sameCamera(existing, next)) emitCameras();
   };
 
   const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(`${APP_ID}:${options.roomId}`) : null;

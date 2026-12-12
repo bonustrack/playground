@@ -26,7 +26,7 @@ import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
 import { withAlpha } from '@stage-labs/kit/badge';
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_CHAT_TEXT_LENGTH, type ChatMessage } from '../board';
 import { Avatar } from '../components/Avatar';
 import { Guard } from '../components/Guard';
@@ -185,6 +185,43 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
   );
 }
 
+const ChatHistory = memo(function ChatHistory({ messages, mySessionId }: { messages: ChatMessage[]; mySessionId: string | null }): React.ReactElement {
+  const palette = useKitPalette();
+  return (
+    <>
+      {messages.map((message) => (
+        <div key={message.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+          <Avatar address={message.avatar ?? ''} name={message.name} color={message.color} size={32} />
+          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+              <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link }}>
+                {message.authorId === mySessionId ? 'You' : message.name}
+              </span>
+              <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>
+                {new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+              </span>
+            </div>
+            {message.bare ? null : (
+              <span
+                style={{ fontFamily: fontName.sans, fontSize: 17, lineHeight: '25px', color: palette.link, overflowWrap: 'anywhere' }}
+              >
+                {message.text}
+              </span>
+            )}
+            {message.files && message.files.length > 0 ? (
+              <Guard label="Files" look="inline">
+                <Suspense fallback={<AttachmentsLoading count={message.files.length} />}>
+                  <ChatAttachments keys={message.files} />
+                </Suspense>
+              </Guard>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+});
+
 function ChatView({
   messages,
   mySessionId,
@@ -305,35 +342,7 @@ function ChatView({
             color="secondary"
           />
         ) : null}
-        {messages.map((message) => (
-          <div key={message.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-            <Avatar address={message.avatar ?? ''} name={message.name} color={message.color} size={32} />
-            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link }}>
-                  {message.authorId === mySessionId ? 'You' : message.name}
-                </span>
-                <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>
-                  {new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                </span>
-              </div>
-              {message.bare ? null : (
-                <span
-                  style={{ fontFamily: fontName.sans, fontSize: 17, lineHeight: '25px', color: palette.link, overflowWrap: 'anywhere' }}
-                >
-                  {message.text}
-                </span>
-              )}
-              {message.files && message.files.length > 0 ? (
-                <Guard label="Files" look="inline">
-                  <Suspense fallback={<AttachmentsLoading count={message.files.length} />}>
-                    <ChatAttachments keys={message.files} />
-                  </Suspense>
-                </Guard>
-              ) : null}
-            </div>
-          </div>
-        ))}
+        <ChatHistory messages={messages} mySessionId={mySessionId} />
         {outgoing > 0 ? (
           <Guard label="Files" look="hidden">
             <Suspense fallback={null}>
@@ -556,7 +565,7 @@ export interface SidePanelProps {
   notice?: React.ReactNode;
 }
 
-export function SidePanel({
+export const SidePanel = memo(function SidePanel({
   view,
   overlay,
   participants,
@@ -699,4 +708,4 @@ export function SidePanel({
       )}
     </aside>
   );
-}
+});

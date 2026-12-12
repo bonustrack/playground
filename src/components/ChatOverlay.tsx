@@ -5,7 +5,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { MAX_CHAT_TEXT_LENGTH, type ChatMessage } from '../board';
 import { ICON_SIZE } from '../ui';
 import { Avatar } from './Avatar';
@@ -26,7 +26,7 @@ export interface ChatOverlayProps {
   onClose: () => void;
 }
 
-export function ChatOverlay({
+export const ChatOverlay = memo(function ChatOverlay({
   messages,
   recentMessageIds,
   events,
@@ -198,4 +198,4 @@ export function ChatOverlay({
       ) : null}
     </div>
   );
-}
+});
