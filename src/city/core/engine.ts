@@ -1,3 +1,6 @@
+import { isBotId } from '../bots/roster';
+import { createBots } from '../bots/host';
+import { loadNavigation } from '../bots/load';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import type { FaceInput } from '../../race/faces';
 import { createOwned, disposeOwned } from '../../race/visuals';
@@ -6,7 +9,7 @@ import type { Session } from '../match/session';
 import { createBody, type Body } from '../player/body';
 import { loadCharacters, type CharacterAssets } from '../player/characters';
 import { createFaces } from '../player/faces';
-import { createLocalPlayer } from '../player/local';
+import { createLocalPlayer, type LocalPlayer } from '../player/local';
 import { lookOf, looksOf } from '../match/rules';
 import { createRemotes } from '../player/remotes';
 import { createViewmodel } from '../player/viewmodel';
@@ -167,14 +170,25 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   };
   const remotes = createRemotes(ctx);
   teardown.push(remotes.dispose);
-  const local = createLocalPlayer(ctx, remotes);
-  teardown.push(local.dispose);
+  const actors = new Map<string, LocalPlayer>();
+  const local = createLocalPlayer(ctx, remotes, actors);
+  let bots: ReturnType<typeof createBots> | null = null;
+  teardown.push(() => {
+    for (const player of actors.values()) player.dispose();
+  });
   teardown.push(
     session.net.on('st', (packet) => {
-      if (session.ledger()) remotes.onState(packet);
+      if (!session.ledger()) return;
+      remotes.onState(packet);
+      if (bots && packet.s?.length && packet.m === ctx.config.match) {
+        const last = remotes.get(packet.id)?.snapshots.at(-1);
+        if (last?.k === packet.k) bots.hear(packet.id, last, tick);
+      }
     }),
     session.onHit((shooter, hit, origin, direction) => {
-      if (session.ledger()) local.receiveHit(shooter, hit, origin, direction);
+      if (!session.ledger()) return;
+      local.receiveHit(shooter, hit, origin, direction);
+      if (hit.to !== ctx.myId) actors.get(hit.to)?.receiveHit(shooter, hit, origin, direction);
     }),
     input.onLock((locked) => {
       hud.patch({ locked });
@@ -264,7 +278,11 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     if (result.weapon.switched) audio.mech('switch', null);
     if (result.move.step && sim.alive && local.frame && !isHeld(local.frame, 'walk') && !sim.crouched) audio.step('concrete', null, sim.sprinting ? 1.45 : 1);
     if (result.move.landed > 3) audio.land('concrete', null);
-    const others = session.store.get().roster.length > 1;
+    if (bots && playing) {
+      if (result.weapon.shots.length) bots.hear(ctx.myId, sim, tick);
+      bots.step(tick, live);
+    }
+    const others = ctx.config.roster.length > ctx.config.bots.length + 1;
     const every = sim.alive ? STATE_EVERY_TICKS : DEAD_STATE_EVERY_TICKS;
     if (others && result.weapon.shots.length === 0 && tick % every === 0 && phase !== 'lobby' && tick <= session.endTick() + 60) session.net.send(local.stateFor(tick));
   };
@@ -286,6 +304,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       }
     }
     let aimName: string | null = null;
+    let aimHead: HudState['aimHead'] = null;
     if (sim.alive) {
       directionOf(fromRadians(input.look.yaw), fromRadians(input.look.pitch), aimDirection);
       const eye = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
@@ -296,6 +315,12 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
         if (hit) {
           best = hit.t;
           aimName = session.person(target.id).name;
+          aimHead = null;
+          if (isBotId(target.id)) {
+            const { x, y, z, duck } = target.pose;
+            const head = new Vector3(x, y + eyeHeight(duck) + 0.22, z).project(camera);
+            aimHead = { x: (1 + head.x) * 50, y: (1 - head.y) * 50 };
+          }
         }
       }
     }
@@ -311,6 +336,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       reloading: sim.reloadUntil > 0,
       spread: local.frame ? inaccuracy(sim, spec, local.aiming, isHeld(local.frame, 'walk')) : 0,
       aimName,
+      aimHead,
       countdown: tick < 0 ? Math.ceil(-tick / 60) : 0,
       timeLeft: Number.isFinite(end) ? Math.max(0, Math.ceil((end - Math.max(0, tick)) / 60)) : 0,
       aiming: local.aiming,
@@ -437,6 +463,12 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
       if (!stopped) options.onProgress(0.05 + ((fraction - 0.12) / 0.57) * 0.45, label);
     });
     if (stopped) return;
+    if (config.host === ctx.myId && config.bots.length) {
+      options.onProgress(0.5, 'Planning bot routes');
+      const routes = await loadNavigation(world);
+      if (stopped) return;
+      bots = createBots(ctx, routes, remotes, actors);
+    }
     options.onProgress(0.5, 'Loading the players');
     const assets = await loadCharacters(
       pipeline.renderer,
@@ -484,6 +516,10 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
         const { sim } = local;
         return { reloadUntil: sim.reloadUntil, equipUntil: sim.switchUntil, lastShot: sim.lastShotTick, empty: sim.ammo[sim.slot].mag === 0 };
       },
+      bots: () => bots?.list() ?? session.store.get().bots.map((bot) => {
+        const shown = remotes.get(bot.id)?.shown;
+        return { ...bot, x: shown?.x ?? null, y: shown?.y ?? null, z: shown?.z ?? null, health: null, target: null, state: 'remote' };
+      }),
       tick: () => tick,
       lastShot: () => lastShot,
       phase: () => session.store.get().phase,

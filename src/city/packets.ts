@@ -1,3 +1,5 @@
+import { isBotId, validBots, type Bot } from './bots/roster';
+
 export const PROTOCOL = 2;
 export const MAX_ROSTER = 8;
 export const MAX_SHOTS_PER_STATE = 4;
@@ -18,7 +20,16 @@ interface Envelope {
   n: number;
 }
 
-export interface CityLobby extends Envelope {
+interface Announcement extends Envelope {
+  bots?: Bot[];
+  compact?: boolean;
+}
+
+interface Actor extends Envelope {
+  bot?: string;
+}
+
+export interface CityLobby extends Announcement {
   t: 'lobby';
   name: string;
   color: string;
@@ -29,7 +40,7 @@ export interface CityLobby extends Envelope {
   ask?: 1;
 }
 
-export interface CityConfig extends Envelope {
+export interface CityConfig extends Announcement {
   t: 'cfg';
   m: string;
   mode: 'free';
@@ -58,7 +69,7 @@ export interface CitySync extends Envelope {
 
 export type ShotTrace = [number, number, number, number, number];
 
-export interface CityState extends Envelope {
+export interface CityState extends Actor {
   t: 'st';
   m: string;
   k: number;
@@ -74,7 +85,7 @@ export interface CityState extends Envelope {
   c?: [number, number, number];
 }
 
-export interface CityHit extends Envelope {
+export interface CityHit extends Actor {
   t: 'hit';
   m: string;
   k: number;
@@ -88,7 +99,7 @@ export interface CityHit extends Envelope {
   d: [number, number, number];
 }
 
-export interface CityDeath extends Envelope {
+export interface CityDeath extends Actor {
   t: 'die';
   m: string;
   k: number;
@@ -100,7 +111,7 @@ export interface CityDeath extends Envelope {
   part: HitPartName | '';
 }
 
-export interface CitySpawn extends Envelope {
+export interface CitySpawn extends Actor {
   t: 'spawn';
   m: string;
   k: number;
@@ -138,8 +149,12 @@ function finite(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
 
+function actorId(value: unknown): value is string {
+  return isId(value) || isBotId(value);
+}
+
 function ids(value: unknown, max: number): value is string[] {
-  return Array.isArray(value) && value.length >= 1 && value.length <= max && value.every(isId) && new Set(value).size === value.length;
+  return Array.isArray(value) && value.length >= 1 && value.length <= max && value.every(actorId) && new Set(value).size === value.length;
 }
 
 function triple(value: unknown, min: number, max: number): value is [number, number, number] {
@@ -158,9 +173,14 @@ function keys(p: Record<string, unknown>, allowed: number): boolean {
   return Object.keys(p).length <= allowed;
 }
 
+function announcement(p: Record<string, unknown>): boolean {
+  return (p.compact === undefined || typeof p.compact === 'boolean') && (p.bots === undefined || validBots(p.bots, p.id as string, p.compact === true));
+}
+
 function isLobby(p: Record<string, unknown>): boolean {
   return (
-    keys(p, 12) &&
+    keys(p, 15) &&
+    announcement(p) &&
     typeof p.name === 'string' &&
     p.name.length <= MAX_NAME &&
     typeof p.color === 'string' &&
@@ -173,9 +193,15 @@ function isLobby(p: Record<string, unknown>): boolean {
   );
 }
 
+function aligned(roster: string[], looks: unknown[], bots: Bot[] = []): boolean {
+  if (roster.filter(isBotId).length !== bots.length) return false;
+  return bots.every((bot) => looks[roster.indexOf(bot.id)] === bot.look);
+}
+
 function isConfig(p: Record<string, unknown>): boolean {
   return (
-    keys(p, 13) &&
+    keys(p, 15) &&
+    announcement(p) &&
     isMatchId(p.m) &&
     p.mode === 'free' &&
     p.map === 'saltworks' &&
@@ -183,6 +209,8 @@ function isConfig(p: Record<string, unknown>): boolean {
     Array.isArray(p.looks) &&
     p.looks.length === p.roster.length &&
     p.looks.every(isCharacterId) &&
+    p.roster[0] === p.id &&
+    aligned(p.roster, p.looks, p.bots as Bot[] | undefined) &&
     int(p.seed, 0, UINT32) &&
     int(p.length, 60, 60 * 60 * 30) &&
     int(p.kills, 1, 200)
@@ -232,13 +260,13 @@ function isState(p: Record<string, unknown>): boolean {
 
 function isHit(p: Record<string, unknown>): boolean {
   return (
-    keys(p, 15) &&
+    keys(p, 16) &&
     isMatchId(p.m) &&
     int(p.k, 0, MAX_TICK) &&
     int(p.l, 1, MAX_LIFE) &&
     int(p.seq, 1, MAX_SEQ) &&
     int(p.w, 1, 2) &&
-    isId(p.to) &&
+    actorId(p.to) &&
     int(p.tl, 1, MAX_LIFE) &&
     PARTS.includes(p.part as string) &&
     triple(p.o, -MAX_MM, MAX_MM) &&
@@ -248,11 +276,11 @@ function isHit(p: Record<string, unknown>): boolean {
 
 function isDeath(p: Record<string, unknown>): boolean {
   return (
-    keys(p, 13) &&
+    keys(p, 14) &&
     isMatchId(p.m) &&
     int(p.k, 0, MAX_TICK) &&
     int(p.l, 1, MAX_LIFE) &&
-    (p.by === '' || isId(p.by)) &&
+    (p.by === '' || actorId(p.by)) &&
     int(p.bl, 0, MAX_LIFE) &&
     int(p.seq, 0, MAX_SEQ) &&
     int(p.w, 0, 2) &&
@@ -261,7 +289,7 @@ function isDeath(p: Record<string, unknown>): boolean {
 }
 
 function isSpawn(p: Record<string, unknown>): boolean {
-  return keys(p, 9) && isMatchId(p.m) && int(p.k, -MAX_TICK, MAX_TICK) && int(p.l, 1, MAX_LIFE) && int(p.at, 0, 63);
+  return keys(p, 10) && isMatchId(p.m) && int(p.k, -MAX_TICK, MAX_TICK) && int(p.l, 1, MAX_LIFE) && int(p.at, 0, 63);
 }
 
 const VALIDATORS: Record<CityPacketType, (packet: Record<string, unknown>) => boolean> = {
@@ -281,5 +309,6 @@ export function isCityPacket(value: unknown): value is CityPacket {
   const p = value as Record<string, unknown>;
   if (p.v !== PROTOCOL || !isId(p.id) || !int(p.e, 0, UINT32) || !int(p.n, 0, UINT32) || typeof p.t !== 'string') return false;
   if (!Object.hasOwn(VALIDATORS, p.t)) return false;
+  if (p.bot !== undefined && (!isBotId(p.bot) || !['st', 'hit', 'die', 'spawn'].includes(p.t) || p.c !== undefined)) return false;
   return VALIDATORS[p.t as CityPacketType](p) === true;
 }

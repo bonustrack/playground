@@ -1,5 +1,7 @@
 import { Button } from '@stage-labs/kit/react-native/button';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { BotCard } from '../bots/BotCard';
+import { PHONE_LIMIT } from '../bots/roster';
 import type { FaceInput } from '../../race/faces';
 import { useStore } from '../core/store';
 import { FREE_RUN } from '../match/rules';
@@ -170,11 +172,28 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
   const me = state.members.find((member) => member.me);
   const host = state.members.find((member) => member.id === state.host);
   const amHost = state.host === session.myId;
+  const count = lobby.length + state.bots.length;
+  const capped = count >= FREE_RUN.maxPlayers || (compact && state.bots.length >= PHONE_LIMIT);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const scope = window as unknown as { __city?: unknown };
+    const hook = {
+      phase: () => session.store.get().phase,
+      bots: () => session.store.get().bots.map((bot) => ({ ...bot, state: 'lobby', x: null, y: null, z: null, health: null, target: null })),
+      addBot: session.addBot,
+      removeBot: session.removeBot,
+      setDifficulty: session.setDifficulty,
+    };
+    scope.__city = hook;
+    return () => {
+      if (scope.__city === hook) delete scope.__city;
+    };
+  }, [session]);
   const allReady = lobby.length > 0 && lobby.every((member) => member.ready);
   const waiting = lobby.filter((member) => !member.ready).length;
   const hint = amHost
     ? allReady
-      ? lobby.length === 1
+      ? count === 1
         ? 'Everyone is ready. You can start a solo Free Run, or wait for friends.'
         : 'Everyone is ready. Start when you like.'
       : `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to be ready.`
@@ -223,10 +242,28 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
         ) : null}
         <CharacterPicker session={session} narrow={narrow} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{`Players ${lobby.length}`}</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{`Players ${count} / ${FREE_RUN.maxPlayers}`}</span>
+            {amHost ? (
+              <Button
+                size="md"
+                variant="outline"
+                color="secondary"
+                pill
+                label="Add bot"
+                disabled={capped}
+                onPress={() => {
+                  session.addBot();
+                }}
+              />
+            ) : null}
+          </div>
           <div role="list" aria-label="Players" style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr 1fr' : 'repeat(4, 1fr)', gap: narrow ? 8 : 10 }}>
             {lobby.map((member) => (
               <PlayerCard key={member.id} member={member} host={member.id === state.host} face={faces[member.id]} narrow={narrow} />
+            ))}
+            {state.bots.map((bot) => (
+              <BotCard key={bot.id} bot={bot} portrait={portraitUrl(bot.look)} narrow={narrow} host={amHost ? session : null} />
             ))}
           </div>
         </div>
@@ -282,6 +319,7 @@ function LastMatch({ results }: { results: NonNullable<ReturnType<Session['store
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>Last match</span>
+      {results.botsLeft ? <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub }}>The bots left with the host.</span> : null}
       {results.rows.map((row, index) => (
         <div key={row.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: HUD_FONT, fontSize: 14, color: look.palette.link }}>
           <span style={{ width: 20, color: look.palette.sub }}>{index + 1}</span>

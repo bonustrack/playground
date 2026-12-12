@@ -38,6 +38,7 @@ export interface Net {
 
 export function createNet(options: {
   myId: string;
+  ownsBot: (sender: string, bot: string, match: string) => boolean;
   send: (packet: CityPacket) => void;
   subscribe: (listener: (packet: CityPacket) => void) => () => void;
 }): Net {
@@ -69,12 +70,17 @@ export function createNet(options: {
       stats.dropped += 1;
       return;
     }
+    const bot = 'bot' in packet ? packet.bot : undefined;
+    if (bot && (!('m' in packet) || !options.ownsBot(packet.id, bot, packet.m))) {
+      stats.dropped += 1;
+      return;
+    }
     const last = seen.get(packet.id);
     if (last && last.e === packet.e && packet.n <= last.n) {
       stats.dropped += 1;
       return;
     }
-    if (!take(inbound, `${packet.id}:${packet.t}`, packet.t)) {
+    if (!take(inbound, `${packet.id}:${bot ?? ''}:${packet.t}`, packet.t)) {
       stats.dropped += 1;
       return;
     }
@@ -99,7 +105,8 @@ export function createNet(options: {
     myId: options.myId,
     epoch,
     send: (packet) => {
-      if (disposed || !take(outbound, packet.t, packet.t)) return false;
+      const actor = 'bot' in packet ? packet.bot : undefined;
+      if (disposed || !take(outbound, `${actor ?? ''}:${packet.t}`, packet.t)) return false;
       sequence += 1;
       const full = { ...packet, v: PROTOCOL, id: options.myId, e: epoch, n: sequence } as CityPacket;
       const size = JSON.stringify(full).length;

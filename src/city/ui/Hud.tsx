@@ -40,6 +40,7 @@ function Crosshair({ hud }: { hud: Store<HudState> }): React.ReactElement | null
   const alive = useStore(hud, (state) => state.alive);
   const hit = useStore(hud, (state) => ({ key: state.hitKey, kind: state.hitKind }));
   const aimName = useStore(hud, (state) => state.aimName);
+  const head = useStore(hud, (state) => state.aimHead);
   useEffect(() => {
     if (hit.key > 0) pulse(markerRef.current, '1');
   }, [hit.key]);
@@ -70,7 +71,19 @@ function Crosshair({ hud }: { hud: Store<HudState> }): React.ReactElement | null
         }}
       />
       {aimName ? (
-        <span style={{ position: 'absolute', top: 34, left: -120, width: 240, textAlign: 'center', fontFamily: HUD_HEAD, fontSize: 13, color: LIMESTONE }}>
+        <span
+          style={{
+            position: head ? 'fixed' : 'absolute',
+            top: head ? `clamp(26px, ${head.y}%, 100%)` : 34,
+            left: head ? `clamp(64px, ${head.x}%, 100% - 64px)` : -120,
+            transform: head ? 'translate(-50%, -100%)' : undefined,
+            width: 240,
+            textAlign: 'center',
+            fontFamily: HUD_HEAD,
+            fontSize: 13,
+            color: LIMESTONE,
+          }}
+        >
           <span style={{ padding: '2px 8px', borderRadius: 999, backgroundColor: GLASS }}>{aimName}</span>
         </span>
       ) : null}

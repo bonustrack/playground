@@ -1,3 +1,4 @@
+import { isBotId } from '../bots/roster';
 import { CanvasTexture, Color, LinearFilter, SRGBColorSpace } from 'three';
 import type { FaceInput } from '../../race/faces';
 import { trackFace, type FaceBox } from '../../race/faceTracker';
@@ -291,6 +292,7 @@ export function createFaces(myId: string, compact: boolean): Faces {
       const ms = dt * 1000;
       let sampled = false;
       for (const [id, feed] of feeds) {
+        if (isBotId(id)) continue;
         const far = distance(id);
         const stream = inputs[id]?.stream ?? null;
         if (far === null) {

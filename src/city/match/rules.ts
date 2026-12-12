@@ -1,3 +1,4 @@
+import type { Bot } from '../bots/roster';
 import type { CharacterId } from '../packets';
 import { ticksOf } from '../sim/tick';
 
@@ -63,6 +64,7 @@ export const FREE_RUN: ModeRules = {
 export interface MatchConfig {
   match: string;
   host: string;
+  bots: readonly Bot[];
   mode: 'free';
   map: 'saltworks';
   roster: readonly string[];

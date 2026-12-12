@@ -140,6 +140,7 @@ function CityGame({ roomId, me, faces, subscribe, onSend, onLeave }: CityGamePro
 
   useEffect(() => {
     const created = createSession({
+      compact: COMPACT,
       me: () => meRef.current,
       send: (packet) => {
         sendRef.current(packet);

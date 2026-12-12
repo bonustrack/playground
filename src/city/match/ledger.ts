@@ -1,3 +1,4 @@
+import { isBotId } from '../bots/roster';
 import type { HitPartName } from '../packets';
 import { FREE_RUN, firstSpawn, type MatchConfig } from './rules';
 
@@ -247,6 +248,7 @@ export function createLedger(config: MatchConfig, spawnCount: number): Ledger {
         if (entry.head) killer.headshots += 1;
       }
       return [...players.values()]
+        .filter((player) => !player.left || !isBotId(player.id))
         .map((player) => ({ id: player.id, alive: player.alive, left: player.left, away: player.away, kills: 0, deaths: 0, headshots: 0, ...counts.get(player.id) }))
         .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || (players.get(a.id)?.slot ?? 0) - (players.get(b.id)?.slot ?? 0));
     },

@@ -13,6 +13,7 @@ export interface HudState {
   reloading: boolean;
   spread: number;
   aimName: string | null;
+  aimHead: { x: number; y: number } | null;
   hitKey: number;
   hitKind: 'hit' | 'head' | 'kill';
   hurtKey: number;
@@ -37,6 +38,7 @@ export function createHudStore(): Store<HudState> {
     reloading: false,
     spread: 0,
     aimName: null,
+    aimHead: null,
     hitKey: 0,
     hitKind: 'hit',
     hurtKey: 0,

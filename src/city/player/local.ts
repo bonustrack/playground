@@ -3,10 +3,10 @@ import { FREE_RUN, firstSpawn, rosterSlot } from '../match/rules';
 import type { HitClaim } from '../match/ledger';
 import { STATE_FLAGS, type CityState, type HitPartName, type Outgoing, type ShotTrace } from '../packets';
 import { raycast } from '../sim/collision';
-import { refill, stepWeapon, traceShot, type ShotResult, type WeaponEvents } from '../sim/combat';
+import { refill, stepWeapon, traceShot, type ShotResult, type ShotTarget, type WeaponEvents } from '../sim/combat';
 import { traceBodyPart } from '../sim/hitboxes';
 import { isHeld, type InputFrame } from '../sim/input';
-import { DUCK_TICKS, stepMovement, type MoveEvents } from '../sim/movement';
+import { DUCK_TICKS, eyeHeight, stepMovement, type MoveEvents } from '../sim/movement';
 import { fireFromShoulder, muzzle, stepCamera } from '../sim/shoulder';
 import { hash32, sequence } from '../sim/random';
 import { copyPlayerSim, createPlayerSim, type PlayerSim } from '../sim/state';
@@ -14,7 +14,6 @@ import { HISTORY_TICKS, INTERP_TICKS } from '../sim/tick';
 import { toRadians } from '../sim/trig';
 import { damageFor, weaponIn } from '../weapons/specs';
 import type { Remotes } from './remotes';
-import { eyeOf } from './remotes';
 
 interface HistoryEntry {
   k: number;
@@ -39,6 +38,8 @@ export interface LocalPlayer {
   deathTick: number;
   killer: string | null;
   aiming: boolean;
+  historyAt: (tick: number) => HistoryEntry | undefined;
+  targets: (tick: number) => ShotTarget[];
   step: (tick: number, frame: InputFrame, live: boolean) => TickResult;
   ensureSpawned: (tick: number) => void;
   receiveHit: (shooter: string, hit: HitClaim, origin: readonly [number, number, number], direction: readonly [number, number, number]) => void;
@@ -53,14 +54,26 @@ const MIN_FIRE_TICKS = 6;
 const FIRE_SLACK_TICKS = 2;
 const SHOOTER_AGE_TICKS = 30;
 
-export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlayer {
+export function createLocalPlayer(ctx: GameContext, remotes: Remotes, actors: Map<string, LocalPlayer>, id = ctx.myId): LocalPlayer {
+  const human = id === ctx.myId;
+  const actor = human ? {} : { bot: id };
+  const online = (): boolean => ctx.config.roster.length > ctx.config.bots.length + 1;
+  const targetsAt = (tick: number): ShotTarget[] => {
+    const targets = remotes.targets(tick);
+    if (human) return targets;
+    const self = targets.findIndex((target) => target.id === id);
+    if (self >= 0) targets.splice(self, 1);
+    const host = actors.get(ctx.myId);
+    const pose = host?.historyAt(tick);
+    if (pose?.alive && host?.sim.alive && pose.life === host.sim.life) targets.push({ id: ctx.myId, pose });
+    return targets;
+  };
   const sim = createPlayerSim();
   const prev = createPlayerSim();
   const history: (HistoryEntry | undefined)[] = Array.from({ length: HISTORY_TICKS });
   const pendingShots: ShotTrace[] = [];
   let sentCrop = '';
   let stateCount = 0;
-  let currentTick = 0;
 
   const spawnAt = (tick: number, index: number, announce: boolean): void => {
     const spawn = ctx.map.spawns[index] ?? ctx.map.spawns[0];
@@ -92,19 +105,21 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     });
     refill(sim);
     copyPlayerSim(sim, prev);
-    ctx.input.setView(toRadians(spawn.yaw), 0);
-    ctx.input.setSlot(1);
+    if (human) {
+      ctx.input.setView(toRadians(spawn.yaw), 0);
+      ctx.input.setSlot(1);
+    }
     local.killer = null;
     pendingShots.length = 0;
     if (!announce) return;
-    ctx.ledger.recordSpawn(ctx.myId, { k: tick, l: life, at: index }, ctx.map.spawns.length);
-    ctx.session.net.send({ t: 'spawn', m: ctx.config.match, k: tick, l: life, at: index });
-    ctx.audio.respawn();
+    ctx.ledger.recordSpawn(id, { k: tick, l: life, at: index }, ctx.map.spawns.length);
+    if (online()) ctx.session.net.send({ ...actor, t: 'spawn', m: ctx.config.match, k: tick, l: life, at: index });
+    if (human) ctx.audio.respawn();
   };
 
   const chooseSpawn = (tick: number): number => {
-    const enemies = remotes.targets(tick - INTERP_TICKS);
-    const jitter = sequence(hash32(ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, ctx.myId)), sim.life, tick));
+    const enemies = targetsAt(tick - INTERP_TICKS);
+    const jitter = sequence(hash32(ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, id)), sim.life, tick));
     let best = 0;
     let bestScore = -Infinity;
     for (const [index, spawn] of ctx.map.spawns.entries()) {
@@ -126,33 +141,32 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     sim.health = 0;
     local.deathTick = tick;
     local.killer = by || null;
-    ctx.ledger.recordDeath(ctx.myId, { k: tick, l: sim.life, by, bl: byLife, seq, w: weapon, part });
-    ctx.session.net.send({ t: 'die', m: ctx.config.match, k: tick, l: sim.life, by, bl: byLife, seq, w: weapon, part });
+    ctx.ledger.recordDeath(id, { k: tick, l: sim.life, by, bl: byLife, seq, w: weapon, part });
+    if (online()) ctx.session.net.send({ ...actor, t: 'die', m: ctx.config.match, k: tick, l: sim.life, by, bl: byLife, seq, w: weapon, part });
   };
 
   const ensureSpawned = (tick: number): void => {
-    if (sim.life === 0) spawnAt(tick, firstSpawn(ctx.ledger.config, ctx.myId, ctx.map.spawns.length), false);
+    if (sim.life === 0) spawnAt(tick, firstSpawn(ctx.ledger.config, id, ctx.map.spawns.length), false);
   };
 
   const step = (tick: number, frame: InputFrame, live: boolean): TickResult => {
-    currentTick = tick;
     copyPlayerSim(sim, prev);
     local.frame = frame;
     const frozen = !live;
     const spec = weaponIn(sim.slot);
     const move = stepMovement(ctx.world, sim, frame, spec.speed, frozen);
-    const weapon = stepWeapon(sim, frame, tick, ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, ctx.myId)), frozen);
+    const weapon = stepWeapon(sim, frame, tick, ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, id)), frozen);
     local.aiming = sim.alive && isHeld(frame, 'alt') && sim.reloadUntil === 0;
     stepCamera(ctx.world, sim, frame.view === 1, local.aiming);
     const results: ShotResult[] = [];
     if (weapon.shots.length > 0) {
-      const targets = remotes.targets(tick - INTERP_TICKS);
+      const targets = targetsAt(tick - INTERP_TICKS);
       for (const shot of weapon.shots) {
         const result = sim.viewTicks > 0 ? fireFromShoulder(ctx.world, sim, shot, targets) : traceShot(ctx.world, shot, targets);
         results.push(result);
         pendingShots.push([shot.seq, Math.round(result.x * 1000), Math.round(result.y * 1000), Math.round(result.z * 1000), result.target ? 1 : 0]);
         while (pendingShots.length > 4) pendingShots.shift();
-        if (ctx.config.roster.length > 1) ctx.session.net.send(stateFor(tick));
+        if (ctx.config.roster.length > ctx.config.bots.length + 1) ctx.session.net.send(stateFor(tick));
         if (!result.target || !result.part) continue;
         remotes.get(result.target)?.body?.hit(result.part);
         const target = ctx.ledger.players.get(result.target);
@@ -169,8 +183,9 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
           o: [Math.round(shot.ox * 1000), Math.round(shot.oy * 1000), Math.round(shot.oz * 1000)] as [number, number, number],
           d: [Math.round(shot.dir.x * 10000), Math.round(shot.dir.y * 10000), Math.round(shot.dir.z * 10000)] as [number, number, number],
         };
-        ctx.ledger.recordHit(ctx.myId, hit);
-        ctx.session.net.send({ t: 'hit', ...hit });
+        if (!ctx.ledger.recordHit(id, hit)) continue;
+        if (online()) ctx.session.net.send({ ...actor, t: 'hit', ...hit });
+        actors.get(hit.to)?.receiveHit(id, hit, hit.o, hit.d);
       }
     }
     const index = ((tick % HISTORY_TICKS) + HISTORY_TICKS) % HISTORY_TICKS;
@@ -190,11 +205,11 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
   };
 
   const receiveHit = (shooter: string, hit: HitClaim, origin: readonly [number, number, number], direction: readonly [number, number, number]): void => {
-    if (hit.to !== ctx.myId) {
-      showRemoteHit(hit);
+    if (hit.to !== id) {
+      if (human) showRemoteHit(hit);
       return;
     }
-    const tick = currentTick;
+    const tick = ctx.tick();
     if (!ctx.live() || !sim.alive || hit.tl !== sim.life || hit.k < 0 || hit.k > ctx.session.endTick()) return;
     if (hit.k < tick - HIT_WINDOW || hit.k > tick + HIT_FUTURE) return;
     const previous = lastHits.get(shooter);
@@ -208,10 +223,11 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     const dx = direction[0] / 10000 / length;
     const dy = direction[1] / 10000 / length;
     const dz = direction[2] / 10000 / length;
-    const seen = remotes.at(shooter, hit.k);
+    const owned = actors.get(shooter);
+    const seen = owned ? { ...owned.sim, k: tick } : remotes.at(shooter, hit.k);
     if (!seen || seen.life !== hit.l || Math.abs(seen.k - hit.k) > SHOOTER_AGE_TICKS || seen.slot !== hit.w) return;
-    const eye = eyeOf(seen);
-    const third = (seen.flags & STATE_FLAGS.third) !== 0;
+    const eye = { x: seen.x, y: seen.y + eyeHeight(seen.duck), z: seen.z };
+    const third = 'flags' in seen && (seen.flags & STATE_FLAGS.third) !== 0;
     const expected = third ? muzzle(ctx.world, eye, seen.yaw, seen.pitch, seen.slot) : eye;
     const slack = seen.k === hit.k ? 0.003 : Math.min(0.55, 0.08 + Math.abs(hit.k - seen.k) * 0.12);
     if (Math.hypot(expected.x - ox, expected.y - oy, expected.z - oz) > slack) return;
@@ -232,15 +248,17 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     lastHits.set(shooter, { life: hit.l, seq: hit.seq, k: hit.k });
     const damage = damageFor(spec, hit.part, distance);
     sim.health = Math.max(0, sim.health - damage);
-    const toShooter = Math.atan2(-(ox - sim.x), -(oz - sim.z));
-    ctx.hud.patch({ hurtKey: ctx.hud.get().hurtKey + 1, hurtAngle: toShooter - toRadians(sim.yaw) });
-    ctx.audio.hurt();
+    if (human) {
+      const toShooter = Math.atan2(-(ox - sim.x), -(oz - sim.z));
+      ctx.hud.patch({ hurtKey: ctx.hud.get().hurtKey + 1, hurtAngle: toShooter - toRadians(sim.yaw) });
+      ctx.audio.hurt();
+    }
     if (sim.health <= 0) die(tick, shooter, hit.l, hit.seq, hit.w, hit.part);
   };
 
   const stateFor = (tick: number): Outgoing<CityState> => {
     stateCount += 1;
-    const crop = ctx.faces.myCrop();
+    const crop = human ? ctx.faces.myCrop() : null;
     const cropKey = crop ? crop.join(',') : '';
     const sendCrop = crop !== null && (cropKey !== sentCrop || stateCount % 20 === 0);
     if (sendCrop) sentCrop = cropKey;
@@ -255,6 +273,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
       (tick < sim.switchUntil ? STATE_FLAGS.switching : 0);
     const shots = pendingShots.splice(0, pendingShots.length);
     return {
+      ...actor,
       t: 'st',
       m: ctx.config.match,
       k: tick,
@@ -278,6 +297,11 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     deathTick: -Infinity,
     killer: null,
     aiming: false,
+    historyAt: (tick) => {
+      const entry = history[((tick % HISTORY_TICKS) + HISTORY_TICKS) % HISTORY_TICKS];
+      return entry?.k === tick ? entry : undefined;
+    },
+    targets: targetsAt,
     step,
     ensureSpawned,
     receiveHit,
@@ -285,7 +309,9 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     dispose: () => {
       pendingShots.length = 0;
       lastHits.clear();
+      actors.delete(id);
     },
   };
+  actors.set(id, local);
   return local;
 }

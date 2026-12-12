@@ -1,6 +1,8 @@
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useMemo, useSyncExternalStore } from 'react';
 import type { FaceInput } from '../../race/faces';
+import { isBotId } from '../bots/roster';
+import { useStore } from '../core/store';
 import type { FeedEntry, ScoreRow } from '../match/ledger';
 import type { Session } from '../match/session';
 import { Portrait } from './Portrait';
@@ -36,6 +38,7 @@ export function Scoreboard({
 }): React.ReactElement {
   const look = useHudLook();
   const rows = useLedgerRows(session);
+  const botsLeft = useStore(session.store, (state) => state.botsLeft);
   const limit = session.ledger()?.config.killLimit ?? 0;
   return (
     <div style={{ ...centered, padding: 16, boxSizing: 'border-box', pointerEvents: footer ? 'auto' : 'none' }}>
@@ -44,7 +47,7 @@ export function Scoreboard({
           <span style={{ flex: 1, fontFamily: HUD_HEAD, fontSize: 20, color: look.palette.link }}>{title}</span>
           <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: look.palette.sub }}>{`Free Run, first to ${limit}`}</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '24px 32px 1fr 48px 48px', alignItems: 'center', columnGap: 10, rowGap: 8, minHeight: 0, overflowY: 'auto' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '16px 32px minmax(0, 1fr) 32px 40px', alignItems: 'center', columnGap: 6, rowGap: 8, minHeight: 0, overflowY: 'auto' }}>
           <span />
           <span />
           <span style={{ fontFamily: HUD_FONT, fontSize: 12, color: look.palette.sub }}>Player</span>
@@ -56,7 +59,7 @@ export function Scoreboard({
             return (
               <div key={row.id} role="row" aria-label={`${person.name}${me ? ' (you)' : ''}: ${row.kills} kills, ${row.deaths} deaths`} style={{ display: 'contents' }}>
                 <span style={{ fontFamily: HUD_HEAD, fontSize: 14, color: look.palette.sub }}>{index + 1}</span>
-                <Portrait face={faces[row.id]} name={person.name} color={person.color} size={32} me={me} />
+                <Portrait face={isBotId(row.id) ? undefined : faces[row.id]} name={person.name} color={person.color} size={32} me={me} />
                 <span
                   style={{
                     minWidth: 0,
@@ -80,6 +83,7 @@ export function Scoreboard({
             );
           })}
         </div>
+        {botsLeft ? <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub }}>The bots left with the host.</span> : null}
         {footer}
       </div>
     </div>

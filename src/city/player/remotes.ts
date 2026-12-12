@@ -2,7 +2,7 @@ import type { PerspectiveCamera } from 'three';
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import type { GameContext } from '../core/context';
 import { hullBlocked, raycast } from '../sim/collision';
-import { STATE_FLAGS, type CityState } from '../packets';
+import { STATE_FLAGS, type CityState, type Outgoing } from '../packets';
 import { eyeHeight } from '../sim/movement';
 import type { ShotTarget } from '../sim/combat';
 import type { Pose } from '../sim/hitboxes';
@@ -49,7 +49,7 @@ export interface Remote {
 }
 
 export interface Remotes {
-  onState: (packet: CityState) => void;
+  onState: (packet: Outgoing<CityState> & { id: string }) => void;
   at: (id: string, tick: number) => Snapshot | null;
   get: (id: string) => Remote | undefined;
   targets: (tick: number) => ShotTarget[];
@@ -135,7 +135,8 @@ export function createRemotes(ctx: GameContext): Remotes {
   return {
     onState: (packet) => {
       if (packet.m !== ctx.config.match) return;
-      const remote = remotes.get(packet.id);
+      const id = packet.bot ?? packet.id;
+      const remote = remotes.get(id);
       if (!remote) return;
       const now = ctx.tick();
       if (packet.k > now + 90) return;
@@ -160,9 +161,9 @@ export function createRemotes(ctx: GameContext): Remotes {
         snapshot.x > ctx.world.minX - 2 && snapshot.x < ctx.world.maxX + 2 && snapshot.z > ctx.world.minZ - 2 && snapshot.z < ctx.world.maxZ + 2 && snapshot.y > map.floor - 4 && snapshot.y < 30;
       const speed = Math.hypot(snapshot.vx, snapshot.vy, snapshot.vz);
       if (!inside || speed > 45) return;
-      if (packet.c) ctx.faces.setCrop(packet.id, packet.c);
-      if (!alive(packet.id, packet.l)) return;
-      const player = ctx.ledger.players.get(packet.id);
+      if (packet.c) ctx.faces.setCrop(id, packet.c);
+      if (!alive(id, packet.l)) return;
+      const player = ctx.ledger.players.get(id);
       const previous = remote.snapshots[remote.snapshots.length - 1];
       const sameLife = previous !== undefined && previous.life === snapshot.life;
       if (sameLife && snapshot.k <= previous.k) return;

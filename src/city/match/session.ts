@@ -1,3 +1,4 @@
+import { DIFFICULTIES, isBotId, newBot, PHONE_LIMIT, type Bot, type Difficulty } from '../bots/roster';
 import { createStore, type Store } from '../core/store';
 import { createNet, type Net } from '../net/net';
 import { isCharacterId, MAX_ROSTER, type CharacterId, type CityConfig, type CityGo, type CityLobby, type CityPacket } from '../packets';
@@ -14,6 +15,8 @@ export interface Person {
 }
 
 export interface Member extends Person {
+  bots: Bot[];
+  compact: boolean;
   ready: boolean;
   character: CharacterId;
   match: string;
@@ -26,6 +29,8 @@ export interface SessionState {
   discovering: boolean;
   phase: MatchPhase;
   members: Member[];
+  bots: Bot[];
+  botsLeft: boolean;
   host: string;
   config: MatchConfig | null;
   roster: readonly string[];
@@ -33,7 +38,7 @@ export interface SessionState {
   busy: string[];
   character: CharacterId;
   notice: string;
-  results: { rows: ReturnType<Ledger['rows']>; names: Record<string, Person> } | null;
+  results: { botsLeft: boolean; rows: ReturnType<Ledger['rows']>; names: Record<string, Person> } | null;
 }
 
 export interface Session {
@@ -42,6 +47,9 @@ export interface Session {
   readonly store: Store<SessionState>;
   ledger: () => Ledger | null;
   person: (id: string) => Person;
+  addBot: (difficulty?: Difficulty) => string | null;
+  removeBot: (id: string) => boolean;
+  setDifficulty: (id: string, difficulty: Difficulty) => boolean;
   setReady: (ready: boolean) => void;
   setCharacter: (character: CharacterId) => void;
   start: () => void;
@@ -99,18 +107,31 @@ function matchId(): string {
 }
 
 export function createSession(options: {
+  compact: boolean;
   me: () => Person;
   send: (packet: CityPacket) => void;
   subscribe: (listener: (packet: CityPacket) => void) => () => void;
 }): Session {
   const myId = options.me().id;
-  const net = createNet({ myId, send: options.send, subscribe: options.subscribe });
+  const { compact } = options;
+  let owned: Bot[] = [];
+  const net = createNet({
+    myId,
+    send: options.send,
+    subscribe: options.subscribe,
+    ownsBot: (sender, bot, match) => {
+      const config = ledger?.config;
+      return config?.host === sender && config.match === match && config.bots.some((b) => b.id === bot && b.owner === sender) && !ledger?.players.get(bot)?.left;
+    },
+  });
   const members = new Map<string, Member>();
   const heard = new Map<string, number>();
   const store = createStore<SessionState>({
     discovering: true,
     phase: 'lobby',
     members: [],
+    bots: [],
+    botsLeft: false,
     host: myId,
     config: null,
     roster: [],
@@ -145,7 +166,7 @@ export function createSession(options: {
   const meMember = (): Member => {
     const me = options.me();
     const state = store.get();
-    return { ...me, id: myId, ready, character, match: state.config && state.phase !== 'lobby' ? state.config.match : '', loaded, seenAt: performance.now(), me: true };
+    return { ...me, id: myId, bots: owned, compact, ready, character, match: state.config && state.phase !== 'lobby' ? state.config.match : '', loaded, seenAt: performance.now(), me: true };
   };
 
   const person = (id: string): Person => {
@@ -170,17 +191,38 @@ export function createSession(options: {
     const idle = list.filter((member) => member.match === '');
     const host = idle.map((member) => member.id).sort()[0] ?? myId;
     const state = store.get();
+    const limit = Math.max(0, MAX_ROSTER - idle.length);
+    if (state.phase === 'lobby') owned = host === myId ? owned.slice(0, limit) : [];
+    const bots = host === myId ? owned : (members.get(host)?.bots ?? []).slice(0, limit);
     const busy = state.phase === 'lobby' ? [...members.values()].filter((member) => member.match !== '').map((member) => member.id) : [];
     store.patch({
       members: list.sort((a, b) => (a.me ? -1 : b.me ? 1 : a.name.localeCompare(b.name) || a.id.localeCompare(b.id))),
       host,
+      ...(state.phase === 'lobby' ? { bots } : {}),
       busy,
     });
   };
 
   const beacon = (ask = false): void => {
     const me = meMember();
-    net.send({ t: 'lobby', name: me.name.slice(0, 28), color: /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : '#8a8f98', ready, m: me.match, loaded, ch: character, ...(ask ? { ask: 1 as const } : {}) });
+    net.send({ t: 'lobby', compact, ...(me.match === '' && owned.length ? { bots: owned } : {}), name: me.name.slice(0, 28), color: /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : '#8a8f98', ready, m: me.match, loaded, ch: character, ...(ask ? { ask: 1 as const } : {}) });
+  };
+
+  let pendingBots = false;
+  const editBots = (next: Bot[]): boolean => {
+    const state = store.get();
+    if (state.discovering || state.phase !== 'lobby' || state.host !== myId) return false;
+    if ((compact && next.length > PHONE_LIMIT) || next.length + state.members.filter((member) => !member.match).length > MAX_ROSTER) return false;
+    owned = next;
+    refresh();
+    if (!pendingBots) {
+      pendingBots = true;
+      later(250, () => {
+        pendingBots = false;
+        if (store.get().phase === 'lobby') beacon();
+      });
+    }
+    return true;
   };
 
   const setPhase = (phase: MatchPhase): void => {
@@ -194,7 +236,7 @@ export function createSession(options: {
     const state = store.get();
     const results =
       ledger && (state.phase === 'ended' || state.phase === 'live')
-        ? { rows: ledger.rows(), names: Object.fromEntries(ledger.rows().map((row) => [row.id, person(row.id)])) }
+        ? { botsLeft: state.botsLeft, rows: ledger.rows(), names: Object.fromEntries(ledger.rows().map((row) => [row.id, person(row.id)])) }
         : state.results;
     ledger = null;
     ready = false;
@@ -202,9 +244,9 @@ export function createSession(options: {
     synced = false;
     bestRtt = Infinity;
     offset = 0;
-    store.patch({ phase: 'lobby', config: null, roster: [], startAt: null, notice, results });
-    beacon();
+    store.patch({ phase: 'lobby', botsLeft: false, config: null, roster: [], startAt: null, notice, results });
     refresh();
+    beacon();
   };
 
   const syncNow = (): void => {
@@ -225,12 +267,14 @@ export function createSession(options: {
     const state = store.get();
     const sorted = [...packet.roster].sort();
     const canonical = sorted.every((id, index) => id === packet.roster[index]);
-    const known = packet.roster.every((id) => id === myId || (members.get(id)?.ready === true && members.get(id)?.match === ''));
+    if ((packet.compact ?? false) !== members.get(packet.id)?.compact) return;
+    const known = packet.roster.every((id) => isBotId(id) || id === myId || (members.get(id)?.ready === true && members.get(id)?.match === ''));
     if (packet.id !== state.host || sorted[0] !== packet.id || !canonical || !known || !packet.roster.includes(myId)) return;
     if (state.phase !== 'lobby' || !ready || packet.kills !== FREE_RUN.killLimit || packet.length > FREE_RUN.lengthTicks) return;
     const config: MatchConfig = {
       match: packet.m,
       host: packet.id,
+      bots: packet.bots ?? [],
       mode: 'free',
       map: 'saltworks',
       roster: packet.roster,
@@ -243,7 +287,8 @@ export function createSession(options: {
   };
 
   const lockConfig = (config: MatchConfig): void => {
-    store.patch({ config, roster: config.roster, notice: '', phase: 'locked' });
+    for (const bot of config.bots) names.set(bot.id, { id: bot.id, name: `${bot.name} · Bot`, color: bot.look === 'breakwater' ? '#39a6bd' : '#de8549' });
+    store.patch({ config, bots: [...config.bots], roster: config.roster, notice: '', phase: 'locked' });
     setPhase('loading');
     pings.clear();
     synced = config.host === myId;
@@ -259,7 +304,7 @@ export function createSession(options: {
   const sendGo = (config: MatchConfig): void => {
     const state = store.get();
     if (state.phase !== 'loading' || state.startAt !== null) return;
-    const loadedIds = config.roster.filter((id) => (id === myId ? loaded === config.match : members.get(id)?.loaded === config.match));
+    const loadedIds = config.roster.filter((id) => (isBotId(id) || id === myId ? loaded === config.match : members.get(id)?.loaded === config.match));
     if (!loadedIds.includes(myId)) return;
     const now = performance.now();
     const at = now + COUNTDOWN_MS;
@@ -280,6 +325,8 @@ export function createSession(options: {
     const config = state.config;
     if (!config || packet.m !== config.match || packet.id !== config.host || state.phase !== 'loading') return;
     if (!packet.roster.every((id) => config.roster.includes(id)) || packet.at < packet.now || packet.at - packet.now > MAX_START_DELAY_MS) return;
+    if (packet.roster[0] !== config.host || config.bots.some((bot) => !packet.roster.includes(bot.id))) return;
+    if (packet.roster.some((id, i) => i > 0 && id <= (packet.roster[i - 1] ?? ''))) return;
     if (!packet.roster.includes(myId)) {
       resetToLobby('The match started without you. You can join the next one.');
       return;
@@ -292,8 +339,21 @@ export function createSession(options: {
     const state = store.get();
     const config = state.config;
     if (!config || config.host !== myId || state.phase !== 'loading') return;
-    const all = config.roster.every((id) => (id === myId ? loaded === config.match : members.get(id)?.loaded === config.match));
+    const all = config.roster.every((id) => (isBotId(id) || id === myId ? loaded === config.match : members.get(id)?.loaded === config.match));
     if (all) sendGo(config);
+  };
+
+  const leave = (id: string): void => {
+    const state = store.get();
+    if (state.phase === 'ended') return;
+    ledger?.markLeft(id);
+    if (state.config?.host !== id) return;
+    if (state.phase === 'loading') {
+      resetToLobby('The host left before the match started.');
+    } else if (ledger && state.bots.length) {
+      for (const bot of state.bots) ledger.markLeft(bot.id);
+      store.patch({ botsLeft: true, bots: [], roster: state.roster.filter((member) => !isBotId(member)) });
+    }
   };
 
   unsubscribes.push(
@@ -304,6 +364,8 @@ export function createSession(options: {
         name: packet.name || 'Player',
         color: packet.color,
         ready: packet.ready,
+        compact: packet.compact ?? false,
+        bots: packet.bots ?? [],
         match: packet.m,
         loaded: packet.loaded,
         character: packet.ch ?? 'breakwater',
@@ -311,6 +373,7 @@ export function createSession(options: {
         me: false,
       };
       members.set(packet.id, member);
+      if (ledger && known?.match === ledger.config.match && packet.m !== known.match) leave(packet.id);
       names.set(packet.id, { id: packet.id, name: member.name, color: member.color });
       if (packet.ask || !known) beacon();
       refresh();
@@ -341,11 +404,11 @@ export function createSession(options: {
     }),
     net.on('bye', (packet) => {
       members.delete(packet.id);
-      ledger?.markLeft(packet.id);
+      leave(packet.id);
       refresh();
     }),
     net.onEpoch((id) => {
-      if (store.get().roster.includes(id)) ledger?.markLeft(id);
+      if (store.get().roster.includes(id)) leave(id);
     }),
   );
   for (const type of ['lobby', 'st', 'hit', 'die', 'spawn'] as const) {
@@ -360,14 +423,14 @@ export function createSession(options: {
   unsubscribes.push(
     net.on('hit', (packet) => {
       const target = current(packet.m, packet.k);
-      if (!target?.recordHit(packet.id, packet)) return;
-      for (const listener of [...hitListeners]) listener(packet.id, packet, packet.o, packet.d);
+      if (!target?.recordHit(packet.bot ?? packet.id, packet)) return;
+      for (const listener of [...hitListeners]) listener(packet.bot ?? packet.id, packet, packet.o, packet.d);
     }),
     net.on('die', (packet) => {
-      current(packet.m, packet.k)?.recordDeath(packet.id, packet);
+      current(packet.m, packet.k)?.recordDeath(packet.bot ?? packet.id, packet);
     }),
     net.on('spawn', (packet) => {
-      current(packet.m, packet.k)?.recordSpawn(packet.id, packet, SALTWORKS.spawns.length);
+      current(packet.m, packet.k)?.recordSpawn(packet.bot ?? packet.id, packet, SALTWORKS.spawns.length);
     }),
   );
 
@@ -379,7 +442,9 @@ export function createSession(options: {
     if (ledger && state.phase !== 'lobby') {
       const now = performance.now();
       for (const id of state.roster) {
-        if (id !== myId && now - (heard.get(id) ?? 0) > SILENT_MS) ledger.setAway(id, true);
+        if (id === myId || isBotId(id) || now - (heard.get(id) ?? 0) <= SILENT_MS) continue;
+        if (id === state.config?.host && state.bots.length && !members.has(id)) leave(id);
+        else ledger.setAway(id, true);
       }
       ledger.expire(now);
     }
@@ -396,6 +461,13 @@ export function createSession(options: {
     store,
     ledger: () => ledger,
     person,
+    addBot: (difficulty = 'Normal') => {
+      const bot = newBot(myId, owned, difficulty);
+      return bot && editBots([...owned, bot]) ? bot.id : null;
+    },
+    removeBot: (id) => owned.some((bot) => bot.id === id) && editBots(owned.filter((bot) => bot.id !== id)),
+    setDifficulty: (id, difficulty) =>
+      DIFFICULTIES.includes(difficulty) && owned.some((bot) => bot.id === id) && editBots(owned.map((bot) => (bot.id === id ? { ...bot, difficulty } : bot))),
     setReady: (next) => {
       ready = next;
       beacon();
@@ -411,28 +483,29 @@ export function createSession(options: {
     },
     start: () => {
       const state = store.get();
-      if (state.phase !== 'lobby' || state.host !== myId) return;
+      if (state.discovering || state.phase !== 'lobby' || state.host !== myId) return;
       const lobby = state.members.filter((member) => member.match === '');
       if (!lobby.every((member) => member.ready)) return;
       const roster = lobby
         .map((member) => member.id)
         .sort()
         .slice(0, MAX_ROSTER);
-      if (roster[0] !== myId) return;
+      if (roster[0] !== myId || roster.length + owned.length > MAX_ROSTER) return;
+      roster.push(...owned.map((bot) => bot.id).sort());
       const config: MatchConfig = {
         match: matchId(),
         host: myId,
+        bots: owned,
         mode: 'free',
         map: 'saltworks',
         roster,
-        looks: Object.fromEntries(roster.map((id) => [id, id === myId ? character : (members.get(id)?.character ?? 'breakwater')])),
-        seed: hashText(`${myId}:${performance.now()}`) ^ ((Math.random() * 4_294_967_295) >>> 0),
+        looks: Object.fromEntries(roster.map((id) => [id, id === myId ? character : (owned.find((bot) => bot.id === id)?.look ?? members.get(id)?.character ?? 'breakwater')])),
+        seed: hashText(`${myId}:${performance.now()}`),
         lengthTicks: devLength() ?? FREE_RUN.lengthTicks,
         killLimit: FREE_RUN.killLimit,
       };
-      config.seed >>>= 0;
-      net.send({ t: 'cfg', m: config.match, mode: 'free', map: 'saltworks', roster: [...roster], looks: roster.map((id) => config.looks[id] ?? 'breakwater'), seed: config.seed, length: config.lengthTicks, kills: config.killLimit });
-      lockConfig(config);
+      const sent = net.send({ t: 'cfg', compact, bots: owned, m: config.match, mode: 'free', map: 'saltworks', roster: [...roster], looks: roster.map((id) => config.looks[id] ?? 'breakwater'), seed: config.seed, length: config.lengthTicks, kills: config.killLimit });
+      if (sent) lockConfig(config);
     },
     reportLoaded: () => {
       const config = store.get().config;
