@@ -1,68 +1,76 @@
-import { Button } from '@stage-labs/kit/react-native/button';
-import { useRef, useState } from 'react';
-import { useStore } from '../core/store';
-import type { GameContext, InteractionConfirm, TouchButton } from '../core/types';
-import type { HudStores } from '../core/hud';
-import { HUD_FONT, HUD_HEAD, useHudLook, useShortFrame } from './styles';
+import { useEffect, useRef, useState } from 'react';
+import type { Action, InputDriver } from '../core/input';
+import { HUD_HEAD } from './styles';
 
-const STICK_SIZE = 128;
-const KNOB_SIZE = 48;
-const STICK_REACH = 36;
-const SPRINT_REACH = 1.45;
+const STICK = 128;
+const KNOB = 52;
+const REACH = 40;
 
-const SOLID = new Set(['fire', 'interact']);
-
-function tint(color: string, alpha: number): string {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
-  const value = Number.parseInt(color.slice(1), 16);
-  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+interface Pad {
+  id: string;
+  label: string;
+  action: Action;
+  mode: 'hold' | 'tap' | 'toggle';
+  size: number;
+  right: number;
+  bottom: number;
+  fill?: string;
 }
 
-interface Slot extends TouchButton {
-  shown: boolean;
-}
+const PADS: readonly Pad[] = [
+  { id: 'fire', label: 'Fire', action: 'fire', mode: 'hold', size: 80, right: 24, bottom: 32, fill: 'rgba(255, 122, 69, 0.82)' },
+  { id: 'jump', label: 'Jump', action: 'jump', mode: 'hold', size: 56, right: 122, bottom: 24 },
+  { id: 'crouch', label: 'Crouch', action: 'crouch', mode: 'toggle', size: 52, right: 128, bottom: 94 },
+  { id: 'aim', label: 'Aim', action: 'alt', mode: 'toggle', size: 52, right: 96, bottom: 160 },
+  { id: 'reload', label: 'Reload', action: 'reload', mode: 'tap', size: 52, right: 34, bottom: 128 },
+  { id: 'swap', label: 'Swap', action: 'last', mode: 'tap', size: 52, right: 34, bottom: 192 },
+];
 
-export function TouchControls({ ctx, stores }: { ctx: GameContext; stores: HudStores }): React.ReactElement {
+export function TouchControls({ input }: { input: InputDriver }): React.ReactElement {
   const stickRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
-  const [stick, setStick] = useState({ x: 0, y: 0 });
-  const feature = useStore(stores.touch);
-  const short = useShortFrame(ctx.root);
-  const scale = short ? 0.8 : 1;
-  const stickSize = short ? 112 : STICK_SIZE;
-  const prompt = useStore(ctx.hudState, (state) => state.prompt);
-  const inCar = useStore(ctx.hudState, (state) => state.inCar);
-  const look = useHudLook();
-  const [asked, setConfirming] = useState<InteractionConfirm | null>(null);
-  const confirming = asked && asked.title === prompt?.confirm?.title ? asked : null;
-
-  const release = (): void => {
-    stickRef.current = null;
-    ctx.input.setStick(0, 0);
-    ctx.input.setTouch('sprint', false);
-    setStick({ x: 0, y: 0 });
-  };
-
-  const fire = feature.find((button) => button.id === 'fire');
-  const extras = feature.filter((button) => button.id !== 'fire');
-  const slots: Slot[] = [
-    ...extras.map((button) => ({ ...button, shown: true })),
-    {
-      id: 'interact',
-      label: prompt?.touchLabel ?? (inCar ? 'Exit' : 'Car'),
-      action: 'interact',
-      color: '#14c3b0',
-      size: 56,
-      shown: prompt !== null,
+  const lookRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const dragRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const knobRef = useRef<HTMLDivElement | null>(null);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  useEffect(
+    () => () => {
+      input.reset();
     },
-    { id: 'jump', label: inCar ? 'Brake' : 'Jump', action: inCar ? 'brake' : 'jump', color: '#ffb000', size: 72, hold: true, shown: true },
-    fire ? { ...fire, shown: true } : { id: 'fire', label: 'Fire', action: 'fire', color: '#ff4f8b', size: 88, shown: false },
-  ];
-  const columns = short ? 3 : 2;
-  while (slots.length % columns !== 0)
-    slots.unshift({ id: `spacer-${slots.length}`, label: '', action: '', color: 'transparent', size: 48, shown: false });
+    [input],
+  );
+
+  const moveKnob = (x: number, y: number): void => {
+    if (knobRef.current) knobRef.current.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  const releaseStick = (): void => {
+    stickRef.current = null;
+    input.setStick(0, 0);
+    moveKnob(0, 0);
+  };
+  const endLook = (event: React.PointerEvent): void => {
+    if (lookRef.current?.pointerId === event.pointerId) lookRef.current = null;
+  };
 
   return (
     <>
+      <div
+        aria-label="Look around"
+        onPointerDown={(event) => {
+          if (lookRef.current) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          lookRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+        }}
+        onPointerMove={(event) => {
+          const look = lookRef.current;
+          if (look?.pointerId !== event.pointerId) return;
+          input.addTouchLook(event.clientX - look.x, event.clientY - look.y);
+          look.x = event.clientX;
+          look.y = event.clientY;
+        }}
+        onPointerUp={endLook}
+        onPointerCancel={endLook}
+        style={{ position: 'absolute', inset: 0, touchAction: 'none' }}
+      />
       <div
         aria-label="Move"
         onPointerDown={(event) => {
@@ -73,173 +81,97 @@ export function TouchControls({ ctx, stores }: { ctx: GameContext; stores: HudSt
         onPointerMove={(event) => {
           const origin = stickRef.current;
           if (origin?.pointerId !== event.pointerId) return;
-          const dx = (event.clientX - origin.x) / 48;
-          const dy = (event.clientY - origin.y) / 48;
-          const reach = Math.hypot(dx, dy);
-          const length = Math.max(1, reach);
-          ctx.input.setStick(-dy / length, dx / length);
-          ctx.input.setTouch('sprint', reach > SPRINT_REACH);
-          setStick({ x: (dx / length) * STICK_REACH, y: (dy / length) * STICK_REACH });
+          const dx = event.clientX - origin.x;
+          const dy = event.clientY - origin.y;
+          const distance = Math.hypot(dx, dy);
+          const scale = distance > REACH ? REACH / distance : 1;
+          moveKnob(dx * scale, dy * scale);
+          input.setStick((dx * scale) / REACH, (-dy * scale) / REACH);
         }}
-        onPointerUp={release}
-        onPointerCancel={release}
+        onPointerUp={releaseStick}
+        onPointerCancel={releaseStick}
         style={{
           position: 'absolute',
-          left: short ? 20 : 24,
-          bottom: short ? 16 : 24,
-          width: stickSize,
-          height: stickSize,
+          left: 20,
+          bottom: 28,
+          width: STICK,
+          height: STICK,
           borderRadius: 999,
-          backgroundColor: 'rgba(12, 14, 20, 0.34)',
-          border: '2px solid rgba(255, 255, 255, 0.6)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
+          backgroundColor: 'rgba(12, 16, 26, 0.36)',
+          border: '2px solid rgba(255, 255, 255, 0.55)',
           touchAction: 'none',
         }}
       >
         <div
+          ref={knobRef}
           style={{
             position: 'absolute',
-            left: (stickSize - KNOB_SIZE) / 2 - 2 + stick.x,
-            top: (stickSize - KNOB_SIZE) / 2 - 2 + stick.y,
-            width: KNOB_SIZE,
-            height: KNOB_SIZE,
+            left: (STICK - KNOB) / 2 - 2,
+            top: (STICK - KNOB) / 2 - 2,
+            width: KNOB,
+            height: KNOB,
             borderRadius: 999,
-            backgroundColor: 'rgba(255, 255, 255, 0.92)',
+            backgroundColor: 'rgba(255, 255, 255, 0.9)',
+            pointerEvents: 'none',
           }}
         />
       </div>
-      <div
-        style={{
-          position: 'absolute',
-          right: short ? 16 : 20,
-          bottom: short ? 16 : 24,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-          gap: 10,
-          maxWidth: 'calc(100% - 180px)',
-        }}
-      >
-        {prompt && !inCar ? (
-          <div
-            aria-hidden
+      {PADS.map((pad) => {
+        const on = toggled[pad.id] === true;
+        return (
+          <button
+            key={pad.id}
+            type="button"
+            aria-label={pad.label}
+            aria-pressed={pad.mode === 'toggle' ? on : undefined}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              dragRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+              if (pad.mode === 'hold') input.setTouch(pad.action, true);
+              else if (pad.mode === 'tap') input.tap(pad.action);
+              else {
+                input.setTouch(pad.action, !on);
+                setToggled((current) => ({ ...current, [pad.id]: !on }));
+              }
+            }}
+            onPointerMove={(event) => {
+              const last = dragRef.current.get(event.pointerId);
+              if (!last || pad.id !== 'fire') return;
+              input.addTouchLook(event.clientX - last.x, event.clientY - last.y);
+              last.x = event.clientX;
+              last.y = event.clientY;
+            }}
+            onPointerUp={(event) => {
+              dragRef.current.delete(event.pointerId);
+              if (pad.mode === 'hold') input.setTouch(pad.action, false);
+            }}
+            onPointerCancel={(event) => {
+              dragRef.current.delete(event.pointerId);
+              if (pad.mode === 'hold') input.setTouch(pad.action, false);
+            }}
             style={{
-              ...look.glass,
-              padding: '6px 12px',
-              fontFamily: HUD_FONT,
-              fontSize: 14,
-              lineHeight: '18px',
-              textAlign: 'right',
-              opacity: prompt.disabled ? 0.75 : 1,
-              pointerEvents: 'none',
+              position: 'absolute',
+              right: pad.right,
+              bottom: pad.bottom,
+              width: pad.size,
+              height: pad.size,
+              padding: 0,
+              borderRadius: 999,
+              border: `2px solid ${on ? '#ffb27a' : 'rgba(255, 255, 255, 0.7)'}`,
+              backgroundColor: pad.fill ?? (on ? 'rgba(255, 140, 70, 0.55)' : 'rgba(12, 16, 26, 0.42)'),
+              color: '#ffffff',
+              fontFamily: HUD_HEAD,
+              fontSize: pad.size >= 72 ? 16 : 13,
+              touchAction: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+              WebkitTapHighlightColor: 'transparent',
             }}
           >
-            {prompt.label}
-          </div>
-        ) : null}
-        <div
-          style={{ display: 'grid', gridTemplateColumns: short ? 'auto auto auto' : 'auto auto', gap: short ? 10 : 12, alignItems: 'end' }}
-        >
-          {slots.map((slot) => (
-            <button
-              key={slot.id}
-              type="button"
-              aria-label={slot.label || undefined}
-              aria-hidden={!slot.shown}
-              tabIndex={slot.shown ? 0 : -1}
-              onPointerDown={(event) => {
-                if (!slot.shown || !slot.action) return;
-                if (slot.id === 'interact' && prompt?.confirm && !prompt.disabled) {
-                  setConfirming(prompt.confirm);
-                  return;
-                }
-                if (slot.hold) ctx.input.setTouch(slot.action, true);
-                else ctx.input.tap(slot.action);
-                try {
-                  if (!event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
-                } catch {
-                  return;
-                }
-              }}
-              onPointerUp={() => {
-                if (slot.hold && slot.action) ctx.input.setTouch(slot.action, false);
-              }}
-              onPointerCancel={() => {
-                if (slot.hold && slot.action) ctx.input.setTouch(slot.action, false);
-              }}
-              style={{
-                width: Math.round((slot.size ?? 56) * scale),
-                height: Math.round((slot.size ?? 56) * scale),
-                borderRadius: 999,
-                border: `2px solid ${SOLID.has(slot.id) ? 'rgba(255, 255, 255, 0.85)' : tint(slot.color, 0.95)}`,
-                backgroundColor:
-                  slot.id === 'interact' && prompt?.disabled
-                    ? 'rgba(60, 64, 72, 0.7)'
-                    : SOLID.has(slot.id)
-                      ? tint(slot.color, 0.88)
-                      : 'rgba(12, 14, 20, 0.46)',
-                backdropFilter: 'blur(8px)',
-                WebkitBackdropFilter: 'blur(8px)',
-                color: '#ffffff',
-                fontFamily: HUD_HEAD,
-                fontSize: (slot.size ?? 56) >= 72 && !short ? 16 : short ? 13 : 14,
-                padding: 0,
-                justifySelf: 'center',
-                visibility: slot.shown ? 'visible' : 'hidden',
-                touchAction: 'none',
-                userSelect: 'none',
-                WebkitUserSelect: 'none',
-                WebkitTapHighlightColor: 'transparent',
-              }}
-            >
-              {slot.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {confirming ? (
-        <div
-          role="dialog"
-          aria-label={confirming.title}
-          style={{
-            ...look.panel,
-            position: 'absolute',
-            left: 16,
-            right: 16,
-            bottom: short ? 16 : 24,
-            width: 'auto',
-            maxWidth: 420,
-            margin: '0 auto',
-            gap: 8,
-          }}
-        >
-          <span style={{ fontFamily: HUD_HEAD, fontSize: 18, color: look.palette.link }}>{confirming.title}</span>
-          <span style={{ fontFamily: HUD_FONT, fontSize: 15, lineHeight: '21px', color: look.palette.sub }}>{confirming.detail}</span>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
-            <Button
-              size="md"
-              variant="outline"
-              color="secondary"
-              pill
-              label="Cancel"
-              onPress={() => {
-                setConfirming(null);
-              }}
-            />
-            <Button
-              size="md"
-              variant="primary"
-              pill
-              label={confirming.action}
-              onPress={() => {
-                setConfirming(null);
-                ctx.input.tap('interact');
-              }}
-            />
-          </div>
-        </div>
-      ) : null}
+            {pad.label}
+          </button>
+        );
+      })}
     </>
   );
 }

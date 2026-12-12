@@ -1,4 +1,4 @@
-import type { Vec3 } from '../core/types';
+import type { Vec3 } from '../core/math';
 
 export type BusName = 'sfx' | 'amb' | 'room' | 'ui';
 

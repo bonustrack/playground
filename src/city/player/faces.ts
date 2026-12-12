@@ -1,63 +1,76 @@
-import { disposeFace, refreshFace, setFaceSource } from '../../race/faces';
+import { createFace, disposeFace, refreshFace, setFaceSource, type Face, type FaceInput } from '../../race/faces';
 import { trackFace, type FaceBox } from '../../race/faceTracker';
-import { round } from '../core/math';
-import type { GameContext, System } from '../core/types';
-import type { LocalPlayerDriver } from './local';
+import type { Owned } from '../../race/visuals';
 
-const FACE_REFRESH_MS = 66;
+const RELEASE_HIDDEN_MS = 3000;
 
-export function createFacesSystem(): System {
-  let ctx: GameContext;
-  let trackedStream: MediaStream | null = null;
+export interface Faces {
+  get: (id: string, name: string, color: string) => Face;
+  setCrop: (id: string, crop: readonly [number, number, number] | null) => void;
+  myCrop: () => [number, number, number] | null;
+  update: (dt: number, inputs: Record<string, FaceInput>, names: (id: string) => { name: string; color: string }, visible: (id: string) => boolean) => void;
+  dispose: () => void;
+}
+
+export function createFaces(owned: Owned, myId: string, refreshMs: number): Faces {
+  const faces = new Map<string, Face>();
+  const crops = new Map<string, FaceBox | null>();
+  const hiddenFor = new Map<string, number>();
+  let tracked: MediaStream | null = null;
   let stopTracking: (() => void) | null = null;
   let myBox: FaceBox | null = null;
   let timer = 0;
 
-  const refresh = (): void => {
-    const player = ctx.player as LocalPlayerDriver;
-    const inputs = ctx.faces();
-    const me = ctx.me();
-    const mine = inputs[me.id];
-    const stream = mine?.stream ?? null;
-    const rig = player.rig;
-    if (stream !== trackedStream) {
-      stopTracking?.();
-      stopTracking = null;
-      trackedStream = stream;
-      myBox = null;
-      rig.face.target = null;
-      if (stream) {
-        stopTracking = trackFace(stream, (box) => {
-          if (box) myBox = box;
-          rig.face.target = myBox;
-        });
-      }
-    }
-    player.faceBox = trackedStream && myBox ? [round(myBox.x, 1000), round(myBox.y, 1000), round(myBox.size, 1000)] : null;
-    setFaceSource(rig.face, mine, me.name, player.state.color);
-    refreshFace(rig.face);
-    for (const remote of ctx.players.list()) {
-      const [x = 0.5, y = 0.5, size = 1] = remote.state.face ?? [];
-      remote.rig.face.target = remote.state.face ? { x, y, size } : null;
-      setFaceSource(remote.rig.face, inputs[remote.id], remote.state.name, remote.state.color);
-      refreshFace(remote.rig.face);
-    }
-  };
-
   return {
-    name: 'faces',
-    init: (context) => {
-      ctx = context;
+    get: (id, name, color) => {
+      let face = faces.get(id);
+      if (!face) {
+        face = createFace(1, name, color);
+        owned.textures.push(face.texture);
+        faces.set(id, face);
+      }
+      return face;
     },
-    update: (dt) => {
+    setCrop: (id, crop) => {
+      crops.set(id, crop ? { x: crop[0] / 1000, y: crop[1] / 1000, size: Math.max(0.05, crop[2] / 1000) } : null);
+    },
+    myCrop: () => (myBox ? [Math.round(myBox.x * 1000), Math.round(myBox.y * 1000), Math.round(myBox.size * 1000)] : null),
+    update: (dt, inputs, names, visible) => {
+      const stream = inputs[myId]?.stream ?? null;
+      if (stream !== tracked) {
+        stopTracking?.();
+        stopTracking = null;
+        tracked = stream;
+        myBox = null;
+        if (stream)
+          stopTracking = trackFace(stream, (box) => {
+            if (box) myBox = box;
+          });
+      }
       timer -= dt * 1000;
       if (timer > 0) return;
-      timer = FACE_REFRESH_MS;
-      refresh();
+      const elapsed = refreshMs - timer;
+      timer = refreshMs;
+      for (const [id, face] of faces) {
+        if (id === myId) continue;
+        const person = names(id);
+        if (!visible(id)) {
+          const hidden = (hiddenFor.get(id) ?? 0) + elapsed;
+          hiddenFor.set(id, hidden);
+          if (face.video && hidden > RELEASE_HIDDEN_MS) setFaceSource(face, { stream: null, image: inputs[id]?.image ?? null }, person.name, person.color);
+          continue;
+        }
+        hiddenFor.set(id, 0);
+        face.target = crops.get(id) ?? null;
+        setFaceSource(face, inputs[id], person.name, person.color);
+        refreshFace(face);
+      }
     },
     dispose: () => {
       stopTracking?.();
-      disposeFace(ctx.player.rig.face);
+      stopTracking = null;
+      for (const face of faces.values()) disposeFace(face);
+      faces.clear();
     },
   };
 }

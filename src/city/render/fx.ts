@@ -1,235 +1,172 @@
 import {
   AdditiveBlending,
+  CanvasTexture,
   CylinderGeometry,
   Mesh,
   MeshBasicMaterial,
-  PointLight,
+  PlaneGeometry,
   Sprite,
   SpriteMaterial,
+  SRGBColorSpace,
   Vector3,
-  type CanvasTexture,
   type Scene,
 } from 'three';
 import type { Owned } from '../../race/visuals';
-import type { EffectsService, Vec3 } from '../core/types';
-import { keep, keepGeometry } from './geometry';
-import type { TextureLibrary } from './textures';
 
-export interface EffectsDriver extends EffectsService {
+export interface Effects {
+  tracer: (fx: number, fy: number, fz: number, tx: number, ty: number, tz: number) => void;
+  impact: (x: number, y: number, z: number, axis: 0 | 1 | 2, sign: number) => void;
+  blood: (x: number, y: number, z: number) => void;
+  flash: (x: number, y: number, z: number) => void;
   update: (dt: number) => void;
 }
 
-function softDot(textures: TextureLibrary, inner: string, outer: string): CanvasTexture {
-  return textures.paint(64, 64, (context) => {
+function dot(owned: Owned, inner: string, outer: string): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (context) {
     const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
     gradient.addColorStop(0, inner);
     gradient.addColorStop(0.5, outer);
     gradient.addColorStop(1, 'rgba(255,255,255,0)');
     context.fillStyle = gradient;
     context.fillRect(0, 0, 64, 64);
-  });
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  owned.textures.push(texture);
+  return texture;
 }
 
-export function createEffects(owned: Owned, scene: Scene, textures: TextureLibrary): EffectsDriver {
-  const tracerGeometry = keepGeometry(owned, new CylinderGeometry(0.018, 0.018, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5));
-  const tracers = Array.from({ length: 32 }, () => {
-    const material = keep(
-      owned,
-      new MeshBasicMaterial({ color: '#ffe7a0', transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false }),
-    );
+interface Particle {
+  sprite: Sprite;
+  material: SpriteMaterial;
+  life: number;
+  total: number;
+  size: number;
+  grow: number;
+  velocity: Vector3;
+}
+
+export function createEffects(owned: Owned, scene: Scene, compact: boolean): Effects {
+  const tracerGeometry = new CylinderGeometry(0.012, 0.012, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  owned.geometries.push(tracerGeometry);
+  const tracers = Array.from({ length: compact ? 12 : 24 }, () => {
+    const material = new MeshBasicMaterial({ color: '#ffe3a0', transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    owned.materials.push(material);
     const mesh = new Mesh(tracerGeometry, material);
     mesh.visible = false;
     mesh.frustumCulled = false;
     scene.add(mesh);
-    return { mesh, material, life: 0, total: 0.07 };
+    return { mesh, material, life: 0 };
   });
-  const puffTexture = softDot(textures, 'rgba(255,255,255,1)', 'rgba(255,255,255,0.6)');
-  const puffs = Array.from({ length: 72 }, () => {
-    const material = keep(owned, new SpriteMaterial({ map: puffTexture, transparent: true, depthWrite: false }));
-    const sprite = new Sprite(material);
-    sprite.visible = false;
-    scene.add(sprite);
-    return { sprite, material, life: 0, total: 0.35, size: 1, rise: 0, velocity: new Vector3() };
+  const pool = (count: number, map: CanvasTexture, additive: boolean): Particle[] =>
+    Array.from({ length: count }, () => {
+      const material = new SpriteMaterial({ map, transparent: true, depthWrite: false, ...(additive ? { blending: AdditiveBlending, toneMapped: false } : {}) });
+      owned.materials.push(material);
+      const sprite = new Sprite(material);
+      sprite.visible = false;
+      scene.add(sprite);
+      return { sprite, material, life: 0, total: 1, size: 1, grow: 0, velocity: new Vector3() };
+    });
+  const dust = pool(compact ? 16 : 32, dot(owned, 'rgba(235,228,214,0.95)', 'rgba(200,190,170,0.5)'), false);
+  const sparks = pool(compact ? 8 : 16, dot(owned, 'rgba(255,248,220,1)', 'rgba(255,170,70,0.7)'), true);
+  const red = pool(compact ? 8 : 16, dot(owned, 'rgba(150,20,24,0.95)', 'rgba(110,10,14,0.55)'), false);
+  const flashes = pool(8, dot(owned, 'rgba(255,250,225,1)', 'rgba(255,170,70,0.8)'), true);
+  const holeGeometry = new PlaneGeometry(0.07, 0.07);
+  owned.geometries.push(holeGeometry);
+  const holeMaterial = new MeshBasicMaterial({ map: dot(owned, 'rgba(25,22,20,0.95)', 'rgba(40,36,32,0.5)'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+  owned.materials.push(holeMaterial);
+  const holes = Array.from({ length: compact ? 24 : 64 }, () => {
+    const mesh = new Mesh(holeGeometry, holeMaterial);
+    mesh.visible = false;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+    return mesh;
   });
-  const sparkTexture = softDot(textures, 'rgba(255,250,220,1)', 'rgba(255,170,60,0.7)');
-  const sparks = Array.from({ length: 64 }, () => {
-    const material = keep(
-      owned,
-      new SpriteMaterial({ map: sparkTexture, transparent: true, depthWrite: false, blending: AdditiveBlending }),
-    );
-    const sprite = new Sprite(material);
-    sprite.visible = false;
-    sprite.scale.setScalar(0.08);
-    scene.add(sprite);
-    return { sprite, material, life: 0, velocity: new Vector3() };
-  });
-  const fireTexture = softDot(textures, 'rgba(255,245,200,1)', 'rgba(255,120,30,0.85)');
-  const fires = Array.from({ length: 6 }, () => {
-    const material = keep(
-      owned,
-      new SpriteMaterial({ map: fireTexture, transparent: true, depthWrite: false, blending: AdditiveBlending }),
-    );
-    const sprite = new Sprite(material);
-    sprite.visible = false;
-    scene.add(sprite);
-    return { sprite, material, life: 0, radius: 1 };
-  });
-  const flames = Array.from({ length: 24 }, () => {
-    const material = keep(
-      owned,
-      new SpriteMaterial({ map: fireTexture, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }),
-    );
-    const sprite = new Sprite(material);
-    sprite.visible = false;
-    scene.add(sprite);
-    return { sprite, material, life: 0, total: 0.5, size: 1, drift: new Vector3() };
-  });
-  let nextFlame = 0;
-  const flash = new PointLight('#ffb35c', 0, 30, 1.6);
-  scene.add(flash);
-  let flashLife = 0;
-  let nextTracer = 0;
-  let nextPuff = 0;
-  let nextSpark = 0;
-  let nextFire = 0;
-  const from = new Vector3();
-  const to = new Vector3();
-
-  const puff = (at: Vec3, color: string, size: number, life = 0.35, rise = 0): void => {
-    const item = puffs[nextPuff % puffs.length];
-    nextPuff += 1;
-    if (!item) return;
-    item.sprite.position.set(at.x, at.y, at.z);
-    item.material.color.set(color);
-    item.material.opacity = 1;
-    item.size = size;
-    item.total = life;
-    item.life = life;
-    item.rise = rise;
-    item.sprite.scale.setScalar(size * 0.4);
-    item.sprite.visible = true;
+  let holeIndex = 0;
+  const cursors = new Map<Particle[], number>();
+  const next = <T>(list: T[], key: Particle[] | null): T | undefined => {
+    const index = key ? cursors.get(key) ?? 0 : 0;
+    if (key) cursors.set(key, (index + 1) % list.length);
+    return list[index];
   };
-
+  let tracerCursor = 0;
+  const spawn = (list: Particle[], x: number, y: number, z: number, size: number, life: number, grow: number, vx: number, vy: number, vz: number): void => {
+    const particle = next(list, list);
+    if (!particle) return;
+    particle.sprite.position.set(x, y, z);
+    particle.sprite.visible = true;
+    particle.size = size;
+    particle.grow = grow;
+    particle.life = life;
+    particle.total = life;
+    particle.velocity.set(vx, vy, vz);
+    particle.material.rotation = Math.random() * Math.PI * 2;
+  };
+  const step = (list: Particle[], dt: number): void => {
+    for (const particle of list) {
+      if (particle.life <= 0) continue;
+      particle.life -= dt;
+      if (particle.life <= 0) {
+        particle.sprite.visible = false;
+        continue;
+      }
+      const t = 1 - particle.life / particle.total;
+      particle.sprite.position.addScaledVector(particle.velocity, dt);
+      particle.velocity.y -= dt * 2;
+      particle.sprite.scale.setScalar(particle.size * (1 + particle.grow * t));
+      particle.material.opacity = 1 - t;
+    }
+  };
+  const normal = new Vector3();
   return {
-    tracer: (start, end, options) => {
-      const item = tracers[nextTracer % tracers.length];
-      nextTracer += 1;
-      if (!item) return;
-      from.set(start.x, start.y, start.z);
-      to.set(end.x, end.y, end.z);
-      item.mesh.position.copy(from);
-      item.mesh.lookAt(to);
-      item.mesh.scale.set(options?.width ?? 1, options?.width ?? 1, Math.max(0.1, from.distanceTo(to)));
-      item.material.color.set(options?.color ?? '#ffe7a0');
-      item.material.opacity = 0.9;
-      item.total = options?.life ?? 0.07;
-      item.life = item.total;
-      item.mesh.visible = true;
+    tracer: (fx, fy, fz, tx, ty, tz) => {
+      const tracer = tracers[tracerCursor];
+      tracerCursor = (tracerCursor + 1) % tracers.length;
+      if (!tracer) return;
+      const length = Math.hypot(tx - fx, ty - fy, tz - fz);
+      if (length < 1.5) return;
+      tracer.mesh.position.set(fx, fy, fz);
+      tracer.mesh.lookAt(tx, ty, tz);
+      tracer.mesh.scale.set(1, 1, length);
+      tracer.mesh.visible = true;
+      tracer.life = 0.06;
+      tracer.material.opacity = 0.85;
     },
-    puff: (at, color, size, life, rise) => {
-      puff(at, color, size, life, rise);
+    impact: (x, y, z, axis, sign) => {
+      normal.set(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0);
+      if (normal.lengthSq() === 0) normal.set(0, 1, 0);
+      spawn(dust, x + normal.x * 0.05, y + normal.y * 0.05, z + normal.z * 0.05, 0.22, 0.45, 2.2, normal.x * 0.8, normal.y * 0.8 + 0.4, normal.z * 0.8);
+      spawn(sparks, x, y, z, 0.08, 0.12, 0.5, normal.x * 2, normal.y * 2 + 1, normal.z * 2);
+      const hole = holes[holeIndex];
+      holeIndex = (holeIndex + 1) % holes.length;
+      if (!hole) return;
+      hole.position.set(x + normal.x * 0.004, y + normal.y * 0.004, z + normal.z * 0.004);
+      hole.lookAt(x + normal.x, y + normal.y, z + normal.z);
+      hole.rotateZ(Math.random() * Math.PI);
+      hole.updateMatrix();
+      hole.visible = true;
     },
-    flame: (at, size) => {
-      const item = flames[nextFlame % flames.length];
-      nextFlame += 1;
-      if (!item) return;
-      item.sprite.position.set(at.x + (Math.random() - 0.5) * size * 0.5, at.y, at.z + (Math.random() - 0.5) * size * 0.5);
-      item.drift.set((Math.random() - 0.5) * 0.4, 1.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4);
-      item.size = size * (0.7 + Math.random() * 0.5);
-      item.total = 0.45 + Math.random() * 0.25;
-      item.life = item.total;
-      item.material.color.setRGB(1.6, 0.9 + Math.random() * 0.25, 0.45);
-      item.sprite.visible = true;
+    blood: (x, y, z) => {
+      spawn(red, x, y, z, 0.18, 0.35, 1.6, 0, 0.3, 0);
     },
-    sparks: (at, normal, count = 8) => {
-      for (let index = 0; index < count; index++) {
-        const item = sparks[nextSpark % sparks.length];
-        nextSpark += 1;
-        if (!item) continue;
-        item.sprite.position.set(at.x, at.y, at.z);
-        item.velocity
-          .set(normal.x + (Math.random() - 0.5) * 1.4, normal.y + Math.random() * 0.8, normal.z + (Math.random() - 0.5) * 1.4)
-          .normalize()
-          .multiplyScalar(3 + Math.random() * 5);
-        item.life = 0.25 + Math.random() * 0.2;
-        item.material.opacity = 1;
-        item.sprite.visible = true;
-      }
-    },
-    explosion: (at, radius) => {
-      const fire = fires[nextFire % fires.length];
-      nextFire += 1;
-      if (fire) {
-        fire.sprite.position.set(at.x, at.y + radius * 0.2, at.z);
-        fire.radius = radius;
-        fire.life = 0.55;
-        fire.material.opacity = 1;
-        fire.sprite.visible = true;
-      }
-      for (let index = 0; index < 7; index++) {
-        puff(
-          {
-            x: at.x + (Math.random() - 0.5) * radius * 0.6,
-            y: at.y + Math.random() * radius * 0.4,
-            z: at.z + (Math.random() - 0.5) * radius * 0.6,
-          },
-          index < 2 ? '#3a3633' : '#6d6862',
-          radius * (1.2 + Math.random()),
-          1.6 + Math.random() * 0.8,
-          1.5,
-        );
-      }
-      flash.position.set(at.x, at.y + 1.5, at.z);
-      flash.intensity = 600 * Math.min(1.5, radius / 5);
-      flashLife = 0.35;
+    flash: (x, y, z) => {
+      spawn(flashes, x, y, z, 0.32, 0.05, 0.4, 0, 0, 0);
     },
     update: (dt) => {
-      for (const item of tracers) {
-        if (item.life <= 0) continue;
-        item.life -= dt;
-        const t = Math.max(0, item.life / item.total);
-        item.material.opacity = 0.9 * t;
-        if (item.life <= 0) item.mesh.visible = false;
+      for (const tracer of tracers) {
+        if (tracer.life <= 0) continue;
+        tracer.life -= dt;
+        tracer.material.opacity = Math.max(0, tracer.life / 0.06) * 0.85;
+        if (tracer.life <= 0) tracer.mesh.visible = false;
       }
-      for (const item of puffs) {
-        if (item.life <= 0) continue;
-        item.life -= dt;
-        const progress = 1 - Math.max(0, item.life) / item.total;
-        item.sprite.scale.setScalar(item.size * (0.4 + progress * 0.9));
-        item.sprite.position.y += item.rise * dt;
-        item.material.opacity = 1 - progress;
-        if (item.life <= 0) item.sprite.visible = false;
-      }
-      for (const item of sparks) {
-        if (item.life <= 0) continue;
-        item.life -= dt;
-        item.velocity.y -= 14 * dt;
-        item.sprite.position.addScaledVector(item.velocity, dt);
-        item.material.opacity = Math.min(1, item.life * 4);
-        if (item.life <= 0) item.sprite.visible = false;
-      }
-      for (const item of flames) {
-        if (item.life <= 0) continue;
-        item.life -= dt;
-        const progress = 1 - Math.max(0, item.life) / item.total;
-        item.sprite.position.addScaledVector(item.drift, dt);
-        item.sprite.scale.setScalar(item.size * (1 - progress * 0.55));
-        item.material.opacity = Math.min(1, (1 - progress) * 1.6);
-        if (item.life <= 0) item.sprite.visible = false;
-      }
-      for (const item of fires) {
-        if (item.life <= 0) continue;
-        item.life -= dt;
-        const progress = 1 - Math.max(0, item.life) / 0.55;
-        item.sprite.scale.setScalar(item.radius * (0.8 + progress * 1.6));
-        item.material.opacity = Math.max(0, 1 - progress * 1.1);
-        if (item.life <= 0) item.sprite.visible = false;
-      }
-      if (flashLife > 0) {
-        flashLife -= dt;
-        flash.intensity *= Math.exp(-dt * 10);
-        if (flashLife <= 0) flash.intensity = 0;
-      }
+      step(dust, dt);
+      step(sparks, dt);
+      step(red, dt);
+      step(flashes, dt);
     },
   };
 }

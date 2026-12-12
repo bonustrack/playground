@@ -1,0 +1,80 @@
+import { ticksOf } from '../sim/tick';
+
+export type MatchPhase =
+  | 'lobby'
+  | 'locked'
+  | 'loading'
+  | 'warmup'
+  | 'countdown'
+  | 'buy'
+  | 'live'
+  | 'objective'
+  | 'roundEnd'
+  | 'nextRound'
+  | 'ended'
+  | 'vote';
+
+export const PHASE_FLOW: Record<MatchPhase, readonly MatchPhase[]> = {
+  lobby: ['locked'],
+  locked: ['loading', 'lobby'],
+  loading: ['warmup', 'countdown', 'lobby'],
+  warmup: ['countdown', 'lobby'],
+  countdown: ['buy', 'live', 'lobby'],
+  buy: ['live', 'lobby'],
+  live: ['objective', 'roundEnd', 'ended', 'lobby'],
+  objective: ['roundEnd', 'lobby'],
+  roundEnd: ['nextRound', 'ended', 'lobby'],
+  nextRound: ['buy', 'lobby'],
+  ended: ['vote', 'lobby'],
+  vote: ['lobby'],
+};
+
+export function canMove(from: MatchPhase, to: MatchPhase): boolean {
+  return from === to || PHASE_FLOW[from].includes(to);
+}
+
+export interface ModeRules {
+  id: 'free';
+  name: string;
+  minPlayers: number;
+  maxPlayers: number;
+  lengthTicks: number;
+  killLimit: number;
+  respawnTicks: number;
+  countdownTicks: number;
+  resultsTicks: number;
+  loadTimeoutMs: number;
+}
+
+export const FREE_RUN: ModeRules = {
+  id: 'free',
+  name: 'Free Run',
+  minPlayers: 1,
+  maxPlayers: 8,
+  lengthTicks: ticksOf(4 * 60),
+  killLimit: 25,
+  respawnTicks: ticksOf(1.5),
+  countdownTicks: ticksOf(3),
+  resultsTicks: ticksOf(12),
+  loadTimeoutMs: 45_000,
+};
+
+export interface MatchConfig {
+  match: string;
+  host: string;
+  mode: 'free';
+  map: 'saltworks';
+  roster: readonly string[];
+  seed: number;
+  lengthTicks: number;
+  killLimit: number;
+}
+
+export function rosterSlot(config: MatchConfig, id: string): number {
+  return config.roster.indexOf(id);
+}
+
+export function firstSpawn(config: MatchConfig, id: string, count: number): number {
+  const slot = Math.max(0, rosterSlot(config, id));
+  return (slot * 5 + (config.seed % count)) % count;
+}

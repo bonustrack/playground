@@ -18,7 +18,6 @@ import {
   peak,
   pink,
   punch,
-  saturate,
   seconds,
   shape,
   sweep,
@@ -262,29 +261,6 @@ export function gunshot(gen: Gen, kind: GunClass): Channels {
   mix(out, tail(gen, p.length, p.roomTau, 3800, 1), gen, 0.004, p.room * 0.5);
   cycling(out, gen, kind);
   return normalize([fade(out, gen, 0, 0.04)], 0.95);
-}
-
-export function launcher(gen: Gen): Channels {
-  const out = seconds(gen, 2.2);
-  const blast = burst(gen, 0.4, 0.0003, 0.03);
-  sweep(blast, gen, 'lowpass', 6000, 700, 0.15, 0.8);
-  mix(out, blast, gen, 0, 1);
-  const boom = seconds(gen, 0.6);
-  glide(boom, gen, 0, 0.6, 150, 55, 1, [1, 0.3, 0.1], 0.3);
-  decay(boom, gen, 0.002, 0.09);
-  mix(out, boom, gen, 0, 1.2);
-  saturate(out, 2.6);
-  const motor = white(gen, 2);
-  sweep(motor, gen, 'bandpass', 3200, 700, 1.8, 0.9);
-  shape(motor, gen, [
-    [0, 0],
-    [0.04, 1],
-    [0.4, 0.75],
-    [1.9, 0],
-  ]);
-  mix(out, motor, gen, 0.01, 1.2);
-  mix(out, tail(gen, 2.2, 0.25, 2500, 1), gen, 0.005, 0.35);
-  return normalize([fade(out, gen, 0, 0.1)], 0.95);
 }
 
 export function distant(gen: Gen, weight: 'light' | 'heavy' | 'shotgun'): Channels {

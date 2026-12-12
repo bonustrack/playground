@@ -593,7 +593,7 @@ export function SidePanel({
       players: '1+',
       icon: IconGamepad,
       tint: '#ff8a3d',
-      detail: inCity.length === 0 ? 'Open world: drive, run and blast' : `${inCity.length} playing`,
+      detail: inCity.length === 0 ? 'Quick matches with your friends' : `${inCity.length} playing`,
       action: 'Play',
       people: inCity,
     },

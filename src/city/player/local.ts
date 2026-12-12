@@ -1,395 +1,279 @@
-import { callCache } from '../../history';
-import { BEAN_COLORS, recolorBean } from '../../race/visuals';
-import { isCityWeapon, type CityHitBy, type CityStateExtras } from '../packets';
-import { clamp, round } from '../core/math';
-import type { DamageSource, FeedEntry, GameContext, HitSphere, LocalPlayerState, PlayerService, System } from '../core/types';
-import { SEA_FROM } from '../world/layout';
-import { createAvatar, hitSpheres, placeAvatar, type AvatarParts } from './avatar';
-import { wearHair } from './facialhair';
+import type { GameContext } from '../core/context';
+import { FREE_RUN, firstSpawn, rosterSlot } from '../match/rules';
+import type { HitClaim } from '../match/ledger';
+import { STATE_FLAGS, type CityState, type HitPartName, type Outgoing, type ShotTrace } from '../packets';
+import { raycast } from '../sim/collision';
+import { refill, stepWeapon, traceShot, type ShotResult, type WeaponEvents } from '../sim/combat';
+import { traceBodyPart } from '../sim/hitboxes';
+import { isHeld, type InputFrame } from '../sim/input';
+import { DUCK_TICKS, stepMovement, type MoveEvents } from '../sim/movement';
+import { hash32, sequence } from '../sim/random';
+import { copyPlayerSim, createPlayerSim, type PlayerSim } from '../sim/state';
+import { HISTORY_TICKS, INTERP_TICKS } from '../sim/tick';
+import { toRadians } from '../sim/trig';
+import { damageFor, weaponIn } from '../weapons/specs';
+import type { Remotes } from './remotes';
+import { eyeOf } from './remotes';
 
-const MAX_HP = 100;
-export const PLAYER_RADIUS = 0.45;
-const STEP = 1 / 30;
-const WALK_SPEED = 6.5;
-const SPRINT_SPEED = 10.5;
-const GROUND_ACCEL = 45;
-const AIR_ACCEL = 10;
-const GRAVITY = -26;
-const JUMP_SPEED = 9;
-export const RESPAWN_MS = 4000;
-const SAFE_MS = 1500;
-const SEND_EVERY_MS = 66;
-const MOUSE_SENSITIVITY = 0.0022;
-const TOUCH_SENSITIVITY = 0.006;
-const PITCH_MIN = -0.85;
-const PITCH_MAX = 0.75;
-const chosenColors = callCache(new Map<string, string>());
-const SELF_VERBS: Partial<Record<CityHitBy, string>> = {
-  grenade: 'blew themselves up',
-  rocket: 'blew themselves up',
-  explosion: 'got caught in a blast',
-  fall: 'fell too far',
-  car: 'crashed out',
-};
-
-function pickColor(taken: Set<string>): string {
-  const free = BEAN_COLORS.filter((color) => !taken.has(color));
-  const pool = free.length > 0 ? free : BEAN_COLORS;
-  return pool[Math.floor(Math.random() * pool.length)] ?? BEAN_COLORS[0];
+interface HistoryEntry {
+  k: number;
+  x: number;
+  y: number;
+  z: number;
+  duck: number;
+  life: number;
+  alive: boolean;
 }
 
-export interface LocalPlayerDriver extends PlayerService {
-  parts: AvatarParts;
-  faceBox: [number, number, number] | null;
-  lookedAt: () => number;
+export interface TickResult {
+  move: MoveEvents;
+  weapon: WeaponEvents;
+  results: ShotResult[];
 }
 
-export function createLocalPlayerSystem(): System {
-  let ctx: GameContext;
-  let parts: AvatarParts;
-  let jumpQueued = false;
-  let sendClock = 0;
-  let lookedAt = 0;
-  let stride = 0;
-  let wasGrounded = true;
-  const speedFactors = new Map<string, number>();
-  const frozenBy = new Set<string>();
-  const extras: CityStateExtras = {};
-  const state: LocalPlayerState = {
-    x: 0,
-    y: 0,
-    z: 0,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    yaw: 0,
-    pitch: -0.08,
-    grounded: true,
-    hp: MAX_HP,
-    armor: 0,
-    downAt: 0,
-    fall: 0,
-    safeUntil: 0,
-    knockedBy: '',
-    car: -1,
-    kos: 0,
-    color: BEAN_COLORS[0],
-  };
-  const unsubscribes: (() => void)[] = [];
+export interface LocalPlayer {
+  sim: PlayerSim;
+  prev: PlayerSim;
+  frame: InputFrame | null;
+  deathTick: number;
+  killer: string | null;
+  aiming: boolean;
+  step: (tick: number, frame: InputFrame, live: boolean) => TickResult;
+  ensureSpawned: (tick: number) => void;
+  receiveHit: (shooter: string, hit: HitClaim, origin: readonly [number, number, number], direction: readonly [number, number, number]) => void;
+  stateFor: (tick: number) => Outgoing<CityState>;
+  dispose: () => void;
+}
 
-  const alive = (): boolean => state.downAt === 0;
+const HIT_WINDOW = 90;
+const HIT_FUTURE = 15;
+const ORIGIN_SLACK = 1.6;
+const PART_SLACK = 0.12;
+const MIN_FIRE_TICKS = 6;
+const FIRE_SLACK_TICKS = 2;
+const SHOOTER_AGE_TICKS = 30;
 
-  const feedEntry = (solo: boolean, by: string, byColor: string, name: string, color: string, weapon: CityHitBy): FeedEntry => {
-    if (solo) return { by: name, byColor: color, name, color, weapon, solo: true, verb: SELF_VERBS[weapon] ?? 'knocked themselves out' };
-    const verb = ctx.weapons.verb?.(weapon);
-    return { by, byColor, name, color, weapon, ...(verb ? { verb } : {}) };
-  };
+export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlayer {
+  const sim = createPlayerSim();
+  const prev = createPlayerSim();
+  const history: (HistoryEntry | undefined)[] = Array.from({ length: HISTORY_TICKS });
+  const pendingShots: ShotTrace[] = [];
+  let sentCrop = '';
+  let stateCount = 0;
+  let currentTick = 0;
 
-  const placeAt = (x: number, z: number, yaw: number): void => {
-    Object.assign(state, { x, z, y: ctx.world.floorAt(x, z, 50), vx: 0, vy: 0, vz: 0, yaw });
-  };
-
-  const knockOut = (source: DamageSource, now: number): void => {
-    const byName = source.byName ?? ctx.players.nameOf(source.by);
-    if (state.car >= 0) ctx.vehicles.exit();
-    state.downAt = now;
-    state.knockedBy = byName;
-    state.hp = 0;
-    ctx.audio.play('ko');
-    ctx.fx.puff({ x: state.x, y: state.y + 0.8, z: state.z }, '#ffffff', 2.4);
-    const me = ctx.me();
-    ctx.net.send({ t: 'ko', id: me.id, name: me.name.slice(0, 28), by: source.by, byName: byName.slice(0, 28), weapon: source.weapon });
-    ctx.hud.feed(feedEntry(source.by === me.id, byName, ctx.players.colorOf(source.by), me.name, state.color, source.weapon));
-    ctx.events.emit('player:down', { by: source.by, weapon: source.weapon });
-    ctx.events.emit('knockout', { victim: me.id, by: source.by, weapon: source.weapon });
-  };
-
-  const receive = (amount: number, source: DamageSource): void => {
-    const now = performance.now();
-    if (state.downAt || now < state.safeUntil || amount <= 0) return;
-    let damage = amount;
-    if (state.armor > 0 && source.weapon !== 'fall') {
-      const absorbed = Math.min(state.armor, damage * 0.65);
-      state.armor = Math.max(0, state.armor - absorbed);
-      damage -= absorbed;
-    }
-    state.hp = Math.max(0, state.hp - damage);
-    ctx.hud.hurt(damage, source.from);
-    ctx.audio.play('hurt');
-    if (source.weapon === 'car' && source.from) {
-      const dx = state.x - source.from.x;
-      const dz = state.z - source.from.z;
-      const length = Math.max(0.01, Math.hypot(dx, dz));
-      state.vx = (dx / length) * 11;
-      state.vz = (dz / length) * 11;
-      state.vy = 7;
-      state.grounded = false;
-    }
-    ctx.events.emit('player:hurt', { amount: damage, source });
-    if (state.hp <= 0) knockOut(source, now);
-  };
-
-  const respawn = (now: number): void => {
-    const spawns = ctx.world.layout.spawns;
-    let best = spawns[0] ?? { x: 0, z: 0, yaw: 0 };
-    let bestScore = -1;
-    for (const spot of spawns) {
-      let nearest = 400;
-      for (const remote of ctx.players.list())
-        nearest = Math.min(nearest, Math.hypot(remote.position.x - spot.x, remote.position.z - spot.z));
-      const score = nearest + Math.random() * 25;
-      if (score > bestScore) {
-        bestScore = score;
-        best = spot;
-      }
-    }
-    placeAt(best.x, best.z, best.yaw);
-    Object.assign(state, { pitch: -0.08, hp: MAX_HP, armor: 0, downAt: 0, fall: 0, safeUntil: now + SAFE_MS, knockedBy: '' });
-    ctx.weapons.reset();
-    ctx.audio.play('respawn');
-    ctx.events.emit('player:spawn', { x: state.x, z: state.z });
-  };
-
-  const walk = (dt: number, forward: number, right: number, sprint: boolean): void => {
-    const fx = -Math.sin(state.yaw);
-    const fz = -Math.cos(state.yaw);
-    const rx = Math.cos(state.yaw);
-    const rz = -Math.sin(state.yaw);
-    let wx = fx * forward + rx * right;
-    let wz = fz * forward + rz * right;
-    const length = Math.hypot(wx, wz);
-    if (length > 1) {
-      wx /= length;
-      wz /= length;
-    }
-    let factor = state.x > SEA_FROM && state.y < -0.05 && state.y > -2 ? Math.max(0.45, 1 + state.y * 0.6) : 1;
-    for (const value of speedFactors.values()) factor *= value;
-    const frozen = frozenBy.size > 0;
-    const speed = state.downAt || frozen ? 0 : (sprint ? SPRINT_SPEED : WALK_SPEED) * factor;
-    const dvx = wx * speed - state.vx;
-    const dvz = wz * speed - state.vz;
-    const change = Math.hypot(dvx, dvz);
-    const step = (state.grounded ? GROUND_ACCEL : AIR_ACCEL) * dt;
-    const scale = change > step ? step / change : 1;
-    state.vx += dvx * scale;
-    state.vz += dvz * scale;
-    if (jumpQueued && state.grounded && !state.downAt && !frozen) {
-      state.vy = JUMP_SPEED;
-      state.grounded = false;
-      ctx.audio.play('jump', { volume: 0.7 });
-    }
-    jumpQueued = false;
-    const moved = ctx.world.collide(state.x + state.vx * dt, state.z + state.vz * dt, PLAYER_RADIUS, { y: state.y });
-    state.x = moved.x;
-    state.z = moved.z;
-    const floor = ctx.world.floorAt(state.x, state.z, state.y);
-    state.vy += GRAVITY * dt;
-    state.y += state.vy * dt;
-    if (state.y <= floor) {
-      if (!state.grounded && state.vy < -6)
-        ctx.audio.play('land', { surface: ctx.world.surfaceAt(state.x, state.z, floor), volume: Math.min(1, -state.vy / 18) });
-      state.y = floor;
-      state.vy = 0;
-      state.grounded = true;
-    } else if (state.grounded && state.y - floor < 0.3 && state.vy <= 0) {
-      state.y = floor;
-      state.vy = 0;
-    } else state.grounded = false;
-  };
-
-  const sendState = (): void => {
-    const me = ctx.me();
-    const car = ctx.vehicles.mine();
-    const moving = Math.hypot(state.vx, state.vz) > 0.8;
-    const anim = state.downAt ? 'down' : car ? 'drive' : !state.grounded ? 'jump' : moving ? 'run' : 'idle';
-    const face = service.faceBox;
-    const weapon = ctx.weapons.current;
-    ctx.net.send({
-      t: 'state',
-      id: me.id,
-      name: me.name.slice(0, 28),
-      color: state.color,
-      x: round(state.x, 100),
-      y: round(state.y, 100),
-      z: round(state.z, 100),
-      yaw: round(state.yaw, 1000),
-      pitch: round(state.pitch, 1000),
-      vx: round(state.vx, 100),
-      vz: round(state.vz, 100),
-      hp: Math.round(state.hp),
-      weapon: isCityWeapon(weapon) ? weapon : 'pistol',
-      anim,
-      ...(car && car.networked
-        ? { car: car.id, carX: round(car.x, 100), carZ: round(car.z, 100), carYaw: round(car.yaw, 1000), carSpeed: round(car.speed, 100) }
-        : {}),
-      ...(face ? { face } : {}),
-      kos: state.kos,
-      ...(state.armor > 0 ? { armor: Math.round(state.armor) } : {}),
-      ...extras,
+  const spawnAt = (tick: number, index: number, announce: boolean): void => {
+    const spawn = ctx.map.spawns[index] ?? ctx.map.spawns[0];
+    if (!spawn) return;
+    const life = sim.life + 1;
+    Object.assign(sim, {
+      x: spawn.x,
+      y: spawn.y,
+      z: spawn.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: spawn.yaw,
+      pitch: 0,
+      duck: 0,
+      crouched: false,
+      grounded: true,
+      alive: true,
+      health: 100,
+      life,
+      slot: 1,
+      nextFireTick: tick,
+      reloadUntil: 0,
+      switchUntil: tick + 20,
+      shotSeq: 0,
+      spray: 0,
+      stride: 0,
+      airTicks: 0,
     });
+    refill(sim);
+    copyPlayerSim(sim, prev);
+    ctx.input.setView(toRadians(spawn.yaw), 0);
+    ctx.input.setSlot(1);
+    local.killer = null;
+    pendingShots.length = 0;
+    if (!announce) return;
+    ctx.ledger.recordSpawn(ctx.myId, { k: tick, l: life, at: index }, ctx.map.spawns.length);
+    ctx.session.net.send({ t: 'spawn', m: ctx.config.match, k: tick, l: life, at: index });
+    ctx.audio.respawn();
   };
 
-  const service: LocalPlayerDriver = {
-    get id() {
-      return ctx.me().id;
-    },
-    state,
-    get rig() {
-      return parts.avatar.rig;
-    },
-    extras,
-    alive,
-    heal: (amount) => {
-      if (!alive()) return;
-      state.hp = clamp(state.hp + amount, 0, MAX_HP);
-    },
-    addArmor: (amount) => {
-      state.armor = clamp(state.armor + amount, 0, 100);
-    },
-    teleport: (x, z, yaw = state.yaw, y) => {
-      if (state.car >= 0) ctx.vehicles.exit();
-      placeAt(x, z, yaw);
-      if (y !== undefined) state.y = y;
-    },
-    setSpeedFactor: (owner, factor) => {
-      if (factor === null) speedFactors.delete(owner);
-      else speedFactors.set(owner, factor);
-    },
-    setFrozen: (owner, frozen) => {
-      if (frozen) frozenBy.add(owner);
-      else frozenBy.delete(owner);
-    },
-    get parts() {
-      return parts;
-    },
-    faceBox: null,
-    lookedAt: () => lookedAt,
+  const chooseSpawn = (tick: number): number => {
+    const enemies = remotes.targets(tick - INTERP_TICKS);
+    const jitter = sequence(hash32(ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, ctx.myId)), sim.life, tick));
+    let best = 0;
+    let bestScore = -Infinity;
+    for (const [index, spawn] of ctx.map.spawns.entries()) {
+      let nearest = 200;
+      for (const enemy of enemies) nearest = Math.min(nearest, Math.hypot(enemy.pose.x - spawn.x, enemy.pose.z - spawn.z));
+      const own = Math.hypot(spawn.x - sim.x, spawn.z - sim.z) < 6 ? -40 : 0;
+      const score = nearest + own + jitter() * 8;
+      if (score > bestScore) {
+        best = index;
+        bestScore = score;
+      }
+    }
+    return best;
   };
 
-  return {
-    name: 'player',
-    init: (context) => {
-      ctx = context;
-      const me = ctx.me();
-      state.color = chosenColors.get(ctx.roomId) ?? pickColor(new Set());
-      chosenColors.set(ctx.roomId, state.color);
-      parts = createAvatar(ctx.owned, me.id, state.color, null, true);
-      ctx.three.scene.add(parts.avatar.rig.root, parts.stars);
-      ctx.provide('player', service);
-      const spawns = ctx.world.layout.spawns;
-      const first = spawns[Math.floor(Math.random() * spawns.length)] ?? { x: 0, z: 0, yaw: 0 };
-      placeAt(first.x, first.z, first.yaw);
-      unsubscribes.push(
-        ctx.damage.register({
-          id: me.id,
-          kind: 'me',
-          alive,
-          spheres: (out: HitSphere[]) => {
-            out.push(...hitSpheres(state.x, state.y, state.z, state.fall));
-          },
-          receive,
-        }),
-        ctx.input.on('jump', () => {
-          if (state.car < 0) jumpQueued = true;
-        }),
-        ctx.net.on('state', (packet) => {
-          if (packet.color === state.color && packet.id < ctx.me().id) {
-            const taken = new Set([...ctx.players.list()].map((remote) => remote.state.color));
-            taken.add(packet.color);
-            state.color = pickColor(taken);
-            chosenColors.set(ctx.roomId, state.color);
-            recolorBean(parts.avatar.rig, state.color);
-          }
-        }),
-        ctx.net.on('ko', (packet) => {
-          ctx.hud.feed(
-            feedEntry(
-              packet.by === packet.id,
-              packet.byName,
-              ctx.players.colorOf(packet.by),
-              packet.name,
-              ctx.players.colorOf(packet.id),
-              packet.weapon ?? 'pistol',
-            ),
-          );
-          if (packet.by === ctx.me().id) {
-            state.kos += 1;
-            ctx.hud.toast(packet.weapon === 'car' ? `You ran over ${packet.name}` : `You knocked out ${packet.name}`, {
-              tone: 'good',
-              ms: 4000,
-            });
-            ctx.hud.hitMarker('kill');
-            ctx.audio.play('kill', { volume: 0.6 });
-          }
-          ctx.events.emit('knockout', { victim: packet.id, by: packet.by, weapon: packet.weapon ?? 'pistol' });
-          const victim = ctx.players.get(packet.id);
-          if (victim) ctx.fx.puff({ x: victim.position.x, y: victim.position.y + 0.8, z: victim.position.z }, '#ffffff', 2.4);
-        }),
-      );
-      ctx.expose('me', () => ({ ...state, weapon: ctx.weapons.current, ammo: ctx.weapons.ammo }));
-      ctx.expose('teleport', (x: number, z: number, yaw = state.yaw, y?: number) => {
-        service.teleport(x, z, yaw, y);
-      });
-      ctx.expose('myFace', () => parts.avatar.rig.face.shown);
-      sendState();
-    },
-    update: (dt) => {
-      const now = ctx.clock.now;
-      const look = ctx.input.takeLook();
-      if (look.dx !== 0 || look.dy !== 0) {
-        const settings = ctx.settings.get();
-        const sensitivity = (look.touch ? TOUCH_SENSITIVITY : MOUSE_SENSITIVITY) * settings.sensitivity;
-        const zoom = ctx.camera.camera.fov / settings.fov;
-        state.yaw -= look.dx * sensitivity * zoom;
-        state.pitch = clamp(state.pitch - look.dy * sensitivity * zoom * (settings.invertY ? -1 : 1), PITCH_MIN, PITCH_MAX);
-        lookedAt = now;
+  const die = (tick: number, by: string, byLife: number, seq: number, weapon: number, part: HitPartName | ''): void => {
+    if (!sim.alive || tick < 0) return;
+    sim.alive = false;
+    sim.health = 0;
+    local.deathTick = tick;
+    local.killer = by || null;
+    ctx.ledger.recordDeath(ctx.myId, { k: tick, l: sim.life, by, bl: byLife, seq, w: weapon, part });
+    ctx.session.net.send({ t: 'die', m: ctx.config.match, k: tick, l: sim.life, by, bl: byLife, seq, w: weapon, part });
+  };
+
+  const ensureSpawned = (tick: number): void => {
+    if (sim.life === 0) spawnAt(tick, firstSpawn(ctx.ledger.config, ctx.myId, ctx.map.spawns.length), false);
+  };
+
+  const step = (tick: number, frame: InputFrame, live: boolean): TickResult => {
+    currentTick = tick;
+    copyPlayerSim(sim, prev);
+    local.frame = frame;
+    const frozen = !live;
+    const spec = weaponIn(sim.slot);
+    const move = stepMovement(ctx.world, sim, frame, spec.speed, frozen);
+    const weapon = stepWeapon(sim, frame, tick, ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, ctx.myId)), frozen);
+    local.aiming = sim.alive && isHeld(frame, 'alt') && sim.reloadUntil === 0;
+    const results: ShotResult[] = [];
+    if (weapon.shots.length > 0) {
+      const targets = remotes.targets(tick - INTERP_TICKS);
+      for (const shot of weapon.shots) {
+        const result = traceShot(ctx.world, shot, targets);
+        results.push(result);
+        pendingShots.push([shot.seq, Math.round(result.x * 1000), Math.round(result.y * 1000), Math.round(result.z * 1000), result.target ? 1 : 0]);
+        while (pendingShots.length > 4) pendingShots.shift();
+        if (!result.target || !result.part) continue;
+        const target = ctx.ledger.players.get(result.target);
+        if (!target) continue;
+        const hit = {
+          m: ctx.config.match,
+          k: tick,
+          l: sim.life,
+          seq: shot.seq,
+          w: shot.slot,
+          to: result.target,
+          tl: target.life,
+          part: result.part,
+          o: [Math.round(shot.ox * 1000), Math.round(shot.oy * 1000), Math.round(shot.oz * 1000)] as [number, number, number],
+          d: [Math.round(shot.dir.x * 10000), Math.round(shot.dir.y * 10000), Math.round(shot.dir.z * 10000)] as [number, number, number],
+        };
+        ctx.ledger.recordHit(ctx.myId, hit);
+        ctx.session.net.send({ t: 'hit', ...hit });
       }
-      if (state.downAt && now - state.downAt > RESPAWN_MS) respawn(now);
-      state.fall += ((state.downAt ? 1 : 0) - state.fall) * Math.min(1, dt * 9);
-      if (state.car < 0) {
-        const move = ctx.input.move();
-        const steps = Math.ceil(dt / STEP);
-        const sprint = ctx.input.held('sprint') && !ctx.weapons.isAiming();
-        for (let step = 0; step < steps; step++) walk(dt / steps, state.downAt ? 0 : move.forward, state.downAt ? 0 : move.right, sprint);
-        const speed = Math.hypot(state.vx, state.vz);
-        if (state.grounded && speed > 1.2 && !state.downAt) {
-          stride += speed * dt;
-          const every = speed > 8 ? 1.05 : 0.78;
-          if (stride > every) {
-            stride = 0;
-            ctx.audio.play('footstep', { surface: ctx.world.surfaceAt(state.x, state.z, state.y), volume: speed > 8 ? 0.9 : 0.6 });
-          }
-        }
-        if (state.grounded && !wasGrounded) stride = 0;
-        wasGrounded = state.grounded;
-      } else jumpQueued = false;
-      sendClock += dt * 1000;
-      if (sendClock >= SEND_EVERY_MS) {
-        sendClock = Math.min(sendClock - SEND_EVERY_MS, SEND_EVERY_MS);
-        sendState();
+    }
+    const index = ((tick % HISTORY_TICKS) + HISTORY_TICKS) % HISTORY_TICKS;
+    history[index] = { k: tick, x: sim.x, y: sim.y, z: sim.z, duck: sim.duck, life: sim.life, alive: sim.alive };
+    if (sim.alive && sim.y < ctx.map.floor) die(tick, '', 0, 0, 0, '');
+    if (!sim.alive && sim.life > 0 && live && tick >= local.deathTick + FREE_RUN.respawnTicks) spawnAt(tick, chooseSpawn(tick), true);
+    return { move, weapon, results };
+  };
+
+  const lastHits = new Map<string, { life: number; seq: number; k: number }>();
+
+  const showRemoteHit = (hit: HitClaim): void => {
+    const shown = remotes.at(hit.to, ctx.tick() - INTERP_TICKS);
+    if (shown && ctx.ledger.players.get(hit.to)?.alive) ctx.fx.blood(shown.x, shown.y + (hit.part === 'head' ? 1.65 : hit.part === 'body' ? 1.2 : 0.6), shown.z);
+  };
+
+  const receiveHit = (shooter: string, hit: HitClaim, origin: readonly [number, number, number], direction: readonly [number, number, number]): void => {
+    if (hit.to !== ctx.myId) {
+      showRemoteHit(hit);
+      return;
+    }
+    const tick = currentTick;
+    if (!ctx.live() || !sim.alive || hit.tl !== sim.life || hit.k < 0 || hit.k > ctx.session.endTick()) return;
+    if (hit.k < tick - HIT_WINDOW || hit.k > tick + HIT_FUTURE) return;
+    const previous = lastHits.get(shooter);
+    if (previous && previous.life === hit.l && hit.k - previous.k < (hit.seq - previous.seq) * MIN_FIRE_TICKS - FIRE_SLACK_TICKS) return;
+    const spec = weaponIn(hit.w === 2 ? 2 : 1);
+    const ox = origin[0] / 1000;
+    const oy = origin[1] / 1000;
+    const oz = origin[2] / 1000;
+    const length = Math.hypot(direction[0], direction[1], direction[2]) / 10000;
+    if (length < 0.95 || length > 1.05) return;
+    const dx = direction[0] / 10000 / length;
+    const dy = direction[1] / 10000 / length;
+    const dz = direction[2] / 10000 / length;
+    const seen = remotes.at(shooter, hit.k);
+    if (!seen || seen.life !== hit.l || Math.abs(seen.k - hit.k) > SHOOTER_AGE_TICKS || seen.slot !== hit.w) return;
+    const eye = eyeOf(seen);
+    if (Math.hypot(eye.x - ox, eye.y - oy, eye.z - oz) > ORIGIN_SLACK + Math.hypot(seen.vx, seen.vz) * 0.15) return;
+    let distance: number | null = null;
+    for (let back = -2; back <= INTERP_TICKS + 30; back++) {
+      const entry = history[(((hit.k - back) % HISTORY_TICKS) + HISTORY_TICKS) % HISTORY_TICKS];
+      if (!entry || entry.k !== hit.k - back || !entry.alive || entry.life !== sim.life) continue;
+      const t = traceBodyPart(entry, hit.part, ox, oy, oz, dx, dy, dz, spec.range, PART_SLACK);
+      if (t !== null) {
+        distance = t;
+        break;
       }
-    },
-    lateUpdate: (dt) => {
-      const car = ctx.vehicles.mine();
-      const avatar = parts.avatar;
-      avatar.weapon = ctx.weapons.current;
-      avatar.pitch = state.pitch;
-      avatar.aiming = ctx.weapons.isAiming();
-      avatar.mode = car ? 'drive' : state.downAt ? 'none' : 'aim';
-      placeAvatar(parts, ctx.weapons.holdOf(avatar.weapon), {
-        x: state.x,
-        y: state.y,
-        z: state.z,
-        yaw: car ? car.yaw : state.yaw,
-        fall: state.fall,
-        speed: car ? 0 : Math.hypot(state.vx, state.vz),
-        airborne: !state.grounded && !car,
-        dt,
-      });
-      wearHair(ctx.owned, parts.avatar.rig, extras.beard ?? 0);
-    },
+    }
+    if (distance === null) return;
+    const wall = raycast(ctx.world, ox, oy, oz, dx, dy, dz, distance);
+    if (wall && wall.t < distance - 0.3) return;
+    lastHits.set(shooter, { life: hit.l, seq: hit.seq, k: hit.k });
+    const damage = damageFor(spec, hit.part, distance);
+    sim.health = Math.max(0, sim.health - damage);
+    const toShooter = Math.atan2(-(ox - sim.x), -(oz - sim.z));
+    ctx.hud.patch({ hurtKey: ctx.hud.get().hurtKey + 1, hurtAngle: toShooter - toRadians(sim.yaw) });
+    ctx.audio.hurt();
+    if (sim.health <= 0) die(tick, shooter, hit.l, hit.seq, hit.w, hit.part);
+  };
+
+  const stateFor = (tick: number): Outgoing<CityState> => {
+    stateCount += 1;
+    const crop = ctx.faces.myCrop();
+    const cropKey = crop ? crop.join(',') : '';
+    const sendCrop = crop !== null && (cropKey !== sentCrop || stateCount % 20 === 0);
+    if (sendCrop) sentCrop = cropKey;
+    const flags =
+      (sim.crouched ? STATE_FLAGS.crouched : 0) |
+      (sim.grounded ? STATE_FLAGS.grounded : 0) |
+      (local.frame && isHeld(local.frame, 'walk') ? STATE_FLAGS.walking : 0) |
+      (local.aiming ? STATE_FLAGS.aiming : 0) |
+      (sim.reloadUntil > 0 ? STATE_FLAGS.reloading : 0) |
+      (tick < sim.switchUntil ? STATE_FLAGS.switching : 0);
+    const shots = pendingShots.splice(0, pendingShots.length);
+    return {
+      t: 'st',
+      m: ctx.config.match,
+      k: tick,
+      l: sim.life,
+      p: [Math.round(sim.x * 1000), Math.round(sim.y * 1000), Math.round(sim.z * 1000)],
+      u: [Math.round(sim.vx * 1000), Math.round(sim.vy * 1000), Math.round(sim.vz * 1000)],
+      a: [sim.yaw, sim.pitch],
+      f: flags,
+      w: sim.slot,
+      d: Math.min(DUCK_TICKS, sim.duck),
+      ...(shots.length > 0 ? { s: shots } : {}),
+      ...(sendCrop && crop ? { c: crop } : {}),
+    };
+  };
+
+  const local: LocalPlayer = {
+    sim,
+    prev,
+    frame: null,
+    deathTick: -Infinity,
+    killer: null,
+    aiming: false,
+    step,
+    ensureSpawned,
+    receiveHit,
+    stateFor,
     dispose: () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
+      pendingShots.length = 0;
+      lastHits.clear();
     },
   };
+  return local;
 }

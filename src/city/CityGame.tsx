@@ -1,14 +1,17 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { FaceInput } from '../race/faces';
 import { POINTER_CAN_HOVER } from '../ui';
-import { startEngine, type Engine, type LoadingState } from './core/engine';
-import { useStore, type Store } from './core/store';
-import type { CityPerson } from './core/types';
+import type { Engine } from './core/engine';
+import { createSettingsStore } from './core/settings';
+import { useStore } from './core/store';
+import { createSession, type Person, type Session } from './match/session';
 import type { CityPacket } from './packets';
-import { CityUi } from './ui/CityUi';
-import { HUD_FONT, HUD_HEAD, HudTheme } from './ui/styles';
+import type { CityUi as CityUiView } from './ui/CityUi';
+import { LoadingView } from './ui/Loading';
+import { Lobby, LobbySkeleton } from './ui/Lobby';
+import { HudTheme } from './ui/styles';
 
-export type { CityPerson } from './core/types';
+export type CityPerson = Person;
 
 export interface CityGameProps {
   roomId: string;
@@ -20,110 +23,99 @@ export interface CityGameProps {
 }
 
 const COMPACT = !POINTER_CAN_HOVER;
-const LOADING_ART = './city/loading.jpg';
-const IDLE_LOADING: LoadingState = { progress: 0, label: 'Building the city' };
-const IDLE_STORE: Store<LoadingState> = {
-  get: () => IDLE_LOADING,
-  set: () => undefined,
-  patch: () => undefined,
-  subscribe: () => () => undefined,
-};
+const IN_MATCH = new Set(['locked', 'loading', 'warmup', 'countdown', 'buy', 'live', 'objective', 'roundEnd', 'nextRound', 'ended', 'vote']);
 
-function LoadingView({ loading }: { loading: Store<LoadingState> | null }): React.ReactElement {
-  const [artReady, setArtReady] = useState(false);
-  const state = useStore(loading ?? IDLE_STORE);
+function Match({
+  session,
+  faces,
+  readFaces,
+  settings,
+  onLeave,
+}: {
+  session: Session;
+  faces: Record<string, FaceInput>;
+  readFaces: () => Record<string, FaceInput>;
+  settings: ReturnType<typeof createSettingsStore>;
+  onLeave: () => void;
+}): React.ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [engine, setEngine] = useState<Engine | null>(null);
+  const [CityUi, setCityUi] = useState<typeof CityUiView | null>(null);
+  const [progress, setProgress] = useState({ fraction: 0.1, label: 'Loading the match' });
+  const [failed, setFailed] = useState(false);
+  const phase = useStore(session.store, (state) => state.phase);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let alive = true;
+    let started: Engine | null = null;
+    void Promise.all([import('./core/engine'), import('./ui/CityUi')])
+      .then(([{ startEngine }, ui]) => {
+        if (!alive) return;
+        setCityUi(() => ui.CityUi);
+        started = startEngine({
+          session,
+          canvas,
+          compact: COMPACT,
+          faces: readFaces,
+          settings,
+          onProgress: (fraction, label) => {
+            if (alive) setProgress({ fraction, label });
+          },
+        });
+        if (!started) {
+          setFailed(true);
+          return;
+        }
+        setEngine(started);
+        started.ready.then(
+          () => {
+            if (alive) session.reportLoaded();
+          },
+          () => {
+            if (alive) setFailed(true);
+          },
+        );
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+      started?.dispose();
+    };
+  }, [session, readFaces, settings]);
+
+  useEffect(() => {
+    if (failed) session.backToLobby();
+  }, [failed, session]);
+
+  const playing = engine !== null && CityUi !== null && (phase === 'countdown' || phase === 'live' || phase === 'ended');
   return (
-    <div
-      role="status"
-      aria-label="Loading Sunset City"
-      style={{
-        position: 'absolute',
-        inset: 0,
-        overflow: 'hidden',
-        background: 'linear-gradient(180deg, #1b2438 0%, #3a2b3f 55%, #7a4a3a 100%)',
-      }}
-    >
-      <img
-        src={LOADING_ART}
-        alt=""
-        decoding="async"
-        onLoad={() => {
-          setArtReady(true);
+    <>
+      <canvas
+        ref={canvasRef}
+        aria-label="Saltworks"
+        onClick={() => {
+          engine?.input.lock();
         }}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          opacity: artReady ? 1 : 0,
-          transform: artReady ? 'scale(1)' : 'scale(1.04)',
-          transition: 'opacity 700ms ease-out, transform 6s ease-out',
-        }}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair', visibility: playing ? 'visible' : 'hidden' }}
       />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background: 'linear-gradient(180deg, rgba(8, 10, 18, 0.15) 0%, rgba(8, 10, 18, 0.1) 45%, rgba(8, 10, 18, 0.78) 100%)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: COMPACT ? 56 : 48,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 10,
-          padding: '0 24px',
-        }}
-      >
-        <span style={{ fontFamily: HUD_HEAD, fontSize: COMPACT ? 30 : 40, color: '#ffffff', letterSpacing: 0.3 }}>Sunset City</span>
-        <span style={{ fontFamily: HUD_FONT, fontSize: 15, color: 'rgba(255, 255, 255, 0.82)', textAlign: 'center' }}>
-          Cars, guns, cops and your friends, all in one city.
-        </span>
-        <div
-          role="progressbar"
-          aria-label={state.label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(state.progress * 100)}
-          style={{
-            marginTop: 8,
-            width: 'min(320px, 70%)',
-            height: 4,
-            borderRadius: 2,
-            backgroundColor: 'rgba(255, 255, 255, 0.24)',
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              width: `${Math.round(state.progress * 100)}%`,
-              height: '100%',
-              borderRadius: 2,
-              backgroundColor: '#ffffff',
-              transition: 'width 400ms ease-out',
-            }}
-          />
-        </div>
-        <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: 'rgba(255, 255, 255, 0.7)' }}>{state.label}</span>
-      </div>
-    </div>
+      {playing && engine && CityUi ? <CityUi session={session} engine={engine} settings={settings} faces={faces} compact={COMPACT} onLeave={onLeave} /> : null}
+      {playing ? null : <LoadingView progress={progress.fraction} label={phase === 'loading' && progress.fraction >= 1 ? 'Waiting for the other players' : progress.label} compact={COMPACT} />}
+    </>
   );
 }
 
 function CityGame({ roomId, me, faces, subscribe, onSend, onLeave }: CityGameProps): React.ReactElement {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const meRef = useRef(me);
   const facesRef = useRef(faces);
   const sendRef = useRef(onSend);
-  const [engine, setEngine] = useState<Engine | null>(null);
-  const [ready, setReady] = useState(false);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [settings] = useState(createSettingsStore);
+  const [readFaces] = useState(() => () => facesRef.current);
 
   useEffect(() => {
     meRef.current = me;
@@ -132,66 +124,54 @@ function CityGame({ roomId, me, faces, subscribe, onSend, onLeave }: CityGamePro
   }, [faces, me, onSend]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const root = rootRef.current;
-    if (!canvas || !root) return;
-    const started = startEngine({
-      roomId,
-      canvas,
-      root,
-      compact: COMPACT,
+    const created = createSession({
       me: () => meRef.current,
-      faces: () => facesRef.current,
       send: (packet) => {
         sendRef.current(packet);
       },
       subscribe,
     });
-    if (!started) return;
-    let alive = true;
-    setEngine(started);
-    void started.ready.then(() => {
-      if (alive) setReady(true);
-    });
+    setSession(created);
     return () => {
-      alive = false;
-      started.dispose();
-      setEngine(null);
-      setReady(false);
+      created.dispose();
+      setSession(null);
     };
   }, [roomId, subscribe]);
 
   return (
     <div
-      ref={rootRef}
+      ref={setRoot}
       role="application"
       aria-label="Sunset City"
       data-city-player={me.id}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 27,
-        userSelect: 'none',
-        touchAction: 'none',
-        overflow: 'hidden',
-        backgroundColor: '#000000',
-      }}
+      style={{ position: 'fixed', inset: 0, zIndex: 27, userSelect: 'none', touchAction: 'none', overflow: 'hidden', backgroundColor: '#000000' }}
     >
-      <canvas
-        ref={canvasRef}
-        onClick={() => {
-          engine?.ctx.input.lock();
-        }}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
-      />
-      {ready && engine ? (
-        <HudTheme>
-          <CityUi ctx={engine.ctx} stores={engine.stores} compact={COMPACT} onLeave={onLeave} />
-        </HudTheme>
-      ) : null}
-      {ready ? null : <LoadingView loading={engine?.loading ?? null} />}
+      <HudTheme>{session && root ? <Screens session={session} root={root} faces={faces} readFaces={readFaces} settings={settings} onLeave={onLeave} /> : null}</HudTheme>
     </div>
   );
+}
+
+function Screens({
+  session,
+  root,
+  faces,
+  readFaces,
+  settings,
+  onLeave,
+}: {
+  session: Session;
+  root: HTMLElement;
+  faces: Record<string, FaceInput>;
+  readFaces: () => Record<string, FaceInput>;
+  settings: ReturnType<typeof createSettingsStore>;
+  onLeave: () => void;
+}): React.ReactElement {
+  const discovering = useStore(session.store, (state) => state.discovering);
+  const phase = useStore(session.store, (state) => state.phase);
+  const match = useStore(session.store, (state) => state.config?.match ?? '');
+  if (discovering) return <LobbySkeleton root={root} />;
+  if (IN_MATCH.has(phase) && match) return <Match key={match} session={session} faces={faces} readFaces={readFaces} settings={settings} onLeave={onLeave} />;
+  return <Lobby session={session} faces={faces} root={root} compact={COMPACT} onLeave={onLeave} />;
 }
 
 export default memo(CityGame);

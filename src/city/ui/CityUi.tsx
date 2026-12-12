@@ -1,54 +1,81 @@
-import { POINTER_CAN_HOVER } from '../../ui';
-import type { HudStores } from '../core/hud';
-import { useStore } from '../core/store';
-import type { GameContext } from '../core/types';
-import { FullMap } from './FullMap';
+import { useEffect, useState } from 'react';
+import type { FaceInput } from '../../race/faces';
+import type { Engine } from '../core/engine';
+import type { CitySettings } from '../core/settings';
+import { useStore, type Store } from '../core/store';
+import { FREE_RUN } from '../match/rules';
+import type { Session } from '../match/session';
 import { Hud } from './Hud';
-import { CAR_HINT, FOOT_HINT, PauseMenu, Scoreboard, SettingsPanel } from './Menus';
-import { Minimap } from './Minimap';
-import { useHudLook } from './styles';
+import { PauseMenu } from './Pause';
+import { Results, Scoreboard } from './Scoreboard';
 import { TouchControls } from './TouchControls';
 
+function useResultsCountdown(session: Session, active: boolean): number {
+  const read = (): number => Math.max(0, Math.ceil((session.endTick() + FREE_RUN.resultsTicks - session.matchTick(performance.now())) / 60));
+  const [left, setLeft] = useState(read);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => {
+      setLeft(Math.max(0, Math.ceil((session.endTick() + FREE_RUN.resultsTicks - session.matchTick(performance.now())) / 60)));
+    }, 250);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [session, active]);
+  return left;
+}
+
 export function CityUi({
-  ctx,
-  stores,
+  session,
+  engine,
+  settings,
+  faces,
   compact,
   onLeave,
 }: {
-  ctx: GameContext;
-  stores: HudStores;
+  session: Session;
+  engine: Engine;
+  settings: Store<CitySettings>;
+  faces: Record<string, FaceInput>;
   compact: boolean;
   onLeave: () => void;
 }): React.ReactElement {
-  const look = useHudLook();
-  const ui = useStore(ctx.ui);
-  const mapOpen = useStore(ctx.map.store, (state) => state.open);
-  const inCar = useStore(ctx.hudState, (state) => state.inCar);
-  const showScores = ui.tabHeld || ui.scoresOpen;
+  const phase = useStore(session.store, (state) => state.phase);
+  const locked = useStore(engine.hud, (state) => state.locked);
+  const held = useStore(engine.hud, (state) => state.scoresHeld);
+  const [menu, setMenu] = useState(false);
+  const [scores, setScores] = useState(false);
+  const ended = phase === 'ended';
+  const paused = !ended && (compact ? menu : !locked);
+  const secondsLeft = useResultsCountdown(session, ended);
   return (
     <>
-      <Hud ctx={ctx} stores={stores} compact={compact} />
-      {mapOpen ? null : <Minimap ctx={ctx} compact={compact} />}
-      {POINTER_CAN_HOVER && ui.locked && !mapOpen ? (
-        <div
-          style={{
-            ...look.pill,
-            position: 'absolute',
-            right: 16,
-            bottom: 20,
-            fontSize: 13,
-            color: look.palette.sub,
-            pointerEvents: 'none',
+      {compact && !paused && !ended ? <TouchControls input={engine.input} /> : null}
+      <Hud
+        session={session}
+        hud={engine.hud}
+        settings={settings}
+        compact={compact}
+        onScores={() => {
+          setScores((open) => !open);
+        }}
+        onMenu={() => {
+          setMenu(true);
+        }}
+      />
+      {(held || scores) && !ended && !paused ? <Scoreboard session={session} faces={faces} title="Scores" /> : null}
+      {ended ? <Results session={session} faces={faces} secondsLeft={secondsLeft} onLeave={onLeave} /> : null}
+      {paused ? (
+        <PauseMenu
+          settings={settings}
+          compact={compact}
+          onResume={() => {
+            if (compact) setMenu(false);
+            else engine.input.lock();
           }}
-        >
-          {inCar ? CAR_HINT : FOOT_HINT}
-        </div>
+          onLeave={onLeave}
+        />
       ) : null}
-      {POINTER_CAN_HOVER || mapOpen ? null : <TouchControls ctx={ctx} stores={stores} />}
-      {mapOpen ? <FullMap ctx={ctx} compact={compact} /> : null}
-      {ui.paused ? <PauseMenu ctx={ctx} onLeave={onLeave} /> : null}
-      {showScores && !mapOpen ? <Scoreboard ctx={ctx} onLeave={onLeave} peek={!ui.scoresOpen} /> : null}
-      {ui.settingsOpen ? <SettingsPanel ctx={ctx} /> : null}
     </>
   );
 }

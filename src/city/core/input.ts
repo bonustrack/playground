@@ -1,271 +1,314 @@
 import { POINTER_CAN_HOVER } from '../../ui';
-import type { ActionName, InputService } from './types';
+import { BUTTON, MOVE_MAX, type ButtonName, type InputFrame } from '../sim/input';
+import { clampPitch, fromRadians, PITCH_LIMIT, TURN, wrapTurn } from '../sim/trig';
+import type { CitySettings } from './settings';
+import type { Store } from './store';
 
-const DEFAULT_BINDINGS: Record<ActionName, readonly string[]> = {
+export type Action =
+  | 'forward'
+  | 'back'
+  | 'left'
+  | 'right'
+  | 'jump'
+  | 'crouch'
+  | 'walk'
+  | 'fire'
+  | 'alt'
+  | 'reload'
+  | 'use'
+  | 'slot1'
+  | 'slot2'
+  | 'slot3'
+  | 'slot4'
+  | 'slot5'
+  | 'last'
+  | 'next'
+  | 'prev'
+  | 'scores'
+  | 'view';
+
+export const BINDINGS: Record<Action, readonly string[]> = {
   forward: ['KeyW', 'ArrowUp'],
   back: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
-  sprint: ['ShiftLeft', 'ShiftRight'],
   jump: ['Space'],
-  brake: ['Space'],
-  crouch: [],
+  crouch: ['ControlLeft', 'ControlRight', 'KeyX'],
+  walk: ['ShiftLeft', 'ShiftRight'],
   fire: ['Mouse0'],
-  aim: ['Mouse2'],
+  alt: ['Mouse2'],
   reload: ['KeyR'],
-  interact: ['KeyE', 'KeyF'],
-  next: ['WheelDown'],
-  prev: ['WheelUp'],
-  throw: ['KeyG'],
-  horn: ['KeyH'],
-  map: ['KeyM'],
-  scores: ['Tab'],
-  camera: ['KeyV'],
+  use: ['KeyE'],
   slot1: ['Digit1'],
   slot2: ['Digit2'],
   slot3: ['Digit3'],
   slot4: ['Digit4'],
   slot5: ['Digit5'],
-  slot6: ['Digit6'],
-  slot7: ['Digit7'],
-  slot8: ['Digit8'],
-  slot9: ['Digit9'],
+  last: ['KeyQ'],
+  next: ['WheelDown'],
+  prev: ['WheelUp'],
+  scores: ['Tab'],
+  view: ['KeyV'],
 };
 
-const UNGATED = new Set(['map', 'scores']);
+const BUTTON_ACTIONS: readonly (readonly [Action, ButtonName])[] = [
+  ['fire', 'fire'],
+  ['alt', 'alt'],
+  ['jump', 'jump'],
+  ['crouch', 'crouch'],
+  ['walk', 'walk'],
+  ['reload', 'reload'],
+  ['use', 'use'],
+];
 
-export interface InputDriver extends InputService {
-  endFrame: () => void;
+const MOUSE_DEGREES = 0.022;
+const TOUCH_DEGREES = 0.28;
+const DEGREE = Math.PI / 180;
+const PITCH_MAX = (PITCH_LIMIT / TURN) * Math.PI * 2;
+
+export interface Look {
+  yaw: number;
+  pitch: number;
+}
+
+export interface InputDriver {
+  readonly touch: boolean;
+  readonly look: Look;
+  readonly locked: boolean;
+  engaged: () => boolean;
+  lock: () => void;
+  unlock: () => void;
+  setTouch: (action: Action, down: boolean) => void;
+  tap: (action: Action) => void;
+  setStick: (x: number, y: number) => void;
+  addTouchLook: (dx: number, dy: number) => void;
+  held: (action: Action) => boolean;
+  setView: (yaw: number, pitch: number) => void;
+  setSlot: (slot: number) => void;
+  sample: (tick: number) => InputFrame;
+  onLock: (listener: (locked: boolean) => void) => () => void;
+  onScores: (listener: (open: boolean) => void) => () => void;
+  setForced: (forced: boolean) => void;
+  reset: () => void;
   dispose: () => void;
-  setLockListener: (listener: (locked: boolean) => void) => void;
 }
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 }
 
-function inMenu(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[role="dialog"], [role="menu"], [role="listbox"], [role="menuitem"]') !== null;
-}
-
-export function createInput(canvas: HTMLCanvasElement, root: HTMLElement): InputDriver {
-  const actionsByCode = new Map<string, Set<string>>();
+export function createInput(canvas: HTMLCanvasElement, settings: Store<CitySettings>): InputDriver {
+  const byCode = new Map<string, Action[]>();
+  for (const [action, codes] of Object.entries(BINDINGS) as [Action, readonly string[]][]) {
+    for (const code of codes) byCode.set(code, [...(byCode.get(code) ?? []), action]);
+  }
   const down = new Set<string>();
-  const touchDown = new Set<string>();
-  const pressedNow = new Set<string>();
-  const handlers = new Map<string, Set<() => void>>();
-  const disabledBy = new Set<string>();
-  const look = { dx: 0, dy: 0, touch: false };
-  let lockListener: (locked: boolean) => void = () => undefined;
-  let lookPointer: { pointerId: number; x: number; y: number } | null = null;
-  const stick = { forward: 0, right: 0 };
+  const touchDown = new Set<Action>();
+  const edges = new Set<Action>();
+  const look: Look = { yaw: 0, pitch: 0 };
+  const stick = { x: 0, y: 0 };
+  const lockListeners = new Set<(locked: boolean) => void>();
+  const scoreListeners = new Set<(open: boolean) => void>();
+  let slot = 1;
+  let lastSlot = 2;
+  let forced = false;
+  const touch = !POINTER_CAN_HOVER;
 
-  const bind = (action: string, codes: readonly string[]): void => {
-    for (const code of codes) {
-      let set = actionsByCode.get(code);
-      if (!set) {
-        set = new Set();
-        actionsByCode.set(code, set);
-      }
-      set.add(action);
-    }
-  };
-  for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) bind(action, codes);
+  const isLocked = (): boolean => document.pointerLockElement === canvas;
+  const engaged = (): boolean => touch || forced || isLocked();
 
-  const enabled = (): boolean => disabledBy.size === 0;
-  const press = (action: string): void => {
-    if (!enabled() && !UNGATED.has(action)) return;
-    pressedNow.add(action);
-    const set = handlers.get(action);
-    if (!set) return;
-    for (const handler of [...set]) {
-      try {
-        handler();
-      } catch (error) {
-        console.error(`city input ${action} failed`, error);
-      }
-    }
+  const selectSlot = (next: number): void => {
+    if (next !== 1 && next !== 2) return;
+    if (next !== slot) lastSlot = slot;
+    slot = next;
   };
-  const codeDown = (code: string, repeat: boolean): boolean => {
-    const actions = actionsByCode.get(code);
-    if (!actions) return false;
-    down.add(code);
-    if (!repeat) for (const action of actions) press(action);
-    return true;
+  const press = (action: Action): void => {
+    edges.add(action);
+    if (action === 'slot1') selectSlot(1);
+    else if (action === 'slot2') selectSlot(2);
+    else if (action === 'last') selectSlot(lastSlot);
+    else if (action === 'next' || action === 'prev') selectSlot(slot === 1 ? 2 : 1);
+    else if (action === 'scores') for (const listener of scoreListeners) listener(true);
   };
-  const codeUp = (code: string): void => {
-    down.delete(code);
+  const release = (action: Action): void => {
+    if (action === 'scores') for (const listener of scoreListeners) listener(false);
   };
 
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (isTyping(event.target) || event.code === 'Escape') return;
-    if (!isLocked() && event.code !== 'KeyM' && inMenu(event.target)) return;
+    if (isTyping(event.target) || event.metaKey) return;
+    const actions = byCode.get(event.code);
+    if (!actions) return;
+    const scoresOnly = actions.every((action) => action === 'scores');
+    if (!engaged() && !scoresOnly) return;
     event.stopPropagation();
-    const known = codeDown(event.code, event.repeat);
-    if (known && (event.code === 'Tab' || event.code === 'Space' || event.code.startsWith('Arrow'))) event.preventDefault();
+    if (event.code === 'Tab' || event.code === 'Space' || event.code.startsWith('Arrow') || event.ctrlKey) event.preventDefault();
+    if (down.has(event.code)) return;
+    down.add(event.code);
+    for (const action of actions) press(action);
   };
   const handleKeyUp = (event: KeyboardEvent): void => {
-    codeUp(event.code);
+    if (!down.delete(event.code)) return;
+    for (const action of byCode.get(event.code) ?? []) release(action);
   };
-  const handleBlur = (): void => {
+  const clear = (): void => {
+    for (const code of down) for (const action of byCode.get(code) ?? []) release(action);
     down.clear();
     touchDown.clear();
+    stick.x = 0;
+    stick.y = 0;
   };
-  const isLocked = (): boolean => document.pointerLockElement === canvas;
-  const handleLockChange = (): void => {
-    const on = isLocked();
-    if (!on) {
-      down.delete('Mouse0');
-      down.delete('Mouse2');
-    }
-    lockListener(on);
+  const turn = (dx: number, dy: number, degrees: number): void => {
+    const invert = settings.get().invertY ? -1 : 1;
+    look.yaw -= dx * degrees * DEGREE;
+    look.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, look.pitch - dy * degrees * DEGREE * invert));
+    if (look.yaw > Math.PI * 4 || look.yaw < -Math.PI * 4) look.yaw %= Math.PI * 2;
   };
   const handleMouseMove = (event: MouseEvent): void => {
     if (!isLocked()) return;
-    look.dx += event.movementX;
-    look.dy += event.movementY;
+    turn(event.movementX, event.movementY, MOUSE_DEGREES * settings.get().sensitivity);
   };
   const handleMouseDown = (event: MouseEvent): void => {
     if (!isLocked()) return;
-    codeDown(`Mouse${event.button}`, false);
+    const code = `Mouse${event.button}`;
+    down.add(code);
+    for (const action of byCode.get(code) ?? []) press(action);
   };
   const handleMouseUp = (event: MouseEvent): void => {
-    codeUp(`Mouse${event.button}`);
+    down.delete(`Mouse${event.button}`);
   };
   const handleWheel = (event: WheelEvent): void => {
     if (!isLocked() || Math.abs(event.deltaY) < 4) return;
-    const code = event.deltaY > 0 ? 'WheelDown' : 'WheelUp';
-    for (const action of actionsByCode.get(code) ?? []) press(action);
+    for (const action of byCode.get(event.deltaY > 0 ? 'WheelDown' : 'WheelUp') ?? []) press(action);
   };
   const handleContextMenu = (event: Event): void => {
-    if (isLocked()) event.preventDefault();
+    if (isLocked() || event.target === canvas) event.preventDefault();
   };
-  const handlePointerDown = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' || event.target !== canvas) return;
-    lookPointer = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-  const handlePointerMove = (event: PointerEvent): void => {
-    if (lookPointer?.pointerId !== event.pointerId) return;
-    look.dx += event.clientX - lookPointer.x;
-    look.dy += event.clientY - lookPointer.y;
-    look.touch = true;
-    lookPointer.x = event.clientX;
-    lookPointer.y = event.clientY;
-  };
-  const handlePointerEnd = (event: PointerEvent): void => {
-    if (lookPointer?.pointerId === event.pointerId) lookPointer = null;
+  const handleLockChange = (): void => {
+    const locked = isLocked();
+    if (!locked) clear();
+    for (const listener of lockListeners) listener(locked);
   };
 
   window.addEventListener('keydown', handleKeyDown, { capture: true });
   window.addEventListener('keyup', handleKeyUp, { capture: true });
-  window.addEventListener('blur', handleBlur);
+  window.addEventListener('blur', clear);
   document.addEventListener('pointerlockchange', handleLockChange);
   document.addEventListener('mousemove', handleMouseMove);
   document.addEventListener('mousedown', handleMouseDown);
   document.addEventListener('mouseup', handleMouseUp);
   document.addEventListener('wheel', handleWheel, { passive: true });
   document.addEventListener('contextmenu', handleContextMenu);
-  root.addEventListener('pointerdown', handlePointerDown);
-  root.addEventListener('pointermove', handlePointerMove);
-  root.addEventListener('pointerup', handlePointerEnd);
-  root.addEventListener('pointercancel', handlePointerEnd);
 
-  const held = (action: string): boolean => {
-    if (!enabled() && !UNGATED.has(action)) return false;
+  const actionDown = (action: Action): boolean => {
     if (touchDown.has(action)) return true;
-    for (const code of down) if (actionsByCode.get(code)?.has(action)) return true;
+    for (const code of down) if (byCode.get(code)?.includes(action)) return true;
     return false;
   };
+  const held = (action: Action): boolean => engaged() && actionDown(action);
 
   return {
-    touch: !POINTER_CAN_HOVER,
+    touch,
+    look,
     get locked() {
       return isLocked();
     },
-    get enabled() {
-      return enabled();
-    },
-    held,
-    pressed: (action) => pressedNow.has(action),
-    on: (action, handler) => {
-      let set = handlers.get(action);
-      if (!set) {
-        set = new Set();
-        handlers.set(action, set);
-      }
-      set.add(handler);
-      return () => {
-        set.delete(handler);
-      };
-    },
-    bind,
-    setTouch: (action, isDown) => {
-      if (isDown) {
-        if (!touchDown.has(action)) press(action);
-        touchDown.add(action);
-      } else touchDown.delete(action);
-    },
-    tap: (action) => {
-      press(action);
-    },
-    move: () => {
-      const forward = (held('forward') ? 1 : 0) - (held('back') ? 1 : 0) + stick.forward;
-      const right = (held('right') ? 1 : 0) - (held('left') ? 1 : 0) + stick.right;
-      if (!enabled()) return { forward: 0, right: 0 };
-      return { forward: Math.max(-1, Math.min(1, forward)), right: Math.max(-1, Math.min(1, right)) };
-    },
-    takeLook: () => {
-      const taken = { ...look };
-      look.dx = 0;
-      look.dy = 0;
-      look.touch = false;
-      return enabled() ? taken : { dx: 0, dy: 0, touch: false };
-    },
-    setStick: (forward, right) => {
-      stick.forward = forward;
-      stick.right = right;
-    },
-    addLook: (dx, dy, touch) => {
-      look.dx += dx;
-      look.dy += dy;
-      look.touch = look.touch || touch;
-    },
+    engaged,
     lock: () => {
-      if (!POINTER_CAN_HOVER || isLocked()) return;
+      if (touch || isLocked()) return;
       try {
-        const request = canvas.requestPointerLock() as unknown;
-        if (request instanceof Promise) request.catch(() => undefined);
+        const request = canvas.requestPointerLock({ unadjustedMovement: true }) as unknown;
+        if (request instanceof Promise)
+          request.catch(() => {
+            const retry = canvas.requestPointerLock() as unknown;
+            if (retry instanceof Promise) retry.catch(() => undefined);
+          });
       } catch {
         return;
       }
     },
-    setEnabled: (owner, isEnabled) => {
-      if (isEnabled) disabledBy.delete(owner);
-      else {
-        disabledBy.add(owner);
-        touchDown.clear();
+    unlock: () => {
+      if (isLocked()) document.exitPointerLock();
+    },
+    setTouch: (action, isDown) => {
+      if (isDown && !touchDown.has(action)) {
+        touchDown.add(action);
+        press(action);
+      } else if (!isDown && touchDown.delete(action)) release(action);
+    },
+    tap: (action) => {
+      press(action);
+    },
+    setStick: (x, y) => {
+      stick.x = Math.max(-1, Math.min(1, x));
+      stick.y = Math.max(-1, Math.min(1, y));
+    },
+    addTouchLook: (dx, dy) => {
+      turn(dx, dy, TOUCH_DEGREES * settings.get().touchSensitivity);
+    },
+    held,
+    setView: (yaw, pitch) => {
+      look.yaw = yaw;
+      look.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch));
+    },
+    setSlot: (next) => {
+      slot = next;
+    },
+    sample: (tick) => {
+      const active = engaged();
+      let buttons = 0;
+      let pressed = 0;
+      if (active) {
+        for (const [action, button] of BUTTON_ACTIONS) {
+          if (actionDown(action)) buttons |= BUTTON[button];
+          if (edges.has(action)) pressed |= BUTTON[button];
+        }
       }
+      edges.clear();
+      const forward = active ? (actionDown('forward') ? 1 : 0) - (actionDown('back') ? 1 : 0) + stick.y : 0;
+      const right = active ? (actionDown('right') ? 1 : 0) - (actionDown('left') ? 1 : 0) + stick.x : 0;
+      return {
+        tick,
+        moveX: Math.round(Math.max(-1, Math.min(1, right)) * MOVE_MAX),
+        moveY: Math.round(Math.max(-1, Math.min(1, forward)) * MOVE_MAX),
+        yaw: wrapTurn(fromRadians(look.yaw)),
+        pitch: clampPitch(fromRadians(look.pitch)),
+        held: buttons,
+        pressed,
+        slot,
+        view: 0,
+      };
     },
-    endFrame: () => {
-      pressedNow.clear();
+    onLock: (listener) => {
+      lockListeners.add(listener);
+      return () => {
+        lockListeners.delete(listener);
+      };
     },
-    setLockListener: (listener) => {
-      lockListener = listener;
+    onScores: (listener) => {
+      scoreListeners.add(listener);
+      return () => {
+        scoreListeners.delete(listener);
+      };
+    },
+    setForced: (next) => {
+      forced = next;
+    },
+    reset: () => {
+      clear();
+      edges.clear();
     },
     dispose: () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       window.removeEventListener('keyup', handleKeyUp, { capture: true });
-      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('blur', clear);
       document.removeEventListener('pointerlockchange', handleLockChange);
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mousedown', handleMouseDown);
       document.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('wheel', handleWheel);
       document.removeEventListener('contextmenu', handleContextMenu);
-      root.removeEventListener('pointerdown', handlePointerDown);
-      root.removeEventListener('pointermove', handlePointerMove);
-      root.removeEventListener('pointerup', handlePointerEnd);
-      root.removeEventListener('pointercancel', handlePointerEnd);
+      lockListeners.clear();
+      scoreListeners.clear();
       if (isLocked()) document.exitPointerLock();
     },
   };

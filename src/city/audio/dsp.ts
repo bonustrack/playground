@@ -383,12 +383,6 @@ export function grains(
   return target;
 }
 
-export function saturate(data: Float32Array, drive: number): Float32Array {
-  const norm = 1 / Math.tanh(drive);
-  for (let index = 0; index < data.length; index++) data[index] = Math.tanh((data[index] ?? 0) * drive) * norm;
-  return data;
-}
-
 export function punch(data: Float32Array, gen: Gen, drive: number, tau: number): Float32Array {
   const fall = Math.exp(-1 / Math.max(1, tau * gen.rate));
   let extra = Math.max(0, drive - 1);
@@ -427,14 +421,6 @@ export function normalize(channels: Channels, target = 0.89): Channels {
   return channels;
 }
 
-export function normalizeRms(channels: Channels, target: number, ceiling = 0.95): Channels {
-  const level = rmsOf(channels);
-  if (level < 1e-9) return channels;
-  const gain = Math.min(target / level, ceiling / Math.max(1e-9, peakOf(channels)));
-  for (const data of channels) scale(data, gain);
-  return channels;
-}
-
 export function fade(data: Float32Array, gen: Gen, fadeIn: number, fadeOut: number): Float32Array {
   const rise = Math.round(fadeIn * gen.rate);
   const fall = Math.round(fadeOut * gen.rate);
@@ -454,21 +440,6 @@ export function trimChannels(channels: Channels, threshold = 0.0004): Channels {
     end = Math.max(end, last);
   }
   return channels.map((data) => data.slice(0, Math.min(data.length, end + 64)));
-}
-
-export function loopify(channels: Channels, gen: Gen, overlap: number): Channels {
-  const blend = Math.round(overlap * gen.rate);
-  return channels.map((data) => {
-    const length = data.length - blend;
-    const out = data.slice(0, length);
-    for (let index = 0; index < blend; index++) {
-      const t = index / blend;
-      const fadeIn = Math.sin((t * Math.PI) / 2);
-      const fadeOut = Math.cos((t * Math.PI) / 2);
-      out[index] = (data[index] ?? 0) * fadeIn + (data[length + index] ?? 0) * fadeOut;
-    }
-    return out;
-  });
 }
 
 export function echoes(data: Float32Array, gen: Gen, taps: readonly (readonly [number, number])[], darken: number): Float32Array {

@@ -1,192 +1,239 @@
-import { Vector3 } from 'three';
-import { disposeFace } from '../../race/faces';
-import { recolorBean } from '../../race/visuals';
-import type { CityState } from '../packets';
-import { angleDelta, round } from '../core/math';
-import type { Avatar, GameContext, HitSphere, PlayersService, RemotePlayer, System } from '../core/types';
-import { seatOf } from '../vehicles/models';
-import { createAvatar, hitSpheres, placeAvatar, showHealth, type AvatarParts } from './avatar';
-import { wearHair } from './facialhair';
-import type { LocalPlayerDriver } from './local';
+import type { GameContext } from '../core/context';
+import { hullBlocked } from '../sim/collision';
+import { STATE_FLAGS, type CityState } from '../packets';
+import { eyeHeight } from '../sim/movement';
+import type { ShotTarget } from '../sim/combat';
+import type { Pose } from '../sim/hitboxes';
+import type { WeaponSlot } from '../sim/state';
+import { toRadians } from '../sim/trig';
+import { weaponIn } from '../weapons/specs';
+import { createBody, type Body } from './body';
 
-const REMOTE_TIMEOUT_MS = 5000;
-
-interface Remote extends RemotePlayer {
-  state: CityState;
-  position: Vector3;
+export interface Snapshot {
+  k: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
   yaw: number;
-  vehicle: number;
-  receivedAt: number;
-  fall: number;
-  parts: AvatarParts;
-  stride: number;
-  unregister: () => void;
+  pitch: number;
+  duck: number;
+  flags: number;
+  slot: WeaponSlot;
+  life: number;
 }
 
-export function createRemotePlayersSystem(): System {
-  let ctx: GameContext;
+export interface Remote {
+  id: string;
+  body: Body;
+  snapshots: Snapshot[];
+  shown: Snapshot | null;
+  lastShot: number;
+  life: number;
+  violations: number;
+  rejected: Snapshot | null;
+  stride: number;
+}
+
+export interface Remotes {
+  onState: (packet: CityState) => void;
+  at: (id: string, tick: number) => Snapshot | null;
+  get: (id: string) => Remote | undefined;
+  targets: (tick: number) => ShotTarget[];
+  update: (renderTick: number, dt: number) => void;
+  list: () => Remote[];
+  dispose: () => void;
+}
+
+const MAX_SNAPSHOTS = 40;
+const MAX_SPEED = 10;
+const MAX_RISE = 7;
+const MAX_FALL = 40;
+const SLACK = 0.6;
+const RESYNC_AFTER = 20;
+const EXTRAPOLATE_TICKS = 6;
+
+function reachable(from: { k: number; x: number; y: number; z: number }, to: Snapshot): boolean {
+  const seconds = Math.max(0, to.k - from.k) / 60;
+  const across = Math.hypot(to.x - from.x, to.z - from.z);
+  const rise = to.y - from.y;
+  return across <= seconds * MAX_SPEED + SLACK && rise <= seconds * MAX_RISE + SLACK && -rise <= seconds * MAX_FALL + SLACK;
+}
+
+function lerpAngle(from: number, to: number, amount: number): number {
+  let delta = (to - from) % 65536;
+  if (delta > 32768) delta -= 65536;
+  if (delta < -32768) delta += 65536;
+  return from + delta * amount;
+}
+
+export function createRemotes(ctx: GameContext): Remotes {
   const remotes = new Map<string, Remote>();
-  const unsubscribes: (() => void)[] = [];
-  const scratch = new Vector3();
+  const { map } = ctx;
+  for (const id of ctx.config.roster) {
+    if (id === ctx.myId) continue;
+    const person = ctx.session.person(id);
+    const body = createBody(ctx.owned, person.color, ctx.faces.get(id, person.name, person.color));
+    body.root.visible = false;
+    ctx.scene.add(body.root);
+    remotes.set(id, { id, body, snapshots: [], shown: null, lastShot: 0, life: 0, violations: 0, rejected: null, stride: 0 });
+  }
 
-  const remove = (id: string): void => {
-    const remote = remotes.get(id);
-    if (!remote) return;
-    remote.unregister();
-    disposeFace(remote.parts.avatar.rig.face);
-    ctx.three.scene.remove(remote.parts.avatar.rig.root, remote.parts.stars);
-    remotes.delete(id);
-    ctx.events.emit('remote:leave', { id });
-  };
-
-  const receive = (packet: CityState): void => {
-    const now = performance.now();
-    let remote = remotes.get(packet.id);
-    if (!remote) {
-      const parts = createAvatar(ctx.owned, packet.id, packet.color, packet.name, false);
-      ctx.three.scene.add(parts.avatar.rig.root, parts.stars);
-      const created: Remote = {
-        id: packet.id,
-        state: packet,
-        position: new Vector3(packet.x, packet.y, packet.z),
-        yaw: packet.yaw,
-        vehicle: -1,
-        receivedAt: now,
-        fall: 0,
-        parts,
-        stride: 0,
-        rig: parts.avatar.rig,
-        unregister: () => undefined,
-      };
-      created.unregister = ctx.damage.register({
-        id: packet.id,
-        kind: 'player',
-        alive: () => created.state.anim !== 'down',
-        spheres: (out: HitSphere[]) => {
-          out.push(...hitSpheres(created.position.x, created.position.y, created.position.z, created.fall));
-        },
-        receive: (amount, source) => {
-          ctx.net.send({
-            t: 'hit',
-            id: ctx.me().id,
-            target: packet.id,
-            damage: Math.round(Math.min(1000, amount)),
-            weapon: source.weapon,
-            ...(source.part ? { part: source.part } : {}),
-            ...(source.from ? { fx: round(source.from.x, 100), fz: round(source.from.z, 100) } : {}),
-          });
-        },
-      });
-      remote = created;
-      remotes.set(packet.id, remote);
-      ctx.events.emit('remote:join', { id: packet.id });
+  const sample = (remote: Remote, tick: number): Snapshot | null => {
+    const list = remote.snapshots;
+    const last = list[list.length - 1];
+    if (!last) return null;
+    if (tick >= last.k) {
+      const ahead = Math.min(EXTRAPOLATE_TICKS, tick - last.k) / 60;
+      return { ...last, x: last.x + last.vx * ahead, y: last.y + Math.max(0, last.vy) * ahead, z: last.z + last.vz * ahead };
     }
-    if (packet.color !== remote.state.color) recolorBean(remote.parts.avatar.rig, packet.color);
-    remote.state = packet;
-    remote.receivedAt = now;
+    for (let index = list.length - 2; index >= 0; index--) {
+      const a = list[index];
+      const b = list[index + 1];
+      if (!a || !b || a.k > tick) continue;
+      const t = (tick - a.k) / Math.max(1, b.k - a.k);
+      return {
+        ...b,
+        k: tick,
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        z: a.z + (b.z - a.z) * t,
+        yaw: lerpAngle(a.yaw, b.yaw, t),
+        pitch: a.pitch + (b.pitch - a.pitch) * t,
+        duck: a.duck + (b.duck - a.duck) * t,
+      };
+    }
+    return list[0] ?? null;
   };
 
-  const service: PlayersService = {
-    list: () => remotes.values(),
-    get: (id) => remotes.get(id),
-    avatars: function* (): Generator<Avatar> {
-      const me = ctx.player as LocalPlayerDriver;
-      yield me.parts.avatar;
-      for (const remote of remotes.values()) yield remote.parts.avatar;
-    },
-    nameOf: (id) => (id === ctx.me().id ? ctx.me().name : (remotes.get(id)?.state.name ?? 'Someone')),
-    colorOf: (id) => (id === ctx.me().id ? ctx.player.state.color : (remotes.get(id)?.state.color ?? '#8f8a99')),
+  const alive = (id: string, life: number): boolean => {
+    const player = ctx.ledger.players.get(id);
+    return player !== undefined && player.alive && player.life === life && !player.left;
   };
 
   return {
-    name: 'remotes',
-    init: (context) => {
-      ctx = context;
-      ctx.provide('players', service);
-      unsubscribes.push(ctx.net.on('state', receive));
-      ctx.expose('remotes', () =>
-        [...remotes.values()].map((remote) => ({
-          id: remote.id,
-          x: remote.position.x,
-          z: remote.position.z,
-          hp: remote.state.hp,
-          anim: remote.state.anim,
-          weapon: remote.state.weapon,
-          car: remote.state.car ?? null,
-          face: remote.parts.avatar.rig.face.shown,
-          hasFaceBox: remote.state.face !== undefined,
-        })),
-      );
+    onState: (packet) => {
+      if (packet.m !== ctx.config.match) return;
+      const remote = remotes.get(packet.id);
+      if (!remote) return;
+      const now = ctx.tick();
+      if (packet.k > now + 90) return;
+      const snapshot: Snapshot = {
+        k: packet.k,
+        x: packet.p[0] / 1000,
+        y: packet.p[1] / 1000,
+        z: packet.p[2] / 1000,
+        vx: packet.u[0] / 1000,
+        vy: packet.u[1] / 1000,
+        vz: packet.u[2] / 1000,
+        yaw: packet.a[0],
+        pitch: packet.a[1],
+        duck: packet.d,
+        flags: packet.f,
+        slot: packet.w === 2 ? 2 : 1,
+        life: packet.l,
+      };
+      const inside =
+        snapshot.x > ctx.world.minX - 2 && snapshot.x < ctx.world.maxX + 2 && snapshot.z > ctx.world.minZ - 2 && snapshot.z < ctx.world.maxZ + 2 && snapshot.y > map.floor - 4 && snapshot.y < 30;
+      const speed = Math.hypot(snapshot.vx, snapshot.vy, snapshot.vz);
+      if (!inside || speed > 45) return;
+      if (packet.c) ctx.faces.setCrop(packet.id, packet.c);
+      if (!alive(packet.id, packet.l)) return;
+      const player = ctx.ledger.players.get(packet.id);
+      const previous = remote.snapshots[remote.snapshots.length - 1];
+      const sameLife = previous !== undefined && previous.life === snapshot.life;
+      if (sameLife && snapshot.k <= previous.k) return;
+      const spawn = map.spawns[player?.spawnIndex ?? -1];
+      const anchor = sameLife ? previous : spawn ? { k: player?.spawnedAt ?? snapshot.k, x: spawn.x, y: spawn.y, z: spawn.z } : null;
+      const plausible = anchor !== null && reachable(anchor, snapshot) && !hullBlocked(ctx.world, { x: snapshot.x, y: snapshot.y + 0.1, z: snapshot.z, half: 0.2, height: 0.9 });
+      if (!plausible) {
+        const chain = remote.rejected;
+        remote.rejected = snapshot;
+        remote.violations = chain && chain.life === snapshot.life && reachable(chain, snapshot) ? remote.violations + 1 : 1;
+        if (remote.violations < RESYNC_AFTER || !sameLife) return;
+      }
+      if (!sameLife) remote.snapshots.length = 0;
+      remote.violations = 0;
+      remote.rejected = null;
+      if (remote.life !== snapshot.life) {
+        remote.life = snapshot.life;
+        remote.lastShot = 0;
+      }
+      remote.snapshots.push(snapshot);
+      if (remote.snapshots.length > MAX_SNAPSHOTS) remote.snapshots.shift();
+      const spec = weaponIn(snapshot.slot);
+      for (const [seq, ex, ey, ez, hit] of packet.s ?? []) {
+        if (seq <= remote.lastShot) continue;
+        remote.lastShot = seq;
+        const from = remote.body.muzzle();
+        let tx = ex / 1000;
+        let ty = ey / 1000;
+        let tz = ez / 1000;
+        const length = Math.hypot(tx - from.x, ty - from.y, tz - from.z);
+        if (length > spec.range) {
+          const scale = spec.range / length;
+          tx = from.x + (tx - from.x) * scale;
+          ty = from.y + (ty - from.y) * scale;
+          tz = from.z + (tz - from.z) * scale;
+        }
+        ctx.fx.flash(from.x, from.y, from.z);
+        ctx.fx.tracer(from.x, from.y, from.z, tx, ty, tz);
+        if (hit === 1) ctx.fx.blood(tx, ty, tz);
+        ctx.audio.shot(spec.sound, from);
+      }
     },
-    update: (dt) => {
-      const now = ctx.clock.now;
-      for (const [id, remote] of remotes) {
-        if (now - remote.receivedAt > REMOTE_TIMEOUT_MS) {
-          remove(id);
+    get: (id) => remotes.get(id),
+    at: (id, tick) => {
+      const remote = remotes.get(id);
+      return remote ? sample(remote, tick) : null;
+    },
+    targets: (tick) => {
+      const list: ShotTarget[] = [];
+      for (const remote of remotes.values()) {
+        const shown = sample(remote, tick);
+        if (!shown || !alive(remote.id, shown.life)) continue;
+        const pose: Pose = { x: shown.x, y: shown.y, z: shown.z, duck: shown.duck };
+        list.push({ id: remote.id, pose });
+      }
+      return list;
+    },
+    update: (renderTick, dt) => {
+      for (const remote of remotes.values()) {
+        const shown = sample(remote, renderTick);
+        const player = ctx.ledger.players.get(remote.id);
+        if (!shown || !player || player.left || player.life === 0) {
+          remote.body.root.visible = false;
           continue;
         }
-        const packet = remote.state;
-        const car = packet.anim === 'drive' && packet.car ? ctx.vehicles.get(packet.car) : undefined;
-        remote.vehicle = car ? car.index : -1;
-        if (!car) {
-          const ahead = Math.min(0.25, (now - remote.receivedAt) / 1000);
-          scratch.set(packet.x + packet.vx * ahead, packet.y, packet.z + packet.vz * ahead);
-          if (remote.position.distanceTo(scratch) > 12) remote.position.copy(scratch);
-          else {
-            if (ahead < 0.25) {
-              remote.position.x += packet.vx * dt;
-              remote.position.z += packet.vz * dt;
-            }
-            remote.position.lerp(scratch, Math.min(1, dt * 12));
-          }
-          remote.yaw += angleDelta(remote.yaw, packet.yaw) * Math.min(1, dt * 14);
+        const living = player.alive && player.life === shown.life;
+        if (!living && player.life !== shown.life) {
+          remote.body.root.visible = false;
+          continue;
         }
-        remote.fall += ((packet.anim === 'down' ? 1 : 0) - remote.fall) * Math.min(1, dt * 9);
-        const speed = packet.anim === 'run' ? Math.hypot(packet.vx, packet.vz) : 0;
-        if (speed > 1.2 && packet.anim === 'run') {
+        remote.body.root.visible = true;
+        const speed = Math.hypot(shown.vx, shown.vz);
+        const grounded = (shown.flags & STATE_FLAGS.grounded) !== 0;
+        remote.body.pose({ x: shown.x, y: shown.y, z: shown.z, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, speed, grounded, slot: shown.slot, alive: living, dt });
+        if (living && grounded && speed > 2.6 && (shown.flags & STATE_FLAGS.walking) === 0 && (shown.flags & STATE_FLAGS.crouched) === 0) {
           remote.stride += speed * dt;
-          if (remote.stride > (speed > 8 ? 1.05 : 0.78)) {
+          if (remote.stride > 2.6) {
             remote.stride = 0;
-            ctx.audio.play('footstep', {
-              surface: ctx.world.surfaceAt(remote.position.x, remote.position.z, remote.position.y),
-              position: { x: remote.position.x, y: remote.position.y, z: remote.position.z },
-              volume: 0.5,
-            });
+            ctx.audio.step('concrete', { x: shown.x, y: shown.y, z: shown.z }, 1);
           }
         }
+        remote.shown = shown;
       }
     },
-    lateUpdate: (dt) => {
-      for (const remote of remotes.values()) {
-        const packet = remote.state;
-        const car = remote.vehicle >= 0 ? ctx.vehicles.list()[remote.vehicle] : undefined;
-        if (car) {
-          const seat = seatOf(car);
-          remote.position.set(seat.x, seat.y, seat.z);
-          remote.yaw = car.yaw;
-        }
-        const avatar = remote.parts.avatar;
-        avatar.weapon = packet.weapon;
-        avatar.pitch = packet.pitch;
-        avatar.aiming = packet.aim === 1;
-        avatar.mode = packet.anim === 'drive' ? 'drive' : packet.anim === 'down' ? 'none' : 'aim';
-        placeAvatar(remote.parts, ctx.weapons.holdOf(packet.weapon), {
-          x: remote.position.x,
-          y: remote.position.y,
-          z: remote.position.z,
-          yaw: remote.yaw,
-          fall: remote.fall,
-          speed: packet.anim === 'run' ? Math.hypot(packet.vx, packet.vz) : 0,
-          airborne: packet.anim === 'jump',
-          dt,
-        });
-        showHealth(remote.parts, packet.anim === 'down' ? 0 : packet.hp);
-        wearHair(ctx.owned, remote.parts.avatar.rig, packet.beard ?? 0);
-      }
-    },
+    list: () => [...remotes.values()],
     dispose: () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
-      for (const remote of remotes.values()) disposeFace(remote.parts.avatar.rig.face);
+      for (const remote of remotes.values()) ctx.scene.remove(remote.body.root);
+      remotes.clear();
     },
   };
+}
+
+export function eyeOf(snapshot: Snapshot): { x: number; y: number; z: number } {
+  return { x: snapshot.x, y: snapshot.y + eyeHeight(snapshot.duck), z: snapshot.z };
 }

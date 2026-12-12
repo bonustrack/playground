@@ -5,10 +5,6 @@ import { createContext, createElement, useContext, useEffect, useState, type CSS
 export const HUD_FONT = fontName.sans;
 export const HUD_HEAD = fontName.head;
 
-export function hpColor(hp: number): string {
-  return hp > 60 ? '#34c759' : hp > 30 ? '#ffb000' : '#e5484d';
-}
-
 export interface HudLook {
   pill: CSSProperties;
   panel: CSSProperties;
@@ -71,59 +67,16 @@ export const centered: CSSProperties = {
   pointerEvents: 'none',
 };
 
-export function formatHour(hour: number): string {
-  const total = Math.round(hour * 60) % (24 * 60);
-  const hours = Math.floor(total / 60);
-  const minutes = total % 60;
-  const suffix = hours < 12 ? 'AM' : 'PM';
-  const shown = hours % 12 === 0 ? 12 : hours % 12;
-  return `${shown}:${minutes.toString().padStart(2, '0')} ${suffix}`;
-}
-
-const SHORT_FRAME = 500;
-
-export function useShortFrame(root: HTMLElement, limit = SHORT_FRAME): boolean {
-  const [short, setShort] = useState(() => root.clientHeight > 0 && root.clientHeight < limit);
+export function useNarrow(root: HTMLElement, limit = 600): boolean {
+  const [narrow, setNarrow] = useState(() => root.clientWidth > 0 && root.clientWidth < limit);
   useEffect(() => {
     const observer = new ResizeObserver(() => {
-      setShort(root.clientHeight > 0 && root.clientHeight < limit);
+      setNarrow(root.clientWidth > 0 && root.clientWidth < limit);
     });
     observer.observe(root);
     return () => {
       observer.disconnect();
     };
   }, [root, limit]);
-  return short;
-}
-
-export function usePortrait(root: HTMLElement): boolean {
-  const [portrait, setPortrait] = useState(() => root.clientHeight > root.clientWidth * 1.2);
-  useEffect(() => {
-    const observer = new ResizeObserver(() => {
-      setPortrait(root.clientHeight > root.clientWidth * 1.2);
-    });
-    observer.observe(root);
-    return () => {
-      observer.disconnect();
-    };
-  }, [root]);
-  return portrait;
-}
-
-export function useEscape(onEscape: () => void, first = false): void {
-  useEffect(() => {
-    const handle = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      onEscape();
-    };
-    window.addEventListener('keydown', handle, { capture: first });
-    return () => {
-      window.removeEventListener('keydown', handle, { capture: first });
-    };
-  }, [onEscape, first]);
-}
-
-export function percent(value: number): string {
-  return `${Math.round(value * 100)}%`;
+  return narrow;
 }

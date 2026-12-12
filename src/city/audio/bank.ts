@@ -1,28 +1,6 @@
 import { type Channels, createRng, type Gen, hashName, trimChannels } from './dsp';
-import { bed, type Bed, critter, type Critter, impulse, plane, type Space } from './recipes/ambience';
-import { distant, gunshot, type GunClass, launcher, mechanism, type MechPart, ricochet, shell, whizz } from './recipes/guns';
-import { type EngineKind, engineLoop, horn, type HornKind, road, rocketMotor, skid, starter } from './recipes/vehicles';
-import {
-  bump,
-  cash,
-  crash,
-  door,
-  explosion,
-  farExplosion,
-  footstep,
-  type Ground,
-  hurt,
-  impact,
-  jump,
-  knockout,
-  landing,
-  marker,
-  respawn,
-  shatter,
-  splashBig,
-  tinnitus,
-  ui,
-} from './recipes/world';
+import { distant, gunshot, type GunClass, mechanism, type MechPart, ricochet, shell, whizz } from './recipes/guns';
+import { footstep, type Ground, hurt, impact, jump, knockout, landing, marker, respawn, ui } from './recipes/world';
 
 export interface Rendered {
   channels: Channels;
@@ -40,7 +18,7 @@ interface Recipe {
 }
 
 const RECIPES: Record<string, Recipe> = {
-  gun: { quality: 'full', build: (gen, part) => (part === 'launcher' ? launcher(gen) : gunshot(gen, part as GunClass)) },
+  gun: { quality: 'full', build: (gen, part) => gunshot(gen, part as GunClass) },
   far: { quality: 'low', build: (gen, part) => distant(gen, part as 'light' | 'heavy' | 'shotgun') },
   whizz: { quality: 'full', build: (gen, part) => whizz(gen, part === 'sonic') },
   ricochet: { quality: 'full', build: (gen) => ricochet(gen) },
@@ -50,37 +28,11 @@ const RECIPES: Record<string, Recipe> = {
   land: { quality: 'mid', build: (gen, part) => landing(gen, part as Ground) },
   jump: { quality: 'mid', build: (gen) => jump(gen) },
   impact: { quality: 'full', build: (gen, part) => impact(gen, part as Ground) },
-  boom: { quality: 'mid', build: (gen) => explosion(gen) },
-  rumble: { quality: 'low', build: (gen) => farExplosion(gen) },
-  tinnitus: { quality: 'low', build: (gen) => tinnitus(gen) },
-  glass: { quality: 'full', build: (gen) => shatter(gen) },
-  crash: { quality: 'mid', build: (gen) => crash(gen) },
-  bump: { quality: 'mid', build: (gen) => bump(gen) },
-  door: { quality: 'mid', build: (gen, part) => door(gen, part as 'car' | 'wood' | 'shop' | 'metal') },
-  cash: { quality: 'full', build: (gen) => cash(gen) },
   marker: { quality: 'full', build: (gen, part) => marker(gen, part as 'hit' | 'head' | 'kill') },
   hurt: { quality: 'mid', build: (gen) => hurt(gen) },
   ko: { quality: 'mid', build: (gen) => knockout(gen) },
   respawn: { quality: 'mid', build: (gen) => respawn(gen) },
   ui: { quality: 'full', build: (gen, part) => ui(gen, part as 'click' | 'open' | 'close' | 'error' | 'alert') },
-  splash: { quality: 'mid', build: (gen) => splashBig(gen) },
-  engine: {
-    quality: 'half',
-    loop: true,
-    build: (gen, part) => {
-      const [kind, index] = part.split(':');
-      return engineLoop(gen, (kind ?? 'sedan') as EngineKind, Number(index ?? 0));
-    },
-  },
-  starter: { quality: 'half', build: (gen, part) => starter(gen, part as EngineKind) },
-  horn: { quality: 'mid', build: (gen, part) => horn(gen, part as HornKind) },
-  skid: { quality: 'mid', loop: true, build: (gen) => skid(gen) },
-  road: { quality: 'low', loop: true, build: (gen) => road(gen) },
-  rocketloop: { quality: 'mid', loop: true, build: (gen) => rocketMotor(gen) },
-  bed: { quality: 'low', loop: true, build: (gen, part) => bed(gen, part as Bed) },
-  critter: { quality: 'mid', build: (gen, part) => critter(gen, part as Critter) },
-  plane: { quality: 'low', build: (gen) => plane(gen) },
-  ir: { quality: 'full', loop: true, build: (gen, part) => impulse(gen, part as Space) },
 };
 
 function rateFor(quality: Quality, rate: number): number {

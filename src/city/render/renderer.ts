@@ -29,10 +29,10 @@ export interface QualityPreset {
 }
 
 export const QUALITY: Record<QualityLevel, QualityPreset> = {
-  low: { pixelRatio: 1, shadowSize: 0, shadowRadius: 1.5, bloom: false, ao: false, samples: 0, far: 700, detail: 0.5 },
-  medium: { pixelRatio: 1.25, shadowSize: 2048, shadowRadius: 2.5, bloom: true, ao: false, samples: 4, far: 1000, detail: 0.8 },
-  high: { pixelRatio: 1.75, shadowSize: 2048, shadowRadius: 3, bloom: true, ao: false, samples: 4, far: 1400, detail: 1 },
-  ultra: { pixelRatio: 2, shadowSize: 4096, shadowRadius: 3, bloom: true, ao: true, samples: 4, far: 1600, detail: 1 },
+  low: { pixelRatio: 1, shadowSize: 0, shadowRadius: 1.5, bloom: false, ao: false, samples: 0, far: 420, detail: 0.5 },
+  medium: { pixelRatio: 1.25, shadowSize: 1024, shadowRadius: 2.5, bloom: false, ao: false, samples: 0, far: 600, detail: 0.8 },
+  high: { pixelRatio: 1.75, shadowSize: 2048, shadowRadius: 3, bloom: true, ao: false, samples: 4, far: 600, detail: 1 },
+  ultra: { pixelRatio: 2, shadowSize: 2048, shadowRadius: 3, bloom: true, ao: true, samples: 4, far: 600, detail: 1 },
 };
 
 const ORDER: readonly QualityLevel[] = ['low', 'medium', 'high', 'ultra'];
@@ -53,10 +53,9 @@ export interface RenderPipeline {
   readonly pixelRatio: number;
   setQuality: (choice: QualityChoice) => void;
   resize: () => void;
-  render: () => void;
+  render: (overlay: { scene: Scene; camera: PerspectiveCamera } | null) => void;
   measure: (now: number, interval: number) => void;
   onLevel: (listener: (level: QualityLevel) => void) => () => void;
-  setBloom: (strength: number) => void;
   dispose: () => void;
 }
 
@@ -76,6 +75,7 @@ export function createPipeline(
   scene: Scene,
   camera: PerspectiveCamera,
   choice: QualityChoice,
+  compact: boolean,
 ): RenderPipeline | null {
   let renderer: WebGLRenderer;
   try {
@@ -88,13 +88,13 @@ export function createPipeline(
   renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  renderer.info.autoReset = false;
   const software = softwareRenderer(renderer);
-  const autoLevel: QualityLevel = software ? 'low' : POINTER_CAN_HOVER ? 'high' : 'medium';
+  const autoLevel: QualityLevel = software || compact ? 'low' : POINTER_CAN_HOVER ? 'high' : 'medium';
   let auto = choice === 'auto';
   let level: QualityLevel = auto ? autoLevel : (choice as QualityLevel);
   let pixelRatio = 1;
   let composer: EffectComposer | null = null;
-  let bloom: UnrealBloomPass | null = null;
   let measureStart = 0;
   let measureFrames = 0;
   let slowWindows = 0;
@@ -113,7 +113,6 @@ export function createPipeline(
     composer.renderTarget1.dispose();
     composer.renderTarget2.dispose();
     composer = null;
-    bloom = null;
   };
 
   const resize = (): void => {
@@ -148,8 +147,7 @@ export function createPipeline(
         composer.addPass(ao);
       }
       if (preset.bloom) {
-        bloom = new UnrealBloomPass(new Vector2(Math.max(1, size.x) / 2, Math.max(1, size.y) / 2), 0.32, 0.55, 1.05);
-        composer.addPass(bloom);
+        composer.addPass(new UnrealBloomPass(new Vector2(Math.max(1, size.x) / 2, Math.max(1, size.y) / 2), 0.14, 0.5, 1.05));
       }
       composer.addPass(new OutputPass());
     }
@@ -188,9 +186,15 @@ export function createPipeline(
       build();
     },
     resize,
-    render: () => {
+    render: (overlay) => {
+      renderer.info.reset();
       if (composer) composer.render();
       else renderer.render(scene, camera);
+      if (!overlay) return;
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(overlay.scene, overlay.camera);
+      renderer.autoClear = true;
     },
     measure: (now, interval) => {
       if (interval > 250 || now - startedAt < 4000 || document.hidden) {
@@ -251,9 +255,6 @@ export function createPipeline(
       return () => {
         levelListeners.delete(listener);
       };
-    },
-    setBloom: (strength) => {
-      if (bloom) bloom.strength = strength;
     },
     dispose: () => {
       disposeComposer();
