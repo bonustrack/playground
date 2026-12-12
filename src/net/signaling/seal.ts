@@ -1,3 +1,4 @@
+import { callCache } from '../../history';
 import { clockNow } from './clock';
 
 const ROOM_SALT = 'playground/room/v4';
@@ -12,7 +13,7 @@ const MAX_ROOMS = 16;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const rooms = new Map<string, Promise<RoomKeys>>();
+const rooms = callCache(new Map<string, Promise<RoomKeys>>());
 
 export const dayOf = (ms: number): number => Math.floor(ms / DAY_MS);
 
@@ -96,7 +97,9 @@ export function roomKeys(roomId: string): Promise<RoomKeys> {
   if (known) return known;
   const pending = deriveKeys(roomId);
   rooms.set(roomId, pending);
-  pending.catch(() => rooms.delete(roomId));
+  pending.catch(() => {
+    if (rooms.get(roomId) === pending) rooms.delete(roomId);
+  });
   if (rooms.size > MAX_ROOMS) {
     const oldest = rooms.keys().next().value;
     if (oldest !== undefined) rooms.delete(oldest);

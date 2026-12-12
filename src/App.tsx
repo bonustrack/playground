@@ -1,3 +1,5 @@
+import { inCall } from './callScope';
+import { createIdentity } from './identity';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconArrowRotateLeftRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateLeftRight';
 import { IconArrowUndoUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUndoUp';
@@ -837,47 +839,57 @@ function Meet({
 
   useEffect(() => {
     if (!connected) return;
-    const session = createPresenceSession({
-      roomId,
-      lobby: phaseRef.current === 'lobby',
-      profile: profileRef.current,
-      initialViewport: myViewportRef.current,
-      onPeersChange: handlePeersChange,
-      onPeerJoinedAfterMe: playJoinSound,
-      onPeerLeft: playLeaveSound,
-      onCamerasChange: setRemoteCameras,
-      onRemoteStreamsChange: setRemoteStreams,
-      onStatusChange: setStatus,
-      onMessagesChange: handleMessagesChange,
-      onStrokesChange: setStrokes,
-      onItemsChange: setItems,
-      onAssetsChange: setAssetUrls,
-      onAssetRequest: handleAssetRequest,
-      onReaction: handleReaction,
-      onAvatarImagesChange: setPeerAvatarImages,
-      onRollsChange: handleRollViews,
-      onRoomLookChange: setRoomLook,
-      onRaceChange: handleRaceChange,
-      onBean: handleBean,
-      onCity: handleCity,
-      onApp: handleApp,
-      onAppsChange: handleAppsChange,
-      onTranscriptChange: handleTranscriptChange,
-      onCaption: handleCaption,
+    let disposed = false;
+    let owned: PresenceSession | undefined;
+    void createIdentity(roomId, () => !disposed).then((identity) => {
+      if (disposed) return;
+      const session = createPresenceSession(identity, {
+        roomId,
+        lobby: phaseRef.current === 'lobby',
+        profile: profileRef.current,
+        initialViewport: myViewportRef.current,
+        onPeersChange: handlePeersChange,
+        onPeerJoinedAfterMe: playJoinSound,
+        onPeerLeft: playLeaveSound,
+        onCamerasChange: setRemoteCameras,
+        onRemoteStreamsChange: setRemoteStreams,
+        onStatusChange: setStatus,
+        onMessagesChange: handleMessagesChange,
+        onStrokesChange: setStrokes,
+        onItemsChange: setItems,
+        onAssetsChange: setAssetUrls,
+        onAssetRequest: handleAssetRequest,
+        onReaction: handleReaction,
+        onAvatarImagesChange: setPeerAvatarImages,
+        onRollsChange: handleRollViews,
+        onRoomLookChange: setRoomLook,
+        onRaceChange: handleRaceChange,
+        onBean: handleBean,
+        onCity: handleCity,
+        onApp: handleApp,
+        onAppsChange: handleAppsChange,
+        onTranscriptChange: handleTranscriptChange,
+        onCaption: handleCaption,
+      });
+      owned = session;
+      sessionRef.current = session;
+      setMySessionId(session.sessionId);
+      if (localCameraRef.current?.active) {
+        session.updateCameraTile(localCameraRef.current);
+      }
+      if (shownStreamRef.current) {
+        session.setLocalStream(shownStreamRef.current);
+      }
+      if (screenRef.current.tile) session.updateScreenTile(screenRef.current.tile);
+      if (screenRef.current.stream) session.setScreenStream(screenRef.current.stream);
     });
-    sessionRef.current = session;
-    setMySessionId(session.sessionId);
-    if (localCameraRef.current?.active) {
-      session.updateCameraTile(localCameraRef.current);
-    }
-    if (shownStreamRef.current) {
-      session.setLocalStream(shownStreamRef.current);
-    }
-    if (screenRef.current.tile) session.updateScreenTile(screenRef.current.tile);
-    if (screenRef.current.stream) session.setScreenStream(screenRef.current.stream);
     return () => {
-      session.destroy();
-      if (sessionRef.current === session) sessionRef.current = null;
+      disposed = true;
+      owned?.destroy();
+      if (sessionRef.current === owned) {
+        sessionRef.current = null;
+        setMySessionId(null);
+      }
       setStatus(INITIAL_SESSION_SIGNALS);
     };
   }, [
@@ -1955,13 +1967,15 @@ function Meet({
 
   const speakLine = useCallback(
     (speaker: { id: string; name: string; color: string }, text: string, final: boolean): void => {
+      const session = inCall(sessionRef, mySessionId);
+      if (!session) return;
       const caption = { speakerId: speaker.id, name: speaker.name.slice(0, 28), text: text.slice(0, 1000) };
-      sessionRef.current?.sendCaption(caption);
+      session.sendCaption(caption);
       handleCaption(caption);
       if (final)
-        sessionRef.current?.addTranscriptLine({ speakerId: speaker.id, name: speaker.name, color: speaker.color, text, at: Date.now() });
+        session.addTranscriptLine({ speakerId: speaker.id, name: speaker.name, color: speaker.color, text, at: Date.now() });
     },
-    [handleCaption],
+    [handleCaption, mySessionId],
   );
 
   useEffect(() => {
@@ -2200,19 +2214,19 @@ function Meet({
   const genericNs = isGenericActivity(activity) ? activity : null;
   const setGenericState = useCallback(
     (key: string, value: JsonValue): void => {
-      if (genericNs) sessionRef.current?.setAppState(genericNs, key, value);
+      if (genericNs) inCall(sessionRef, mySessionId)?.setAppState(genericNs, key, value);
     },
-    [genericNs],
+    [genericNs, mySessionId],
   );
   const sendGeneric = useCallback(
     (body: JsonValue, to?: string): void => {
-      if (genericNs) sessionRef.current?.sendApp(genericNs, body, to);
+      if (genericNs) inCall(sessionRef, mySessionId)?.sendApp(genericNs, body, to);
     },
-    [genericNs],
+    [genericNs, mySessionId],
   );
   const subscribeGeneric = useCallback(
     (listener: (body: JsonValue, from: string) => void): (() => void) => {
-      if (!genericNs) return () => undefined;
+      if (!genericNs || !inCall(sessionRef, mySessionId)) return () => undefined;
       const listeners = appListenersRef.current.get(genericNs) ?? new Set();
       appListenersRef.current.set(genericNs, listeners);
       listeners.add(listener);
@@ -2220,7 +2234,7 @@ function Meet({
         listeners.delete(listener);
       };
     },
-    [genericNs],
+    [genericNs, mySessionId],
   );
 
   const short = windowHeight < SHORT_BELOW_HEIGHT;

@@ -1,3 +1,5 @@
+import { cancelExit, scheduleExit } from '../callScope';
+import { sameOwner } from '../identity';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import { callCache } from '../history';
@@ -683,7 +685,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
   useEffect(() => {
     if (!game || !turn || turn.phase !== 'draw' || !mySecret || !mySheet) return;
     const seated = (id: string): boolean => game.players.some((player) => player.id === id);
-    const moved = members.filter((member) => member.was !== null && member.was in mySheet.ok && !(member.id in mySheet.ok) && seated(member.id) && !seated(member.was));
+    const moved = members.filter((member) => member.was !== null && sameOwner(member.id,member.was) && member.was in mySheet.ok && !(member.id in mySheet.ok) && seated(member.id) && !seated(member.was));
     if (moved.length === 0) return;
     const ok = { ...mySheet.ok };
     for (const member of moved) {
@@ -724,6 +726,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     sendRef.current = send;
   }, [send]);
   useEffect(() => {
+    cancelExit(me.id, 'croquis');
     MOUNTED.set(roomId, (MOUNTED.get(roomId) ?? 0) + 1);
     const early = (): void => {
       revealRef.current(true);
@@ -736,11 +739,11 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
       window.removeEventListener('pagehide', early, true);
       MOUNTED.set(roomId, (MOUNTED.get(roomId) ?? 1) - 1);
       const reveal = revealRef.current;
-      window.setTimeout(() => {
+      scheduleExit(me.id, 'croquis', UNMOUNT_REVEAL_MS, () => {
         if ((MOUNTED.get(roomId) ?? 0) === 0) reveal(true);
-      }, UNMOUNT_REVEAL_MS);
+      });
     };
-  }, [roomId]);
+  }, [me.id, roomId]);
 
   const [known, setKnown] = useState<ReadonlyMap<string, { w: string; s: string; h: string }>>(new Map());
   const learn = useCallback((g: string, n: number, drawer: string, w: string, s: string): void => {
@@ -993,7 +996,8 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           if (typeof raw.q !== 'number' || typeof raw.id !== 'string' || typeof raw.i !== 'number' || typeof raw.of !== 'number' || raw.of < 1 || raw.of > 64) return;
           const ops = readWire(raw.o);
           if (!ops) return;
-          storeOf(current.g, current.n, raw.d).receiveSnap(`${from}:${raw.id}`, raw.q, raw.i, raw.of, ops);
+          const store = storeOf(current.g, current.n, raw.d);
+          if (!store.receiveSnap(`${from}:${raw.id}`, raw.q, raw.i, raw.of, ops) && store.needsSnapshot()) requestSnap(raw.d);
           return;
         }
         case 'need': {
@@ -1160,7 +1164,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
       for (const drawer of turn.d) {
         if (drawer === me.id) continue;
         const store = STORES.get(`${roomId}:${turn.g}:${turn.n}:${drawer}`);
-        if (store && !store.synced) requestSnap(drawer);
+        if (store?.needsSnapshot()) requestSnap(drawer);
       }
     };
     const first = window.setTimeout(check, 350);

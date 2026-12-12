@@ -1,3 +1,4 @@
+import { sameOwner } from '../identity';
 import type { JsonValue } from '../activities/types';
 
 export type Role = 'civ' | 'uc' | 'mw';
@@ -457,7 +458,7 @@ export function resolveSeats({ game, members, present, reissues, confirms, out }
       .filter((member) => member.claim?.g === game.id && member.claim.i === seat && present(member.id))
       .sort((a, b) => (b.claim?.at ?? 0) - (a.claim?.at ?? 0));
   const keyHolders = game.seats.map((seat, index): string | null => {
-    const keyed = claimsFor(index).find((member) => member.pub === seat.k || member.pub === reissues[index]?.k);
+    const keyed = claimsFor(index).find((member) => (sameOwner(member.id, seat.id) && member.pub === seat.k) || member.pub === reissues[index]?.k);
     if (keyed) return keyed.id;
     return present(seat.id) ? seat.id : null;
   });

@@ -184,7 +184,14 @@ function hexRgb(color: string): [number, number, number] {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }
 
-export function floodRows(data: Uint8ClampedArray, width: number, height: number, sx: number, sy: number, fill: string): Map<number, number[]> | null {
+export function floodRows(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  sx: number,
+  sy: number,
+  fill: string,
+): Map<number, number[]> | null {
   const start = (sy * width + sx) * 4;
   const tr = data[start] ?? 0;
   const tg = data[start + 1] ?? 0;
@@ -256,7 +263,8 @@ export function floodRows(data: Uint8ClampedArray, width: number, height: number
 
 function paintRows(ctx: CanvasRenderingContext2D, rows: Map<number, number[]>, color: string): void {
   ctx.fillStyle = color;
-  for (const [y, runs] of rows) for (let index = 0; index < runs.length; index += 2) ctx.fillRect(runs[index] ?? 0, y, runs[index + 1] ?? 0, 1);
+  for (const [y, runs] of rows)
+    for (let index = 0; index < runs.length; index += 2) ctx.fillRect(runs[index] ?? 0, y, runs[index + 1] ?? 0, 1);
 }
 
 function computeFill(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): Map<number, number[]> | null {
@@ -276,6 +284,12 @@ function opToWire(op: Op): WireOp[] {
   return out;
 }
 
+const MAX_PENDING_BYTES = 3 * 1024 * 1024;
+const MAX_GAP = 128;
+const SNAP_TTL = 15000;
+const MAX_TRANSFERS = 3;
+const wireSize = (ops: readonly WireOp[]): number => new TextEncoder().encode(JSON.stringify(ops)).byteLength;
+
 export class InkStore {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D | null;
@@ -285,8 +299,10 @@ export class InkStore {
   version = 0;
   sent = 0;
   private lastId = 0;
-  private buffered = new Map<number, WireOp[]>();
-  private snapParts = new Map<string, { q: number; of: number; parts: Map<number, WireOp[]> }>();
+  private buffered = new Map<number, { ops: WireOp[]; bytes: number }>();
+  private pendingBytes = 0;
+  private gapSince = 0;
+  private snapParts = new Map<string, { q: number; of: number; expires: number; bytes: number; parts: Map<number, WireOp[]> }>();
   private listeners = new Set<() => void>();
 
   constructor(synced: boolean) {
@@ -367,7 +383,13 @@ export class InkStore {
         const op = this.stroke(Number(item[1]));
         if (op && !redraw && this.ctx) strokeTail(this.ctx, op);
       } else if (kind === 'f') {
-        const op: FillOp = { k: 'f', c: Number(item[1]), x: Number(item[2]), y: Number(item[3]), spans: typeof item[4] === 'string' && item[4] !== '' ? item[4] : null };
+        const op: FillOp = {
+          k: 'f',
+          c: Number(item[1]),
+          x: Number(item[2]),
+          y: Number(item[3]),
+          spans: typeof item[4] === 'string' && item[4] !== '' ? item[4] : null,
+        };
         this.ops.push(op);
         if (!redraw) this.paint(op, 0);
       } else if (kind === 'u') {
@@ -391,14 +413,42 @@ export class InkStore {
     return text.length <= MAX_SPAN_CHARS ? text : null;
   }
 
-  receive(q: number, wire: readonly WireOp[]): 'ok' | 'gap' | 'old' {
-    if (q <= this.seq) return 'old';
-    if (!this.synced && !(this.seq === 0 && q === 1)) {
-      this.buffered.set(q, [...wire]);
-      return 'gap';
+  needsSnapshot(now = performance.now()): boolean {
+    if (this.buffered.size && now - this.gapSince >= SNAP_TTL) this.resetPending();
+    for (const [id, entry] of this.snapParts) {
+      if (entry.expires > now) continue;
+      this.snapParts.delete(id);
+      this.pendingBytes -= entry.bytes;
+      this.synced = false;
     }
-    if (q !== this.seq + 1) {
-      this.buffered.set(q, [...wire]);
+    return !this.synced || this.buffered.size > 0;
+  }
+
+  private resetPending(): void {
+    this.buffered.clear();
+    this.snapParts.clear();
+    this.pendingBytes = 0;
+    this.synced = false;
+  }
+
+  receive(q: number, wire: readonly WireOp[]): 'ok' | 'gap' | 'old' {
+    if (!Number.isSafeInteger(q) || q <= this.seq) return 'old';
+    this.needsSnapshot();
+    if ((!this.synced && !(this.seq === 0 && q === 1)) || q !== this.seq + 1) {
+      if (this.buffered.has(q)) return 'gap';
+      const bytes = wireSize(wire);
+      const pendingBase = Math.max(this.seq, ...[...this.snapParts.values()].map((snap) => snap.q));
+      if (q - pendingBase > MAX_GAP || this.buffered.size >= MAX_GAP) {
+        this.synced = false;
+        return 'gap';
+      }
+      if (this.pendingBytes + bytes > MAX_PENDING_BYTES) {
+        this.resetPending();
+        return 'gap';
+      }
+      if (!this.buffered.size) this.gapSince = performance.now();
+      this.pendingBytes += bytes;
+      this.buffered.set(q, { ops: [...wire], bytes });
       return 'gap';
     }
     this.synced = true;
@@ -414,17 +464,47 @@ export class InkStore {
       if (!next) break;
       this.buffered.delete(this.seq + 1);
       this.seq += 1;
-      this.apply(next);
+      this.pendingBytes -= next.bytes;
+      this.apply(next.ops);
     }
-    for (const q of this.buffered.keys()) if (q <= this.seq) this.buffered.delete(q);
+    for (const [q, entry] of this.buffered)
+      if (q <= this.seq) {
+        this.pendingBytes -= entry.bytes;
+        this.buffered.delete(q);
+      }
   }
 
   receiveSnap(id: string, q: number, index: number, of: number, wire: readonly WireOp[]): boolean {
-    if (this.synced && q <= this.seq) return false;
-    const entry = this.snapParts.get(id) ?? { q, of, parts: new Map<number, WireOp[]>() };
+    if (
+      typeof id !== 'string' ||
+      !id ||
+      id.length > 129 ||
+      !Number.isSafeInteger(q) ||
+      q < this.seq ||
+      !Number.isSafeInteger(of) ||
+      of < 1 ||
+      of > 64 ||
+      !Number.isSafeInteger(index) ||
+      index < 0 ||
+      index >= of
+    )
+      return false;
+    this.needsSnapshot();
+    if (this.synced && q === this.seq) return false;
+    const known = this.snapParts.get(id);
+    if (known && (known.q !== q || known.of !== of || known.parts.has(index))) return false;
+    const bytes = wireSize(wire);
+    if ((!known && this.snapParts.size >= MAX_TRANSFERS) || this.pendingBytes + bytes > MAX_PENDING_BYTES) {
+      this.resetPending();
+      return false;
+    }
+    const entry = known ?? { q, of, bytes: 0, expires: performance.now() + SNAP_TTL, parts: new Map<number, WireOp[]>() };
     entry.parts.set(index, [...wire]);
+    entry.bytes += bytes;
+    this.pendingBytes += bytes;
     this.snapParts.set(id, entry);
-    if (entry.parts.size < entry.of) return false;
+    if (entry.parts.size < of) return false;
+    for (const part of this.snapParts.values()) this.pendingBytes -= part.bytes;
     this.snapParts.clear();
     const all: WireOp[] = [];
     for (let part = 0; part < entry.of; part++) all.push(...(entry.parts.get(part) ?? []));
@@ -441,11 +521,19 @@ export class InkStore {
     this.ops = [];
     for (const item of wire) {
       const kind = item[0];
-      if (kind === 's') this.ops.push({ k: 's', id: Number(item[1]), c: Number(item[2]), w: Number(item[3]), pts: item.slice(4).map(Number) });
+      if (kind === 's')
+        this.ops.push({ k: 's', id: Number(item[1]), c: Number(item[2]), w: Number(item[3]), pts: item.slice(4).map(Number) });
       else if (kind === 'p') {
         const op = this.stroke(Number(item[1]));
         if (op) for (const value of item.slice(2)) op.pts.push(Number(value));
-      } else if (kind === 'f') this.ops.push({ k: 'f', c: Number(item[1]), x: Number(item[2]), y: Number(item[3]), spans: typeof item[4] === 'string' && item[4] !== '' ? item[4] : null });
+      } else if (kind === 'f')
+        this.ops.push({
+          k: 'f',
+          c: Number(item[1]),
+          x: Number(item[2]),
+          y: Number(item[3]),
+          spans: typeof item[4] === 'string' && item[4] !== '' ? item[4] : null,
+        });
       else if (kind === 'x') this.ops.push({ k: 'x' });
     }
     this.replay();
@@ -501,7 +589,8 @@ export class InkStore {
     if (!ctx) return 0;
     const data = ctx.getImageData(0, 0, PAPER_W, PAPER_H).data;
     let count = 0;
-    for (let index = 0; index < data.length; index += 16) if ((data[index] ?? 255) < 200 || (data[index + 1] ?? 255) < 200 || (data[index + 2] ?? 255) < 200) count += 1;
+    for (let index = 0; index < data.length; index += 16)
+      if ((data[index] ?? 255) < 200 || (data[index + 1] ?? 255) < 200 || (data[index + 2] ?? 255) < 200) count += 1;
     return count;
   }
 }

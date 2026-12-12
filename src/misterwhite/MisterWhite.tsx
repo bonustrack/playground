@@ -1,3 +1,4 @@
+import { mayReveal } from '../secretFlows';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
 import { IconSettingsSliderThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsSliderThree';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -155,6 +156,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
   const flowValue = state[KEYS.flow];
   const scoresValue = state[KEYS.scores];
   const game = useMemo(() => readGame(gameValue), [gameValue]);
+  const permitted = mayReveal(flowValue);
   const flow = useMemo(() => readFlow(flowValue, game), [flowValue, game]);
   const scores = useMemo(() => readScores(scoresValue), [scoresValue]);
   const othersHere = people.some((person) => !person.isMe && person.activity === ACTIVITY);
@@ -363,7 +365,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
   }, [allRolesKnown, flow, game, isGm, scores.games, setState]);
 
   useEffect(() => {
-    if (!game || !flow || !ledger) return;
+    if (!permitted || !game || !flow || !ledger) return;
     const over = flow.phase === 'over';
     const shown = game.seats.map((_, index) => {
       const secret = ledger.seats[index];
@@ -376,7 +378,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
       put(seatKey('j', game.dealer), { g: game.id, s: flow.step, ok: sameWord(flow.guess, ledger.civ) });
     }
     if (over) put(KEYS.used, withUsedPair(readUsed(stateRef.current[KEYS.used]), ledger.pair));
-  }, [flow, game, ledger, put]);
+  }, [permitted, flow, game, ledger, put]);
 
   const pendingReissues = useRef(new Set<string>());
   const flowPhase = flow?.phase ?? null;
@@ -400,7 +402,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
   }, [flowElim, flowOut, flowPhase, game, ledger, members, put, reissues, seatHolders]);
 
   useEffect(() => {
-    if (!game || !flow || mySeat < 0 || !mySecret) return;
+    if (!permitted || !game || !flow || mySeat < 0 || !mySecret) return;
     const eliminated = flow.out.includes(mySeat) || ((flow.phase === 'result' || flow.phase === 'guess') && flow.elim === mySeat);
     if (flow.phase === 'over') {
       put(seatKey('x', mySeat), { g: game.id, r: mySecret.r, nr: mySecret.nr, w: mySecret.w, nw: mySecret.nw });
@@ -411,7 +413,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
     if (judging && mySecret.r === 'civ' && flow.out.includes(mySeat) && mySeat !== flow.elim && flow.guess !== null) {
       put(seatKey('j', mySeat), { g: game.id, s: flow.step, ok: sameWord(flow.guess, mySecret.w) });
     }
-  }, [flow, game, mySeat, mySecret, put]);
+  }, [permitted, flow, game, mySeat, mySecret, put]);
 
   useEffect(() => {
     if (!ring || !keys || !game || !flow || flow.phase === 'over' || mySeat >= 0 || !settled) return;

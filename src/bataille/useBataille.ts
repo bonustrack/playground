@@ -1,3 +1,5 @@
+import { confirmedDeck, retainDeck, waitingForDeck } from './decks';
+import { callCache } from '../history';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -9,6 +11,8 @@ import {
   MIN_PLAYERS,
   MIN_REACTION_MS,
   newGame,
+  matchingDeck,
+  publicGame,
   pidHash,
   readGame,
   readSettings,
@@ -24,6 +28,7 @@ import {
 } from './rules';
 
 export const ACTIVITY = 'bataille';
+const decks = callCache(new Map<string, Game[]>());
 const PID_PREFIX = 'bataille.pid.';
 const SEED_PREFIX = 'bataille.seed.';
 const SETTLE_MS = 1200;
@@ -142,7 +147,7 @@ function readBots(value: JsonValue | undefined): BotEntry[] {
 }
 
 function judgeDeal(game: Game, mySeat: number, seen: string | null): Verdict {
-  const verdict = verifyDeal(game, game.stacks);
+  const verdict = verifyDeal(game, game.initial ?? game.stacks);
   if (verdict !== 'ok' || mySeat < 0 || game.seats[mySeat]?.b !== 0) return verdict;
   const seed = seedFor(game.id, false);
   return seed && vouches(game, mySeat, seed, seen) ? 'ok' : 'bad';
@@ -231,7 +236,22 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
   const settled = useSettled(state, people.length);
 
   const gameValue = state.g;
-  const game = useMemo(() => readGame(gameValue), [gameValue]);
+  const publicState = useMemo(() => readGame(gameValue), [gameValue]);
+  const [copies, setCopies] = useState<Game[]>(() => decks.get(me.id) ?? []);
+  const setCopy = useCallback((deck: Game) => setCopies((current) => retainDeck(current, deck)), []);
+  useLayoutEffect(() => {
+    decks.set(me.id, copies);
+  }, [copies, me.id]);
+  const confirmed = useMemo(() => confirmedDeck(publicState, copies, me.id), [publicState, copies, me.id]);
+  const [previous, setPrevious] = useState<Game | null>(null);
+  if (confirmed && confirmed !== previous) setPrevious(confirmed);
+  const pending = !confirmed && waitingForDeck(publicState, previous, me.id) && publicState && inActivity(publicState.ref) ? previous : null;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => setPrevious(null), 350);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+  const game = confirmed ?? pending ?? publicState;
   const cfgValue = state.cfg;
   const settings = useMemo(() => readSettings(cfgValue), [cfgValue]);
   const members = useMemo(() => readMembers(state), [state]);
@@ -268,7 +288,7 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
       refId = candidate !== me.id || takeover === absence ? candidate : null;
     }
   }
-  const amRef = refId === me.id;
+  const amRef = refId === me.id && !pending && !game?.hidden;
 
   const refereeRef = useRef<Referee | null>(null);
   const gameRef = useRef(game);
@@ -282,6 +302,22 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
     (body: JsonValue, from: string): void => {
       if (!isObject(body)) return;
       const current = gameRef.current;
+      if (body.t === 'deck') {
+        if (!current) return;
+        const deck = readGame(body.deck);
+        if (
+          deck &&
+          (from === current.ref || from === refIdRef.current || (current.hidden && current.ref === me.id && matchingDeck(current, deck))) &&
+          deck.phase === 'play' &&
+          deck.id === current.id &&
+          !deck.hidden &&
+          deck.seq >= current.seq &&
+          deck.initial &&
+          verifyDeal(deck, deck.initial) !== 'bad'
+        )
+          setCopy(deck);
+        return;
+      }
       if (body.t === 'ping' && typeof body.a === 'number') {
         sendOut({ t: 'pong', a: body.a }, from);
         const quiet = Array.isArray(body.q) ? body.q.filter((seat): seat is number => typeof seat === 'number') : [];
@@ -301,8 +337,19 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
       }
       refereeRef.current?.message(body, from);
     },
-    [lateListeners, sendOut, slapListeners],
+    [lateListeners, me.id, sendOut, setCopy, slapListeners],
   );
+
+  useEffect(() => {
+    if (!amRef || !game || game.phase !== 'play' || game.hidden) return;
+    const next = game.seats
+      .flatMap((seat) => (seat.b === 0 && seat.sid && seat.sid !== me.id && inActivity(seat.sid) ? [seat.sid] : []))
+      .sort()[0];
+    if (next && publicState?.backup !== next && game.ref === me.id) {
+      send({ t: 'deck', deck: game as unknown as JsonValue }, next);
+      put('g', publicGame(game, next) as JsonValue);
+    }
+  }, [amRef, game, inActivity, me.id, publicState, put, send]);
 
   const [refereeTick, setRefereeTick] = useState(0);
   useEffect(() => {
@@ -319,7 +366,17 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
           };
         },
         publish: (next) => {
-          put('g', next as unknown as JsonValue);
+          const backup =
+            next.ref !== me.id
+              ? next.ref
+              : (next.seats
+                  .flatMap((seat) => (seat.b === 0 && seat.sid && seat.sid !== me.id && presentRef.current(seat.sid) ? [seat.sid] : []))
+                  .sort()[0] ?? '');
+          if (next.phase === 'play') {
+            setCopy(next);
+            if (backup) send({ t: 'deck', deck: next as unknown as JsonValue }, backup);
+          }
+          put('g', publicGame(next, backup) as JsonValue);
         },
         send: (body, to) => {
           if (to === me.id) receive(body, me.id);
@@ -345,10 +402,10 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
       referee.dispose();
       if (refereeRef.current === referee) refereeRef.current = null;
     };
-  }, [amRef, me.id, put, receive, sendOut, slapListeners]);
+  }, [amRef, me.id, put, receive, send, sendOut, setCopy, slapListeners]);
 
   useEffect(() => {
-    if (game) refereeRef.current?.sync(game);
+    if (game && !game.hidden) refereeRef.current?.sync(game);
   }, [game, refereeTick]);
 
   useEffect(() => subscribe(receive), [receive, subscribe]);
@@ -404,11 +461,13 @@ export function useBataille({ roomId, me, people, state, setState, send, subscri
     };
   }, [bound, game, live, me.id, mySeat, pid, refId, sendOut]);
 
-  const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
-  if (game && game.phase === 'play' && game.n === 0 && game.pile.length === 0 && !verdicts[game.id]) {
-    setVerdicts({ ...verdicts, [game.id]: judgeDeal(game, mySeat, seenCm.get(game.id) ?? null) });
-  }
-  const verdict = game ? (verdicts[game.id] ?? null) : null;
+  const verdict = useMemo(
+    () =>
+      game && !game.hidden && (game.phase === 'play' || game.phase === 'over') && game.initial
+        ? judgeDeal(game, mySeat, seenCm.get(game.id) ?? null)
+        : null,
+    [game, mySeat, seenCm],
+  );
 
   const pendingFlip = useRef<{ gid: string; n: number; k: number; d: number; at: number } | null>(null);
   const myClaim = useRef<{ gid: string; k: number; r: number } | null>(null);

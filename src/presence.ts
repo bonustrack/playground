@@ -1,7 +1,14 @@
+import { tableBeat, TableClock } from './tableClock';
+import { GONE_GRACE_MS, type Audience } from './writers';
+import { openScope } from './callScope';
+import { speakerFor, type Speaker } from './attribution';
+import { authenticate, signDelta } from './authenticated';
+import { mailbox, verify, type Contact, type PrivateMail, type Identity, type Proof } from './identity';
 import { faker } from '@faker-js/faker/locale/en';
 import {
   AVATAR_SEED,
   createBoard,
+  sidesOf,
   CUSTOM_AVATAR_ID,
   HEX_COLOR,
   isAppNamespace,
@@ -106,6 +113,7 @@ export interface AvatarImage {
 }
 
 export interface CursorPacket {
+  proof?: Proof;
   id: string;
   name: string;
   color: string;
@@ -127,9 +135,42 @@ export interface CursorPacket {
   prev?: string[];
 }
 
-export type Activity = 'playground' | 'race' | 'watch' | 'city' | 'poker' | 'misterwhite' | 'chess' | 'fourrow' | 'backgammon' | 'bataille' | 'president' | 'coinche' | 'croquis' | 'piste' | 'petanque' | 'files';
+export type Activity =
+  | 'playground'
+  | 'race'
+  | 'watch'
+  | 'city'
+  | 'poker'
+  | 'misterwhite'
+  | 'chess'
+  | 'fourrow'
+  | 'backgammon'
+  | 'bataille'
+  | 'president'
+  | 'coinche'
+  | 'croquis'
+  | 'piste'
+  | 'petanque'
+  | 'files';
 
-const ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'fourrow', 'backgammon', 'bataille', 'president', 'coinche', 'croquis', 'piste', 'petanque', 'files']);
+const ACTIVITIES = new Set<string>([
+  'playground',
+  'race',
+  'watch',
+  'city',
+  'poker',
+  'misterwhite',
+  'chess',
+  'fourrow',
+  'backgammon',
+  'bataille',
+  'president',
+  'coinche',
+  'croquis',
+  'piste',
+  'petanque',
+  'files',
+]);
 const WIRE_ACTIVITIES = new Set<string>(['playground', 'race', 'watch', 'city', 'poker', 'misterwhite', 'chess', 'bataille']);
 
 function knownActivity(value: string | undefined): Activity | null {
@@ -137,6 +178,7 @@ function knownActivity(value: string | undefined): Activity | null {
 }
 
 export interface AppMessage {
+  proof?: Proof;
   ns: string;
   mid: string;
   from: string;
@@ -151,7 +193,8 @@ function isAppMessage(value: unknown): value is AppMessage {
   if (typeof value !== 'object' || value === null) return false;
   const m = value as Record<string, unknown>;
   if (typeof m.ns !== 'string' || !isAppNamespace(m.ns) || typeof m.mid !== 'string' || m.mid.length > 64) return false;
-  if (typeof m.from !== 'string' || m.from.length > 64 || (m.to !== undefined && (typeof m.to !== 'string' || m.to.length > 64))) return false;
+  if (typeof m.from !== 'string' || m.from.length > 64 || (m.to !== undefined && (typeof m.to !== 'string' || m.to.length > 64)))
+    return false;
   try {
     return (JSON.stringify(m.body ?? null)?.length ?? 0) <= MAX_APP_MESSAGE_CHARS;
   } catch {
@@ -160,6 +203,7 @@ function isAppMessage(value: unknown): value is AppMessage {
 }
 
 export interface Caption {
+  finalId?: string;
   speakerId: string;
   name: string;
   text: string;
@@ -169,6 +213,7 @@ function isCaption(value: unknown): value is Caption {
   if (typeof value !== 'object' || value === null) return false;
   const c = value as Record<string, unknown>;
   return (
+    (c.finalId === undefined || (typeof c.finalId === 'string' && /^[\w-]{1,64}$/.test(c.finalId))) &&
     typeof c.speakerId === 'string' &&
     c.speakerId.length <= 64 &&
     typeof c.name === 'string' &&
@@ -248,8 +293,24 @@ export interface RemoteCameraTile extends CameraTileState {
 export type PresenceStatus = SessionSignals;
 
 interface LocalChannelMessage {
-  type: 'cursor' | 'camera' | 'board' | 'reaction' | 'avatar' | 'bean' | 'city' | 'app' | 'caption' | 'assetRequest' | 'asset' | 'bye' | 'hello';
+  type:
+    | 'cursor'
+    | 'camera'
+    | 'board'
+    | 'reaction'
+    | 'avatar'
+    | 'bean'
+    | 'city'
+    | 'app'
+    | 'caption'
+    | 'assetRequest'
+    | 'asset'
+    | 'bye'
+    | 'hello';
+  proof?: Proof;
   app?: AppMessage;
+  mail?: PrivateMail;
+  contact?: Contact;
   bean?: BeanPacket;
   city?: CityPacket;
   caption?: Caption;
@@ -678,7 +739,7 @@ function routeOf(pc: RTCPeerConnection | null): string | undefined {
 function snapshotParts(snapshot: BoardDelta): BoardDelta[] {
   const { items = [], rolls = [], messages = [], transcript = [], strokes = [], apps = [], ...rest } = snapshot;
   const parts: BoardDelta[] = [rest];
-  const split = <T,>(list: readonly T[], wrap: (batch: T[]) => BoardDelta): void => {
+  const split = <T>(list: readonly T[], wrap: (batch: T[]) => BoardDelta): void => {
     let batch: T[] = [];
     let size = 0;
     for (const entry of list) {
@@ -702,16 +763,11 @@ function snapshotParts(snapshot: BoardDelta): BoardDelta[] {
   return parts;
 }
 
-function screenDelta(delta: unknown, from: string | undefined, self: string, history: boolean): unknown {
+function screenDelta(delta: unknown, from: string | undefined, history: boolean): unknown {
   if (typeof delta !== 'object' || delta === null) return delta;
   const d = delta as Record<string, unknown>;
   const field = (entry: unknown, key: string): unknown =>
     typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>)[key] : undefined;
-  const authored = (author: unknown): boolean => author !== self && (history || author === from);
-  const messages = Array.isArray(d.messages) ? d.messages.filter((message: unknown) => authored(field(message, 'authorId'))) : d.messages;
-  const transcript = Array.isArray(d.transcript)
-    ? d.transcript.filter((line: unknown) => history || field(line, 'by') === from)
-    : d.transcript;
   const strokes = Array.isArray(d.strokes)
     ? d.strokes.filter((stroke: unknown) => history || field(stroke, 'authorId') === from)
     : d.strokes;
@@ -721,11 +777,12 @@ function screenDelta(delta: unknown, from: string | undefined, self: string, his
     return keys.length === 0 ? field(roll, 'by') === from : keys.every((key) => key === from);
   };
   const rolls = Array.isArray(d.rolls) ? d.rolls.filter((roll: unknown) => history || ownRollPart(roll)) : d.rolls;
-  return { ...d, messages, transcript, strokes, rolls };
+  return { ...d, strokes, rolls };
 }
 
-export function createPresenceSession(options: PresenceOptions): PresenceSession {
-  const sessionId = createId();
+export function createPresenceSession(identity: Identity, options: PresenceOptions): PresenceSession {
+  const sessionId = identity.id;
+  const closeScope = openScope(sessionId);
   let startedAt = performance.now();
   let inLobby = options.lobby;
   const knownPeerIds = new Set<string>();
@@ -773,7 +830,19 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   let outgoingShared = false;
   const watchedStreams = new WeakSet<MediaStream>();
 
+  const mail = mailbox(options.roomId, identity);
+  let contact: Contact | undefined;
+  const contacts = new Map<string, Contact>();
   const peers = new Map<string, RemotePeer>();
+  const clock = new TableClock();
+  const lastGameBeat = new Map<string, number>();
+  const leftBackgammon = new Map<string, number>();
+  const absentFor = (sid: string): number => performance.now() - (leftBackgammon.get(sid) ?? startedAt);
+  const noteDeparture = (sid: string): void => {
+    leftBackgammon.set(sid, performance.now());
+    if (leftBackgammon.size > 2000) leftBackgammon.delete(leftBackgammon.keys().next().value ?? '');
+  };
+  let takeover: Audience['takeover'];
   const remoteCameras = new Map<string, RemoteCameraTile>();
   const remoteStreams = new Map<string, MediaStream>();
   const webrtcPeerToClient = new Map<string, string>();
@@ -806,13 +875,13 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     heldAvatars.delete(peerId);
     return clientId;
   };
-  const hold = <T,>(held: Map<string, T[]>, peerId: string, entry: T): void => {
+  const hold = <T>(held: Map<string, T[]>, peerId: string, entry: T): void => {
     const list = held.get(peerId) ?? [];
     list.push(entry);
     held.set(peerId, list.slice(-MAX_HELD_PER_PEER));
   };
   const memberTarget = (): string[] | null => (inLobby || memberPeerIds.size === 0 ? null : [...memberPeerIds]);
-  const sendToMembers = <T,>(action: MessageAction<T> | null, data: T): void => {
+  const sendToMembers = <T>(action: MessageAction<T> | null, data: T): void => {
     const target = memberTarget();
     if (action && target) void action.send(data, { target }).catch(() => undefined);
   };
@@ -885,10 +954,12 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     if (errorLog.length > MAX_ERROR_LINES) errorLog.splice(0, errorLog.length - MAX_ERROR_LINES);
   };
 
+  let introduction: Proof | undefined;
   const makePacket = (introduce = false): CursorPacket => {
     seq += 1;
     return {
       id: sessionId,
+      proof: introduction,
       name: profile.name,
       color: profile.color,
       x: roundCoord(cursorState.x),
@@ -958,6 +1029,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       lastSeen: Date.now(),
       transport: existing?.transport === 'webrtc' || transport === 'webrtc' ? 'webrtc' : 'local',
     };
+    if (existing?.activity === 'backgammon' && next.activity !== 'backgammon') noteDeparture(packet.id);
+    if (existing?.activity !== next.activity) lastGameBeat.set(packet.id, Date.now());
     peers.set(packet.id, next);
     if (!existing || !samePeer(existing, next)) emitPeers();
   };
@@ -965,7 +1038,10 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   const dropPeer = (clientId: string): boolean => {
     const peer = peers.get(clientId);
     if (!peer) return false;
+    if (peer.activity === 'backgammon') noteDeparture(clientId);
     peers.delete(clientId);
+    contacts.delete(clientId);
+    lastGameBeat.delete(clientId);
     if (!destroyed && !inLobby && !peer.lobby) options.onPeerLeft();
     return true;
   };
@@ -1064,7 +1140,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   function welcome(peerId: string): void {
     if (destroyed || inLobby || !room) return;
     if (localCamera?.active) sendCameraNow(peerId);
-    if (!board.isEmpty()) for (const part of snapshotParts(board.snapshot())) broadcastBoard(part, peerId);
+    if (!board.isEmpty()) for (const part of snapshotParts(board.snapshot())) broadcastBoard({ ...part, snapshot: true }, peerId);
     syncAssets();
     if (outgoing) shareOutgoing([peerId]);
     sendScreenNow(peerId);
@@ -1087,6 +1163,13 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     if (seenAppMessages.size > SEEN_APP_MESSAGES) {
       const oldest = seenAppMessages.values().next().value;
       if (oldest !== undefined) seenAppMessages.delete(oldest);
+    }
+    const body = message.body;
+    const beat = tableBeat(message.ns, body);
+    if (beat) clock.beat(message.ns, beat, message.from);
+    if (body && typeof body === 'object' && !Array.isArray(body) && peers.get(message.from)?.activity === message.ns) {
+      if (message.ns === 'croquis') lastGameBeat.set(message.from, body.t === 'bye' ? 0 : Date.now());
+      if (message.ns === 'piste' && body.t === 'beat') lastGameBeat.set(message.from, Date.now());
     }
     options.onApp(message);
   };
@@ -1137,6 +1220,18 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     options.onAssetsChange(assetUrls);
   };
 
+  const members = (): string[] => [sessionId, ...[...peers.values()].filter((peer) => !peer.lobby).map((peer) => peer.id)];
+  const active = (ns: string): string[] => [
+    ...(activity === ns ? [sessionId] : []),
+    ...[...peers.values()]
+      .filter(
+        (peer) =>
+          !peer.lobby &&
+          peer.activity === ns &&
+          ((ns !== 'piste' && ns !== 'croquis') || Date.now() - (lastGameBeat.get(peer.id) ?? 0) <= 6000),
+      )
+      .map((peer) => peer.id),
+  ];
   const board = createBoard({
     onMessagesChange: (messages) => {
       if (!destroyed) options.onMessagesChange(messages);
@@ -1178,7 +1273,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
   const startRoll = (itemId: string, participants: string[]): void => {
     const item = board.item(itemId);
-    const sides = item?.kind === 'die' ? 6 : item?.kind === 'coin' ? 2 : item?.kind === 'spinner' ? item.entries.length : 0;
+    const sides = sidesOf(item);
     if (sides < 2) return;
     const previous = board.rolls().find((roll) => roll.itemId === itemId);
     const rollId = createId();
@@ -1256,13 +1351,151 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       return;
     }
     sendToMembers(boardAction, delta);
-    localChannel?.postMessage({ type: 'board', board: delta } satisfies LocalChannelMessage);
+    localChannel?.postMessage({ type: 'board', id: sessionId, board: delta } satisfies LocalChannelMessage);
   };
 
+  const transferFrom = (record: AppRecord): string | undefined => {
+    if (record.ns !== 'backgammon' || !record.value || typeof record.value !== 'object' || Array.isArray(record.value) || !record.value.tk)
+      return;
+    const prior = board.appRecord(record.ns, record.key);
+    return prior && prior.editorId !== record.editorId ? prior.editorId : undefined;
+  };
+  let publishing = Promise.resolve();
   function changeBoard(delta: BoardDelta): void {
-    board.apply(delta);
-    broadcastBoard(delta);
+    if (destroyed) return;
+    const signed = delta.apps || delta.transcript || delta.messages || delta.raceFinishes ? signDelta(identity, delta) : null;
+    const move = delta.apps?.some(({ ns }) => ns === 'backgammon' || ns === 'fourrow' || ns === 'bataille');
+    const notify = board.apply(delta, { active, members, clock, absentFor, takeover, snapshot: false }, move);
+    if (!signed) {
+      broadcastBoard(delta);
+      return;
+    }
+    if (delta.apps) {
+      delta.apps = delta.apps.filter((record) => board.appRecord(record.ns, record.key) === record);
+      if (delta.apps.length === 0) {
+        void signed.catch(() => undefined);
+        return;
+      }
+    }
+    publishing = Promise.all([publishing, signed])
+      .then(() => broadcastBoard(delta))
+      .catch(() => undefined)
+      .then(notify);
   }
+
+  const speakers = (): Speaker[] => [
+    { ...profile, id: sessionId, canTranscribe, transcribeMe, micOn: localCamera?.micEnabled === true && localCamera.active },
+    ...[...peers.values()]
+      .filter((peer) => !peer.lobby)
+      .map((peer) => ({ ...peer, micOn: remoteCameras.get(peer.id)?.micEnabled === true })),
+  ];
+  const transcribing = (from: string, speaker: string): Speaker | undefined =>
+    speakerFor(speakers(), from, speaker, board.transcriptState()?.on === true);
+  const finals = new Set<string>();
+  const receiveCaption = (caption: Caption, from: string): void => {
+    const speaker = transcribing(from, caption.speakerId);
+    if (!speaker || destroyed || inLobby) return;
+    if (!caption.finalId) {
+      options.onCaption({ ...caption, name: speaker.name });
+      return;
+    }
+    if (speaker.id !== sessionId || finals.has(caption.finalId)) return;
+    finals.add(caption.finalId);
+    if (finals.size > 3000) finals.delete(finals.values().next().value ?? '');
+    changeBoard({
+      transcript: [
+        {
+          id: caption.finalId,
+          by: sessionId,
+          speakerId: sessionId,
+          name: profile.name,
+          color: profile.color,
+          text: caption.text,
+          at: Date.now(),
+        },
+      ],
+    });
+  };
+  const broadcastCaption = (caption: Caption): void => {
+    sendToMembers(captionAction, caption);
+    if (localChannel)
+      void identity
+        .sign('caption', caption)
+        .then((proof) => {
+          if (!destroyed && !inLobby)
+            localChannel.postMessage({ type: 'caption', caption, proof, id: sessionId } satisfies LocalChannelMessage);
+        })
+        .catch(() => undefined);
+  };
+  let queued = 0;
+  let backlog = 0;
+  const wireLength = (value: unknown): number => {
+    try {
+      return JSON.stringify(value).length;
+    } catch {
+      return 0;
+    }
+  };
+  const pending = new Map<string, Promise<void>>();
+  const receiveBoard = (data: unknown, from: string, history: boolean): void => {
+    if (!data || typeof data !== 'object' || inLobby || destroyed) return;
+    const snapshot = history && (data as BoardDelta).snapshot === true;
+    const filtered = screenDelta(data, from, snapshot) as BoardDelta;
+    const size = wireLength(filtered);
+    if (!size || queued + size > 16 * 1024 * 1024 || backlog >= 512) return;
+    queued += size;
+    backlog++;
+    const apply = async (): Promise<void> => {
+      const delta = await authenticate(options.roomId, filtered, from, snapshot);
+      if (destroyed || inLobby) return;
+      const peer = peers.get(from);
+      if (!peer || peer.lobby) return;
+      if (delta.messages)
+        delta.messages = delta.messages.filter(
+          (m) => (snapshot && m.authorId !== from) || (m.name === peer.name && m.color === peer.color && (m.avatar ?? '') === peer.avatar),
+        );
+      if (!snapshot) {
+        if (delta.transcript)
+          delta.transcript = delta.transcript.filter(
+            (line) => line.name === peer.name && line.color === peer.color && transcribing(from, line.speakerId),
+          );
+      }
+      const departed = delta.apps?.map(transferFrom).find((sid) => sid !== undefined);
+      if (departed) {
+        takeover ??= (await import('./backgammon/protocol')).validTakeover;
+        const remaining = GONE_GRACE_MS - absentFor(departed);
+        if (remaining > 0 && remaining < 1000) await wait(Math.ceil(remaining));
+        if (destroyed || inLobby || !peers.has(from)) return;
+      }
+      const election = !snapshot && delta.apps?.find((entry) => entry.key === 'rf');
+      if (election) {
+        const current = board.appRecord(election.ns, 'rf')?.value;
+        if (
+          current &&
+          typeof current === 'object' &&
+          !Array.isArray(current) &&
+          typeof current.seat === 'number' &&
+          typeof current.g === 'string'
+        ) {
+          const seat = board.appRecord(election.ns, 's.' + current.seat);
+          if (seat && seat.editorId !== from && active(election.ns).includes(seat.editorId)) {
+            const remaining = clock.remaining(seat, current.g);
+            if (remaining > 0 && remaining < 1000) await wait(Math.ceil(remaining));
+            if (destroyed || inLobby || !peers.has(from)) return;
+          }
+        }
+      }
+      board.apply(delta, { active, members, clock, absentFor, takeover, snapshot });
+    };
+    const previous = pending.get(from);
+    const work = (previous ? previous.then(apply) : apply()).catch(() => undefined);
+    pending.set(from, work);
+    void work.then(() => {
+      queued -= size;
+      backlog--;
+      if (pending.get(from) === work) pending.delete(from);
+    });
+  };
 
   const broadcastAwaitingChanges = (): void => {
     boardBroadcastTimer = null;
@@ -1303,7 +1536,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     } else {
       sendToMembers(cursorAction, packet);
     }
-    localChannel?.postMessage({ type: 'cursor', packet } satisfies LocalChannelMessage);
+    localChannel?.postMessage({ type: 'cursor', contact, packet } satisfies LocalChannelMessage);
   };
 
   const sendCameraNow = (targetPeerId?: string, override?: LocalCameraInput): void => {
@@ -1382,12 +1615,19 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
   };
 
   if (localChannel) {
+    void mail
+      .then((box) => {
+        if (destroyed) return;
+        contact = box.contact;
+        localChannel.postMessage({ type: 'cursor', contact, packet: makePacket() } satisfies LocalChannelMessage);
+      })
+      .catch(() => undefined);
     localChannel.onmessage = (event: MessageEvent<LocalChannelMessage>) => {
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
       if (inLobby && msg.type !== 'hello' && msg.type !== 'cursor' && msg.type !== 'avatar' && msg.type !== 'bye') return;
       if (msg.type === 'hello' && msg.id !== sessionId) {
-        localChannel.postMessage({ type: 'cursor', packet: makePacket() } satisfies LocalChannelMessage);
+        localChannel.postMessage({ type: 'cursor', contact, packet: makePacket() } satisfies LocalChannelMessage);
         if (inLobby) {
           sendAvatarImageNow();
           return;
@@ -1397,23 +1637,48 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         }
         sendScreenNow();
         if (!board.isEmpty()) {
-          localChannel.postMessage({ type: 'board', board: board.snapshot() } satisfies LocalChannelMessage);
+          localChannel.postMessage({
+            type: 'board',
+            id: sessionId,
+            to: msg.id,
+            board: { ...board.snapshot(), snapshot: true },
+          } satisfies LocalChannelMessage);
         }
         sendAvatarImageNow();
       } else if (msg.type === 'board') {
-        board.apply(msg.board);
+        if (msg.id && (!msg.to || msg.to === sessionId)) receiveBoard(msg.board, msg.id, msg.to === sessionId);
       } else if (msg.type === 'reaction' && isValidReaction(msg.reaction)) {
         options.onReaction(msg.reaction);
       } else if (msg.type === 'avatar') {
         receiveAvatarImage(msg.avatarImage);
       } else if (msg.type === 'bean' && isBeanPacket(msg.bean)) {
         options.onBean(msg.bean);
-      } else if (msg.type === 'app' && isAppMessage(msg.app)) {
-        receiveApp(msg.app);
+      } else if (msg.type === 'app' && msg.mail?.to === sessionId) {
+        const packet = msg.mail;
+        void mail
+          .then((box) => box.read(packet))
+          .then((value) => {
+            if (isAppMessage(value) && value.to === sessionId && value.from === packet.sender.id && peers.get(value.from)?.lobby === false)
+              receiveApp(value);
+          })
+          .catch(() => undefined);
+      } else if (msg.type === 'app' && isAppMessage(msg.app) && !msg.app.to && peers.get(msg.app.from)?.lobby === false) {
+        const app = msg.app;
+        void verify(options.roomId, 'app', app.from, app, msg.proof)
+          .then((ok) => {
+            if (ok && peers.get(app.from)?.lobby === false) receiveApp(app);
+          })
+          .catch(() => undefined);
       } else if (msg.type === 'city' && isCityPacket(msg.city) && msg.city.id !== sessionId) {
         options.onCity(msg.city);
       } else if (msg.type === 'caption' && isCaption(msg.caption)) {
-        options.onCaption(msg.caption);
+        const { id, caption, proof } = msg;
+        if (id)
+          void verify(options.roomId, 'caption', id, caption, proof)
+            .then((ok) => {
+              if (ok) receiveCaption(caption, id);
+            })
+            .catch(() => undefined);
       } else if (msg.type === 'assetRequest' && typeof msg.assetId === 'string' && typeof msg.id === 'string') {
         const asset = assets.get(msg.assetId);
         if (asset) {
@@ -1425,6 +1690,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
           if (matches) storeAsset(assetId, bytes);
         });
       } else if (msg.type === 'cursor' && isValidCursorPacket(msg.packet)) {
+        if (msg.contact?.id === msg.packet.id) contacts.set(msg.packet.id, msg.contact);
         upsertPeer(msg.packet, 'local');
       } else if (msg.type === 'camera' && isValidCameraPacket(msg.camera)) {
         upsertCamera(msg.camera);
@@ -1434,7 +1700,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       }
     };
     localChannel.postMessage({ type: 'hello', id: sessionId } satisfies LocalChannelMessage);
-    localChannel.postMessage({ type: 'cursor', packet: makePacket() } satisfies LocalChannelMessage);
+    localChannel.postMessage({ type: 'cursor', contact, packet: makePacket() } satisfies LocalChannelMessage);
   }
 
   let keys: RoomKeys | null = null;
@@ -1506,6 +1772,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     if (selfPeerId) previousPeerIds.push(selfPeerId);
     previousPeerIds.splice(0, Math.max(0, previousPeerIds.length - MAX_PREVIOUS_PEER_IDS));
     selfPeerId = '';
+    introduction = undefined;
     return previous;
   };
 
@@ -1574,7 +1841,13 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     void room
       .getSelf()
       .then((self) => {
-        if (!destroyed && currentRoom() === room) selfPeerId = self.peerId;
+        if (destroyed || currentRoom() !== room) return;
+        selfPeerId = self.peerId;
+        return identity.sign('peer', selfPeerId).then((proof) => {
+          if (destroyed || currentRoom() !== room) return;
+          introduction = proof;
+          for (const peer of webrtcPeerIds) sendCursorNow(peer);
+        });
       })
       .catch(() => undefined);
 
@@ -1600,7 +1873,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
 
     const applyRemoteBoard = (peerId: string, data: unknown): void => {
       const history = Date.now() - (memberSince.get(peerId) ?? 0) <= SNAPSHOT_GRACE_MS;
-      board.apply(screenDelta(data, webrtcPeerToClient.get(peerId), sessionId, history));
+      const from = fromMember(peerId);
+      if (from) receiveBoard(data, from, history);
     };
     const bAction = limit(room.makeAction<BoardDelta>('board'), 4 * MB, 64 * MB, 30000);
     boardAction = bAction;
@@ -1625,19 +1899,24 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     const ccAction = limit(room.makeAction<Caption>('caption'), 8 * KB, 1 * MB, 10000);
     captionAction = ccAction;
     unsubscribes.push(
-      ccAction.onMessage((data, context) => {
-        if (fromMember(context.peerId) === undefined || !isCaption(data)) return;
-        const name = data.speakerId === sessionId ? profile.name.slice(0, 28) : peers.get(data.speakerId)?.name;
-        options.onCaption(name === undefined ? data : { ...data, name });
+      ccAction.onMessage(async (data, context) => {
+        const from = fromMember(context.peerId);
+        if (from && isCaption(data)) receiveCaption(data, from);
       }),
     );
 
     const apAction = limit(room.makeAction<AppMessage>('app'), 256 * KB, 16 * MB, 10000);
     appAction = apAction;
     unsubscribes.push(
-      apAction.onMessage((data, context) => {
+      apAction.onMessage(async (data, context) => {
         const from = fromMember(context.peerId);
-        if (from !== undefined && isAppMessage(data)) receiveApp({ ...data, from });
+        if (from === undefined || !isAppMessage(data)) return;
+        if (tableBeat(data.ns, data.body)) {
+          const { proof, ...message } = data;
+          if (message.from !== from || !(await verify(options.roomId, 'app', from, message, proof))) return;
+          if (fromMember(context.peerId) !== from || currentRoom() !== room) return;
+        }
+        receiveApp({ ...data, from });
       }),
     );
 
@@ -1702,8 +1981,11 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     };
 
     unsubscribes.push(
-      cAction.onMessage((data, context) => {
+      cAction.onMessage(async (data, context) => {
         const { peerId } = context;
+        if (!isValidCursorPacket(data)) return;
+        if (!webrtcPeerToClient.has(peerId) && !(await verify(options.roomId, 'peer', data.id, peerId, data.proof))) return;
+        if (destroyed || currentRoom() !== room || !webrtcPeerIds.has(peerId)) return;
         const fresh = !webrtcPeerToClient.has(peerId);
         if (!isValidCursorPacket(data) || !bindPeer(peerId, data.id)) return;
         rememberAliases(data.prev);
@@ -1907,7 +2189,8 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
         welcome(peerId);
       }
       localChannel?.postMessage({ type: 'hello', id: sessionId } satisfies LocalChannelMessage);
-      if (localCamera?.active) localChannel?.postMessage({ type: 'camera', camera: makeCameraPacket(localCamera) } satisfies LocalChannelMessage);
+      if (localCamera?.active)
+        localChannel?.postMessage({ type: 'camera', camera: makeCameraPacket(localCamera) } satisfies LocalChannelMessage);
       sendScreenNow();
     },
     updateCursor(x, y, visible, pressed) {
@@ -1975,6 +2258,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     setActivity(next) {
       if (activity === next) return;
+      if (activity === 'backgammon') noteDeparture(sessionId);
       activity = next;
       scheduleSend(true);
     },
@@ -2002,14 +2286,13 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
     },
     addTranscriptLine(line) {
       const text = line.text.trim().slice(0, MAX_TRANSCRIPT_TEXT_LENGTH);
-      if (!text) return;
-      changeBoard({ transcript: [{ ...line, text, name: line.name.slice(0, 28), id: createId(), by: sessionId }] });
+      if (!text || destroyed || inLobby || !transcribing(sessionId, line.speakerId)) return;
+      const caption = { speakerId: line.speakerId, name: line.name.slice(0, 28), text, finalId: createId() };
+      if (line.speakerId === sessionId) receiveCaption(caption, sessionId);
+      else broadcastCaption(caption);
     },
     sendCaption(caption) {
-      if (destroyed || !isCaption(caption)) return;
-      if (inLobby) return;
-      sendToMembers(captionAction, caption);
-      localChannel?.postMessage({ type: 'caption', caption } satisfies LocalChannelMessage);
+      if (!destroyed && !inLobby && isCaption(caption) && transcribing(sessionId, caption.speakerId)) broadcastCaption(caption);
     },
     updateScreenTile(tile) {
       if (!tile) {
@@ -2103,6 +2386,19 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       if (destroyed || inLobby) return;
       const message: AppMessage = { ns, mid: createId(), from: sessionId, body, ...(to === undefined ? {} : { to }) };
       if (!isAppMessage(message)) return;
+      const beat = tableBeat(ns, body);
+      if (beat && to === undefined) {
+        clock.beat(ns, beat, sessionId);
+        void identity
+          .sign('app', message)
+          .then((proof) => {
+            if (destroyed || inLobby) return;
+            sendToMembers(appAction, { ...message, proof });
+            localChannel?.postMessage({ type: 'app', app: message, proof } satisfies LocalChannelMessage);
+          })
+          .catch(() => undefined);
+        return;
+      }
       if (to === undefined) {
         sendToMembers(appAction, message);
       } else {
@@ -2110,12 +2406,37 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
           if (clientId === to && memberPeerIds.has(peerId)) void appAction?.send(message, { target: peerId }).catch(() => undefined);
         }
       }
-      localChannel?.postMessage({ type: 'app', app: message } satisfies LocalChannelMessage);
+      if (to === undefined) {
+        if (localChannel)
+          void identity
+            .sign('app', message)
+            .then((proof) => {
+              if (!destroyed && !inLobby) localChannel.postMessage({ type: 'app', app: message, proof } satisfies LocalChannelMessage);
+            })
+            .catch(() => undefined);
+      } else {
+        const target = contacts.get(to);
+        if (target)
+          void mail
+            .then((box) => box.send(target, message))
+            .then((packet) => {
+              if (!destroyed && !inLobby) localChannel?.postMessage({ type: 'app', mail: packet } satisfies LocalChannelMessage);
+            })
+            .catch(() => undefined);
+      }
     },
     setAppState(ns, key, value) {
       if (destroyed || inLobby) return;
       const record: AppRecord = { ns, key, value, rev: (board.appRecord(ns, key)?.rev ?? 0) + 1, editorId: sessionId };
-      if (isAppRecord(record)) changeBoard({ apps: [record] });
+      if (!isAppRecord(record)) return;
+      if (!takeover && transferFrom(record)) {
+        void import('./backgammon/protocol')
+          .then((protocol) => {
+            takeover = protocol.validTakeover;
+            changeBoard({ apps: [record] });
+          })
+          .catch(() => undefined);
+      } else changeBoard({ apps: [record] });
     },
     sendCity(packet) {
       if (destroyed || inLobby) return;
@@ -2179,8 +2500,14 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       return toArrayBuffer(bytes);
     },
     restoreAppRecords(records) {
-      const valid = records.filter(isAppRecord);
-      if (!destroyed && !inLobby && valid.length > 0) changeBoard({ apps: valid });
+      const valid = records.filter((record) => isAppRecord(record) && record.ns === 'files');
+      void authenticate(options.roomId, { apps: valid }, sessionId, true)
+        .then((delta) => {
+          if (destroyed || inLobby) return;
+          board.apply(delta, { active, members, snapshot: true });
+          broadcastBoard({ ...delta, snapshot: true });
+        })
+        .catch(() => undefined);
     },
     addItem(content, placement) {
       const frame = { id: createId(), ...placement, z: board.topZ() + 1, rev: 1, editorId: sessionId };
@@ -2289,6 +2616,7 @@ export function createPresenceSession(options: PresenceOptions): PresenceSession
       return { peers: list, errors: [...errorLog] };
     },
     destroy() {
+      closeScope();
       destroyed = true;
       rollEngine.stop();
       if (pendingScreenTimer !== null) clearTimeout(pendingScreenTimer);

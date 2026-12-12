@@ -54,9 +54,9 @@ const MESSAGES_PER_WINDOW = 30;
 const MESSAGE_WINDOW_MS = 10_000;
 const TOUCH_EVERY_MS = 60_000;
 const SAVE_SPACING_MS = 350;
-const OWNER_SECRET_KEY = 'playground.files.owner';
 
 export interface EngineDeps {
+  ownerId: string;
   roomId: string;
   me: () => Uploader;
   write: (key: string, value: JsonValue) => void;
@@ -196,18 +196,6 @@ function createId(): string {
   return crypto.randomUUID();
 }
 
-function ownerSecret(): string {
-  try {
-    const stored = sessionStorage.getItem(OWNER_SECRET_KEY);
-    if (stored && /^[0-9a-f]{64}$/.test(stored)) return stored;
-    const fresh = toHex(crypto.getRandomValues(new Uint8Array(32)));
-    sessionStorage.setItem(OWNER_SECRET_KEY, fresh);
-    return fresh;
-  } catch {
-    return toHex(crypto.getRandomValues(new Uint8Array(32)));
-  }
-}
-
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -242,7 +230,8 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
   let destroyed = false;
   let ready = false;
   let settled = false;
-  let ownerId = '';
+  const ownerId = deps.ownerId;
+  const itemKey = (kind: 'd' | 'f', id: string): string => kind + '-' + ownerId + id.replaceAll('-', '').slice(0, 16);
   let store: FileStore | null = null;
   const raw = new Map<string, AppRecord>();
   let files = new Map<string, FileRecord>();
@@ -433,6 +422,11 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
         keep.add(key);
         put.push(record);
       }
+      for (const entry of raw.values()) {
+        if (!entry.key.startsWith('move:') || !keep.has(entry.key.slice(5))) continue;
+        keep.add(entry.key);
+        put.push(entry);
+      }
       const remove = [...storedKeys].filter((key) => !keep.has(key));
       for (const key of remove) storedKeys.delete(key);
       for (const key of keep) storedKeys.add(key);
@@ -471,12 +465,14 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
         if (ready) lastLive.delete(key);
         continue;
       }
+      const destination = raw.get('move:' + key)?.value;
+      const moved = typeof destination === 'string' ? destination : undefined;
       if (isFileKey(key)) {
         const file = parseFile(key, record.value);
-        if (file) validFiles.push(file);
+        if (file) validFiles.push({ ...file, dir: moved ?? file.dir });
       } else if (isFolderKey(key)) {
         const folder = parseFolder(key, record.value);
-        if (folder) validFolders.push(folder);
+        if (folder) validFolders.push({ ...folder, parent: moved ?? folder.parent });
       }
     }
     validFolders.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
@@ -893,7 +889,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
 
   const recordFor = (job: Job): FileRecord | null => {
     if (!job.result) return null;
-    const key = `f-${job.upload.id}`;
+    const key = itemKey('f', job.upload.id);
     const record: FileRecord = {
       key,
       name: job.upload.name,
@@ -946,7 +942,6 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
   };
 
   const start = async (): Promise<void> => {
-    ownerId = toHex(await digest(new TextEncoder().encode(`${ownerSecret()}/${roomId}`))).slice(0, 32);
     store = await openStore();
     let restored: AppRecord[] = [];
     if (store) {
@@ -1184,7 +1179,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     notePlaygroundPhoto(assetId, name, size, mime) {
       if (!ready || size <= 0) return;
       const record: FileRecord = {
-        key: `f-${createId()}`,
+        key: itemKey('f', createId()),
         name: sanitizeName(name, 'Playground photo'),
         size,
         mime: normalizeMime(mime),
@@ -1211,7 +1206,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
       const target = dir && folders.has(dir) ? dir : '';
       for (const key of keys) {
         const file = fileFor(key);
-        if (file && file.dir !== target) writeFile({ ...file, dir: target });
+        if (file && file.dir !== target) deps.write('move:' + key, target);
         const folder = folders.get(key);
         if (!folder || folder.parent === target || key === target) continue;
         let cursor = target;
@@ -1221,7 +1216,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
           cursor = folders.get(cursor)?.parent ?? '';
           if (cycle) break;
         }
-        if (!cycle) deps.write(key, folderValue({ ...folder, parent: target }));
+        if (!cycle) deps.write('move:' + key, target);
       }
     },
     remove(keys) {
@@ -1233,7 +1228,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
       }
     },
     createFolder(name, parent) {
-      const key = `d-${createId()}`;
+      const key = itemKey('d', createId());
       const folder: FolderRecord = {
         key,
         name: sanitizeName(name, 'New folder'),
@@ -1255,9 +1250,8 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     removeFolder(key) {
       const folder = folders.get(key);
       if (!folder || !isMine(folder.by)) return;
-      for (const file of files.values()) if (file.dir === key) writeFile({ ...file, dir: folder.parent });
-      for (const child of folders.values())
-        if (child.parent === key) deps.write(child.key, folderValue({ ...child, parent: folder.parent }));
+      for (const file of files.values()) if (file.dir === key) deps.write('move:' + file.key, folder.parent);
+      for (const child of folders.values()) if (child.parent === key) deps.write('move:' + child.key, folder.parent);
       deps.write(key, null);
     },
     isMine,

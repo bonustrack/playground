@@ -1,3 +1,5 @@
+import { BEAT_LOST_MS, REF_GRACE_MS, HIDDEN_HANDOFF_MS } from '../tableClock';
+import { cancelExit, scheduleExit } from '../callScope';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -48,15 +50,11 @@ const TICK_MS = 250;
 const SETTLE_MS = 1200;
 const GRACE_MS = 8000;
 const BEAT_MS = 2000;
-const BEAT_LOST_MS = 5000;
-const REF_GRACE_MS = 4000;
-const HIDDEN_HANDOFF_MS = 5000;
 const RECLAIM_MS = 3000;
 const EXIT_DELAY_MS = 1500;
 const MENE_MS = 4200;
 const BOT_NAMES = ['Marius', 'Fanny', 'Honorine', 'César', 'Panisse', 'Norine'];
 const BOT_COLORS = ['#e5484d', '#f76b15', '#30a46c', '#3b82f6', '#8e4ec6', '#12a594'];
-const pendingExits = new Map<string, ReturnType<typeof setTimeout>>();
 
 export const pace = { factor: 1, autoplay: false };
 
@@ -340,23 +338,13 @@ export function usePetanque({ roomId, me, people, state, setState, send, subscri
     exitRef.current = sendFarewell;
   });
   useEffect(() => {
-    const key = `petanque:${roomId}`;
-    const waiting = pendingExits.get(key);
-    if (waiting !== undefined) clearTimeout(waiting);
-    pendingExits.delete(key);
+    cancelExit(me.id, 'petanque');
     const mountedAt = Date.now();
     return () => {
-      if (Date.now() - mountedAt > EXIT_DELAY_MS) {
-        exitRef.current();
-        return;
-      }
-      const timer = setTimeout(() => {
-        pendingExits.delete(key);
-        exitRef.current();
-      }, EXIT_DELAY_MS);
-      pendingExits.set(key, timer);
+      if (Date.now() - mountedAt > EXIT_DELAY_MS) exitRef.current();
+      else scheduleExit(me.id, 'petanque', EXIT_DELAY_MS, exitRef.current);
     };
-  }, [roomId]);
+  }, [me.id]);
 
   useEffect(() => {
     if (!record || mySeat < 0) return;

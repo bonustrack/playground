@@ -68,8 +68,13 @@ function remember(roomId: string, pid: string): void {
   write(session, KNOWN_PREFIX + roomId, JSON.stringify(known));
 }
 
-export function playerId(roomId: string): string {
+export function playerId(roomId: string, sessionId?: string): string {
   const saved = read(session, PID_PREFIX + roomId);
+  if (sessionId) {
+    const bound = 'p' + sessionId.slice(0, 15);
+    if (saved !== bound) adoptPlayerId(roomId, bound);
+    return bound;
+  }
   if (saved && ID.test(saved)) return saved;
   const fresh = `p${crypto.randomUUID().replaceAll('-', '').slice(0, 15)}`;
   write(session, PID_PREFIX + roomId, fresh);

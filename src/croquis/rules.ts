@@ -1,3 +1,4 @@
+import { sameOwner } from '../identity';
 import type { JsonValue } from '../activities/types';
 import { CATEGORIES, type Category, type Lang, type Level } from './words';
 
@@ -175,7 +176,7 @@ export function readMembers(state: Rec): Member[] {
       at: value.at,
       t: isTeam(value.t) ? value.t : null,
       j: isText(value.j, 64) ? value.j : null,
-      was: isText(value.was, 64) ? value.was : null,
+      was: isText(value.was, 64) && sameOwner(id, value.was) ? value.was : null,
     });
   }
   return members.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
@@ -553,7 +554,7 @@ function renameKeys(map: Record<string, number>, from: string, to: string): Reco
 export function rosterUpdate(input: RefereeInput): RefereeWrite | null {
   const { game, members, present, score } = input;
   for (const member of members) {
-    if (!member.was || !present(member.id) || game.players.some((player) => player.id === member.id)) continue;
+    if (!member.was || !sameOwner(member.id, member.was) || !present(member.id) || game.players.some((player) => player.id === member.id)) continue;
     const index = game.players.findIndex((player) => player.id === member.was);
     if (index < 0 || present(member.was)) continue;
     const players = game.players.map((player, at) => (at === index ? { ...player, id: member.id, n: member.n, c: member.c, a: member.a } : player));

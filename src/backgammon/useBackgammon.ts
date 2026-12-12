@@ -43,7 +43,7 @@ const MAX_BACKUPS = 16;
 const MAX_SECRETS = 40;
 const BACKUP_MAX_AGE_MS = 12 * 3600 * 1000;
 const MAX_SEATS = 30;
-export const GONE_GRACE_MS = 12000;
+export { GONE_GRACE_MS } from '../writers';
 export const ROLLOFF_MS = 1800;
 const SETTLE_MS = 1400;
 const BOT_MIN_THINK_MS = 450;

@@ -86,7 +86,8 @@ type Obj = Record<string, JsonValue>;
 const isObj = (value: JsonValue | undefined): value is Obj => typeof value === 'object' && value !== null && !Array.isArray(value);
 const int = (value: JsonValue | undefined, min: number, max: number): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
-const text = (value: JsonValue | undefined, max: number): string | null => (typeof value === 'string' && value.length <= max ? value : null);
+const text = (value: JsonValue | undefined, max: number): string | null =>
+  typeof value === 'string' && value.length <= max ? value : null;
 const botLevel = (value: JsonValue | undefined): BotLevel | undefined => BOT_LEVELS.find((level) => level === value);
 const id = (value: JsonValue | undefined): string => {
   const raw = text(value, 64);
@@ -246,9 +247,87 @@ function parseNumbers(value: JsonValue | undefined, max: number): Set<number> {
   return set;
 }
 
+const historyKinds = new Set([...ACT_KINDS, 'sb', 'bb', 'ante', 'bet', 'allin']);
+const chips = (value: JsonValue | undefined): boolean => int(value, 0, MAX_CHIPS * SEAT_COUNT) !== null;
+
+export function parseSummary(value: JsonValue): Summary | null {
+  if (
+    !isObj(value) ||
+    int(value.n, 1, Number.MAX_SAFE_INTEGER) === null ||
+    int(value.at, 0, Number.MAX_SAFE_INTEGER) === null ||
+    int(value.sb, 1, MAX_CHIPS) === null ||
+    int(value.bb, 1, MAX_CHIPS) === null ||
+    text(value.aborted, 120) === null
+  )
+    return null;
+  const cards = new Set<number>();
+  const validCards = (list: JsonValue | undefined, max: number): boolean => {
+    if (!Array.isArray(list) || list.length > max) return false;
+    for (const card of list) {
+      const n = int(card, 0, 51);
+      if (n === null || cards.has(n)) return false;
+      cards.add(n);
+    }
+    return true;
+  };
+  if (!validCards(value.board, 5) || !Array.isArray(value.players) || value.players.length < 2 || value.players.length > SEAT_COUNT)
+    return null;
+  const seats = new Set<number>();
+  for (const player of value.players) {
+    if (!isObj(player)) return null;
+    const seat = int(player.s, 0, SEAT_COUNT - 1);
+    if (
+      seat === null ||
+      seats.has(seat) ||
+      text(player.nm, MAX_NAME) === null ||
+      text(player.av, 80) === null ||
+      typeof player.co !== 'string' ||
+      !COLOR.test(player.co) ||
+      typeof player.folded !== 'boolean' ||
+      !chips(player.st) ||
+      int(player.net, -MAX_CHIPS * SEAT_COUNT, MAX_CHIPS * SEAT_COUNT) === null ||
+      !validCards(player.cards, 2) ||
+      !Array.isArray(player.cards) ||
+      player.cards.length === 1
+    )
+      return null;
+    seats.add(seat);
+  }
+  const playing = (seat: JsonValue | undefined): boolean => typeof seat === 'number' && seats.has(seat);
+  if (!Array.isArray(value.streets) || value.streets.length !== 4) return null;
+  for (const street of value.streets) {
+    if (!Array.isArray(street) || street.length > 400) return null;
+    for (const action of street)
+      if (!isObj(action) || !playing(action.s) || typeof action.k !== 'string' || !historyKinds.has(action.k) || !chips(action.v))
+        return null;
+  }
+  if (!Array.isArray(value.pots) || value.pots.length > SEAT_COUNT) return null;
+  for (const pot of value.pots) {
+    if (
+      !isObj(pot) ||
+      !chips(pot.amount) ||
+      text(pot.hand, 120) === null ||
+      typeof pot.uncalled !== 'boolean' ||
+      !Array.isArray(pot.winners) ||
+      !pot.winners.length ||
+      pot.winners.length > seats.size ||
+      !pot.winners.every(playing) ||
+      new Set(pot.winners).size !== pot.winners.length
+    )
+      return null;
+  }
+  return value as unknown as Summary;
+}
+
 function parseHistory(value: JsonValue | undefined): Summary[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is Obj => isObj(item) && typeof item.n === 'number').slice(0, MAX_HISTORY) as unknown as Summary[];
+  const entries: Summary[] = [];
+  for (const item of value) {
+    const summary = parseSummary(item);
+    if (summary) entries.push(summary);
+    if (entries.length === MAX_HISTORY) break;
+  }
+  return entries;
 }
 
 export function readTable(state: Raw): TableView {
@@ -286,7 +365,8 @@ export function readTable(state: Raw): TableView {
       abortSeat = int(aborted.s, 0, SEAT_COUNT - 1);
     }
     const runner = state.rn;
-    if (isObj(runner) && runner.h === hand.h && id(runner.pid) && id(runner.sid)) run = { h: hand.h, pid: id(runner.pid), sid: id(runner.sid) };
+    if (isObj(runner) && runner.h === hand.h && id(runner.pid) && id(runner.sid))
+      run = { h: hand.h, pid: id(runner.pid), sid: id(runner.sid) };
     const copy = state.bk;
     if (isObj(copy) && copy.h === hand.h && id(copy.pid)) backup = { h: hand.h, pid: id(copy.pid) };
   }

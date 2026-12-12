@@ -91,6 +91,11 @@ type NewEvent = GameEvent extends infer E ? (E extends GameEvent ? Omit<E, 'e'> 
 export type Phase = 'commit' | 'reveal' | 'play' | 'over';
 
 export interface Game {
+  initial?: number[][];
+  digest?: string;
+  stateDigest?: string;
+  hidden?: boolean;
+  backup?: string;
   id: string;
   ref: string;
   phase: Phase;
@@ -519,6 +524,8 @@ export function startPlay(game: Game, reveals: readonly (string | null)[], now: 
   const next: Game = {
     ...game,
     phase: 'play',
+    initial: deal.stacks.map((stack) => [...stack]),
+    digest: dealDigest(game.id, rv, deal.stacks),
     rv,
     stacks: deal.stacks.map((stack) => [...stack]),
     turn: deal.first,
@@ -535,10 +542,46 @@ export function startPlay(game: Game, reveals: readonly (string | null)[], now: 
   return settle(next, now);
 }
 
+function dealDigest(id: string, rv: readonly (string | null)[], stacks: readonly (readonly number[])[]): string {
+  return sha256(JSON.stringify(['bataille', id, rv, stacks]));
+}
+
+export function publicGame(game: Game, backup: string): unknown {
+  if (game.phase !== 'play') return game;
+  const { rv: _rv, initial: _initial, stacks, under, ...visible } = game;
+  return {
+    ...visible,
+    backup,
+    hidden: true,
+    stateDigest: sha256(JSON.stringify([game.id, game.seq, game.rv, stacks, under])),
+    counts: stacks.map((stack) => stack.length),
+    beneath: under.length,
+    log: game.log.map((event) => (event.k === 'p' ? { ...event, c: [], count: event.c.length } : event)),
+  };
+}
+
+export function matchingDeck(game: Game, privateGame: Game): boolean {
+  if (
+    !game.hidden ||
+    privateGame.hidden ||
+    !privateGame.initial ||
+    game.id !== privateGame.id ||
+    game.seq !== privateGame.seq ||
+    game.digest !== privateGame.digest
+  )
+    return false;
+  if (dealDigest(game.id, privateGame.rv, privateGame.initial) !== game.digest || verifyDeal(privateGame, privateGame.initial) === 'bad')
+    return false;
+  const cards = [...privateGame.stacks.flat(), ...privateGame.pile, ...privateGame.under];
+  if (!game.rig && (cards.length !== game.cfg.deck || new Set(cards).size !== cards.length)) return false;
+  return JSON.stringify(readGame(publicGame(privateGame, game.backup ?? ''))) === JSON.stringify(game);
+}
+
 export type Verdict = 'ok' | 'bad' | 'rigged';
 
 export function verifyDeal(game: Game, initial: readonly (readonly number[])[]): Verdict {
   if (game.rig) return 'rigged';
+  if (game.digest && game.digest !== dealDigest(game.id, game.rv, initial)) return 'bad';
   const reveals = checkedReveals(game, game.rv);
   if (reveals.some((reveal, seat) => reveal !== (game.rv[seat] ?? null))) return 'bad';
   if (reveals.every((reveal) => reveal === null)) return 'bad';
@@ -623,7 +666,7 @@ function readEvent(value: unknown, count: number): GameEvent | null {
       return { e: value.e, k: 'w', s: seat, how, why, c: pile, u: value.u, r: value.r, cl: claims.slice(0, 8), back: value.back === true };
     }
     case 'p': {
-      const given = cards(value.c);
+      const given = isInt(value.count) && value.count >= 0 && value.count <= 3 ? Array<number>(value.count).fill(-1) : cards(value.c);
       return given && seat !== null ? { e: value.e, k: 'p', s: seat, c: given, blocked: value.blocked === true } : null;
     }
     case 'o':
@@ -651,10 +694,26 @@ export function readGame(value: unknown): Game | null {
   const seats = value.seats.map(readSeat);
   if (seats.some((seat) => seat === null)) return null;
   const count = seats.length;
-  const stacks = Array.isArray(value.stacks) && value.stacks.length === count ? value.stacks.map(cards) : null;
+  const hidden = phase === 'play' && value.hidden === true;
+  const backs = (n: unknown): number[] | null => (isInt(n) && n >= 0 && n <= 52 ? Array<number>(n).fill(-1) : null);
+  const initial = Array.isArray(value.initial) && value.initial.length === count ? value.initial.map(cards) : null;
+  const digest = short(value.digest, 64) && /^[a-f0-9]{64}$/.test(value.digest) ? value.digest : undefined;
+  if (hidden && (!short(value.stateDigest, 64) || !digest || !Array.isArray(value.counts) || value.counts.length !== count)) return null;
+  const stacks =
+    hidden && Array.isArray(value.counts)
+      ? value.counts.map(backs)
+      : Array.isArray(value.stacks) && value.stacks.length === count
+        ? value.stacks.map(cards)
+        : null;
   const pile = cards(value.pile);
-  const under = cards(value.under);
+  const under = hidden ? backs(value.beneath) : cards(value.under);
   if (!stacks || stacks.some((stack) => stack === null) || !pile || !under) return null;
+  if (
+    hidden &&
+    value.rig !== true &&
+    stacks.reduce((n, stack) => n + (stack?.length ?? 0), 0) + under.length + pile.length !== readSettings(value.cfg).deck
+  )
+    return null;
   const hex = (entry: unknown): string | null => (short(entry, 64) ? entry : null);
   const ch =
     isObject(value.ch) && isInt(value.ch.o) && isInt(value.ch.t) && isInt(value.ch.m) && value.ch.o >= 0 && value.ch.o < count
@@ -665,11 +724,14 @@ export function readGame(value: unknown): Game | null {
   return {
     id: value.id,
     ref: value.ref,
+    ...(hidden ? { hidden: true, stateDigest: value.stateDigest as string, backup: short(value.backup, 64) ? value.backup : '' } : {}),
+    ...(digest ? { digest } : {}),
+    ...(!hidden && initial && !initial.includes(null) ? { initial: initial as number[][] } : {}),
     phase,
     cfg: readSettings(value.cfg),
     seats: seats as Seat[],
     cm: Array.from({ length: count }, (_, seat) => (Array.isArray(value.cm) ? hex(value.cm[seat]) : null)),
-    rv: Array.from({ length: count }, (_, seat) => (Array.isArray(value.rv) ? hex(value.rv[seat]) : null)),
+    rv: Array.from({ length: count }, (_, seat) => (!hidden && Array.isArray(value.rv) ? hex(value.rv[seat]) : null)),
     stacks: stacks as number[][],
     pile,
     under,

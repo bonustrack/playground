@@ -1,3 +1,4 @@
+import { mayReveal } from '../secretFlows';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -218,7 +219,7 @@ function useWaited(ms: number): boolean {
 
 export function useGame({ roomId, me, people, state, setState, send, subscribe }: ActivityProps): { model: Model; actions: Actions } {
   const supported = typeof crypto !== 'undefined' && typeof crypto.subtle !== 'undefined';
-  const [pid, setPid] = useState(() => playerId(roomId));
+  const [pid, setPid] = useState(() => playerId(roomId,me.id));
   const waited = useWaited(SETTLE_MS);
   const clientRef = useRef<LockClient | null>(null);
   const [opened, setOpened] = useState<{ g: string; values: ReadonlyMap<string, string> }>({ g: '', values: new Map() });
@@ -295,6 +296,7 @@ export function useGame({ roomId, me, people, state, setState, send, subscribe }
   const gameValue = state[KEYS.game];
   const flowValue = state[KEYS.flow];
   const game = useMemo(() => readGame(gameValue), [gameValue]);
+  const permitted = mayReveal(flowValue);
   const flow = useMemo(() => readFlow(flowValue, game), [flowValue, game]);
   const gid = game?.id ?? '';
   const settled = Object.keys(state).length > 0 || waited;
@@ -427,11 +429,11 @@ export function useGame({ roomId, me, people, state, setState, send, subscribe }
       const at = phaseAt(flow.phase);
       const myValue = own >= 0 ? opened.values.get(`r:${role.tag}:${own}`) : undefined;
       const revealOwn = (myValue === MARKER && at >= phaseAt('tally')) || at >= phaseAt('answer') || (flow.void !== '' && flow.phase === 'points');
-      if (own >= 0 && revealOwn) release.add(own);
+      if (permitted && own >= 0 && revealOwn) release.add(own);
       const plain = amGiver && myRoleKeys.t ? [MARKER, ...myRoleKeys.t] : null;
       duties(role, roleView, myRoleIndex, myRoleKeys, plain, release);
     }
-  }, [amGiver, decks, flow, gid, myEpochKeys, myRoleIndex, myRoleKeys, mySeat, opened.values, put, role, roleView]);
+  }, [permitted, amGiver, decks, flow, gid, myEpochKeys, myRoleIndex, myRoleKeys, mySeat, opened.values, put, role, roleView]);
 
   const plays = useMemo(() => {
     if (!flow || !game) return [];
@@ -588,11 +590,11 @@ export function useGame({ roomId, me, people, state, setState, send, subscribe }
   useEffect(() => {
     if (!flow || !gid || mySeat < 0) return;
     const revealing = flow.phase === 'answer' || (flow.phase === 'points' && flow.void !== '');
-    if (!revealing || answer !== null) return;
+    if (!permitted || !revealing || answer !== null || (flow.void === '' && publicBluffer !== flow.bluffer)) return;
     const local = peekRound(roomId, pid, gid, rid);
     const giverHere = presentSeats[flow.giver] === true;
     if (local?.w && local.n && (amGiver || !giverHere)) put(KEYS.ans, { g: gid, r: rid, w: local.w, n: local.n });
-  }, [amGiver, answer, flow, gid, mySeat, pid, presentSeats, put, rid, roomId]);
+  }, [permitted, publicBluffer, amGiver, answer, flow, gid, mySeat, pid, presentSeats, put, rid, roomId]);
 
   const [lastWord, setLastWord] = useState<{ round: number; word: string } | null>(null);
   const [leftGame, setLeftGame] = useState('');

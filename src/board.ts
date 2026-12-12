@@ -1,3 +1,5 @@
+import { canWrite, competingStart, discardLosingStart, priority, type Audience } from './writers';
+import type { Proof } from './identity';
 import { isKnownEmoji } from './emoji';
 import { STROKE_SHAPES, type StrokeShape } from './strokes';
 
@@ -13,6 +15,7 @@ const MAX_TRANSCRIPT_LINES = 3000;
 export const MAX_TRANSCRIPT_TEXT_LENGTH = 1000;
 const MAX_STROKES = 3000;
 const MAX_ITEMS = 400;
+const MAX_RACE_FINISHES = 64;
 const MAX_ROLL_PARTICIPANTS = 16;
 const MAX_QUEUED_VIDEOS = 50;
 const MAX_SPINNER_ENTRIES = 12;
@@ -31,6 +34,7 @@ const MAX_REMOVED_ITEM_IDS = 4000;
 const YOUTUBE_VIDEO_ID = /^[\w-]{11}$/;
 
 export interface ChatMessage {
+  proof?: Proof;
   id: string;
   authorId: string;
   name: string;
@@ -43,6 +47,7 @@ export interface ChatMessage {
 }
 
 export interface TranscriptLine {
+  proof?: Proof;
   id: string;
   speakerId: string;
   name: string;
@@ -134,6 +139,7 @@ export interface RaceRecord {
 }
 
 export interface RaceFinish {
+  proof?: Proof;
   raceId: string;
   playerId: string;
   name: string;
@@ -153,6 +159,7 @@ export interface Roll {
 }
 
 export interface BoardDelta {
+  snapshot?: boolean;
   messages?: ChatMessage[];
   strokes?: Stroke[];
   erasedStrokeIds?: string[];
@@ -170,6 +177,7 @@ export interface BoardDelta {
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export interface AppRecord {
+  proof?: Proof;
   ns: string;
   key: string;
   value: JsonValue;
@@ -189,17 +197,21 @@ export function isAppRecord(value: unknown): value is AppRecord {
   if (typeof value !== 'object' || value === null) return false;
   const r = value as Record<string, unknown>;
   if (typeof r.ns !== 'string' || !APP_NAMESPACE.test(r.ns) || typeof r.key !== 'string' || !APP_KEY.test(r.key)) return false;
-  if (RESERVED_KEYS.has(r.key)) return false;
+  if (RESERVED_KEYS.has(r.key) || RESERVED_KEYS.has(r.ns)) return false;
   if (!Number.isSafeInteger(r.rev) || (r.rev as number) < 0 || typeof r.editorId !== 'string' || r.editorId.length > 64) return false;
   try {
-    return (JSON.stringify(r.value ?? null)?.length ?? 0) <= MAX_APP_VALUE_CHARS;
+    const size = JSON.stringify(r).length;
+    return (
+      size <= MAX_APP_VALUE_CHARS ||
+      (size <= MAX_APP_VALUE_CHARS + 512 && (JSON.stringify(r.value ?? null)?.length ?? 0) <= MAX_APP_VALUE_CHARS)
+    );
   } catch {
     return false;
   }
 }
 
 export interface Board {
-  apply: (delta: unknown) => void;
+  apply: (delta: unknown, audience?: Audience, deferApps?: boolean) => (() => void) | undefined;
   snapshot: () => BoardDelta;
   isEmpty: () => boolean;
   lastStrokeIdBy: (authorId: string) => string | null;
@@ -271,6 +283,10 @@ function parseSecrets(value: unknown, participants: readonly string[]): Record<s
   return secrets;
 }
 
+export function sidesOf(item: CanvasItem | undefined): number {
+  return item?.kind === 'die' ? 6 : item?.kind === 'coin' ? 2 : item?.kind === 'spinner' ? item.entries.length : 0;
+}
+
 function parseRoll(value: unknown): Roll | null {
   if (typeof value !== 'object' || value === null) return null;
   const { itemId, rollId, seq, by, sides, participants } = value as Record<string, unknown>;
@@ -279,7 +295,14 @@ function parseRoll(value: unknown): Roll | null {
   if (participants.length === 0 || participants.length > MAX_ROLL_PARTICIPANTS || !participants.every(isShortId)) return null;
   const commits = parseSecrets((value as Record<string, unknown>).commits, participants);
   const reveals = parseSecrets((value as Record<string, unknown>).reveals, participants);
-  if (!commits || !reveals) return null;
+  if (
+    !commits ||
+    !reveals ||
+    new Set(participants).size !== participants.length ||
+    !participants.includes(by) ||
+    participants.some((id) => RESERVED_KEYS.has(id))
+  )
+    return null;
   return { itemId, rollId, seq, by, sides, participants, commits, reveals };
 }
 
@@ -301,7 +324,7 @@ function parseRaceFinish(value: unknown): RaceFinish | null {
   if (!isShortId(raceId) || !isShortId(playerId) || typeof name !== 'string' || name.length > MAX_NAME_LENGTH) return null;
   if (typeof color !== 'string' || !HEX_COLOR.test(color) || !isFiniteNumber(timeMs) || timeMs <= 0 || timeMs > MAX_RACE_AGE_MS)
     return null;
-  return { raceId, playerId, name, color, timeMs };
+  return value as RaceFinish;
 }
 
 function parseRoomLook(value: unknown): RoomLook | null {
@@ -332,6 +355,7 @@ function isValidChatMessage(value: unknown): value is ChatMessage {
     m.text.length > 0 &&
     m.text.length <= MAX_CHAT_TEXT_LENGTH &&
     isFiniteNumber(m.sentAt) &&
+    m.sentAt >= 0 &&
     (m.files === undefined || (Array.isArray(m.files) && m.files.length <= MAX_CHAT_FILES && m.files.every(isShortId))) &&
     (m.bare === undefined || (m.bare === true && Array.isArray(m.files) && m.files.length > 0))
   );
@@ -351,7 +375,8 @@ function isValidTranscriptLine(value: unknown): value is TranscriptLine {
     typeof l.text === 'string' &&
     l.text.length > 0 &&
     l.text.length <= MAX_TRANSCRIPT_TEXT_LENGTH &&
-    isFiniteNumber(l.at)
+    isFiniteNumber(l.at) &&
+    l.at >= 0
   );
 }
 
@@ -498,6 +523,7 @@ function toWireItem(item: CanvasItem): CanvasItem {
 }
 
 export function createBoard(listeners: BoardListeners): Board {
+  const displayedAt = new WeakMap<object, number>();
   const messages = new Map<string, ChatMessage>();
   const strokes = new Map<string, Stroke>();
   const erasedStrokeIds = new Set<string>();
@@ -512,7 +538,8 @@ export function createBoard(listeners: BoardListeners): Board {
     let changed = false;
     for (const line of incoming) {
       if (!isValidTranscriptLine(line) || transcript.has(line.id)) continue;
-      transcript.set(line.id, { ...line, at: Math.min(line.at, Date.now()) });
+      displayedAt.set(line, Math.min(line.at, Date.now()));
+      transcript.set(line.id, line);
       changed = true;
     }
     return changed;
@@ -527,7 +554,9 @@ export function createBoard(listeners: BoardListeners): Board {
   };
 
   const emitTranscript = (): void => {
-    const sorted = [...transcript.values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    const sorted = [...transcript.values()]
+      .map((l) => ({ ...l, at: displayedAt.get(l) ?? l.at }))
+      .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
     for (const dropped of sorted.splice(0, Math.max(0, sorted.length - MAX_TRANSCRIPT_LINES))) transcript.delete(dropped.id);
     listeners.onTranscriptChange(sorted, transcriptState);
   };
@@ -536,13 +565,18 @@ export function createBoard(listeners: BoardListeners): Board {
     let changed = false;
     for (const raw of incoming) {
       const roll = parseRoll(raw);
-      if (!roll) continue;
+      if (!roll || roll.sides !== sidesOf(items.get(roll.itemId))) continue;
       const known = rolls.get(roll.itemId);
       if (!revAllowed(roll.seq, known?.seq)) continue;
       if (!known || roll.seq > known.seq || (roll.seq === known.seq && roll.rollId > known.rollId)) {
         rolls.set(roll.itemId, roll);
         changed = true;
-      } else if (roll.rollId === known.rollId) {
+      } else if (
+        roll.rollId === known.rollId &&
+        roll.seq === known.seq &&
+        roll.by === known.by &&
+        roll.participants.join(',') === known.participants.join(',')
+      ) {
         const merged = { ...known, commits: { ...roll.commits, ...known.commits }, reveals: { ...roll.reveals, ...known.reveals } };
         const grew =
           Object.keys(merged.commits).length > Object.keys(known.commits).length ||
@@ -556,12 +590,13 @@ export function createBoard(listeners: BoardListeners): Board {
   };
 
   const apps = new Map<string, AppRecord>();
+  let appVersion = 0;
 
-  const mergeApps = (incoming: unknown[]): boolean => {
+  const waiting = new Map<string, AppRecord>();
+  const mergeApps = (incoming: AppRecord[], audience: Audience): boolean => {
     let changed = false;
     const seen = new Set<string>();
     for (const raw of incoming) {
-      if (!isAppRecord(raw)) continue;
       const id = `${raw.ns}/${raw.key}`;
       if (seen.has(id)) continue;
       seen.add(id);
@@ -569,8 +604,34 @@ export function createBoard(listeners: BoardListeners): Board {
       if (!revAllowed(raw.rev, known?.rev)) continue;
       if (known && !isNewer(raw.rev, raw.editorId, known.rev, known.editorId)) continue;
       if (!known && apps.size >= MAX_APP_RECORDS) continue;
-      apps.set(id, { ns: raw.ns, key: raw.key, value: raw.value ?? null, rev: raw.rev, editorId: raw.editorId });
+      if (!canWrite(raw, apps, audience)) {
+        if (
+          !audience.snapshot &&
+          raw.key === 'flow' &&
+          (raw.ns === 'misterwhite' || raw.ns === 'piste') &&
+          audience.active(raw.ns).sort()[0] === raw.editorId
+        ) {
+          waiting.set(id + '/' + raw.rev, raw);
+          if (waiting.size > 8) waiting.delete(waiting.keys().next().value ?? '');
+        }
+        continue;
+      }
+      if (known && competingStart(raw, known)) {
+        discardLosingStart(known, apps);
+        for (const [token, candidate] of waiting) if (candidate.ns === raw.ns) waiting.delete(token);
+      }
+      apps.set(id, raw);
+      audience.clock?.observe(raw);
       changed = true;
+      for (const [token, candidate] of waiting) {
+        if (candidate.ns !== raw.ns) continue;
+        const key = candidate.ns + '/flow';
+        if ((apps.get(key)?.rev ?? 0) >= candidate.rev) waiting.delete(token);
+        else if (canWrite(candidate, apps, { ...audience, snapshot: false })) {
+          apps.set(key, candidate);
+          waiting.delete(token);
+        }
+      }
     }
     return changed;
   };
@@ -587,12 +648,15 @@ export function createBoard(listeners: BoardListeners): Board {
     return true;
   };
 
-  const mergeRaceFinishes = (incoming: unknown[]): boolean => {
+  const mergeRaceFinishes = (incoming: unknown[], audience: Audience): boolean => {
+    if (race?.phase !== 'running') return false;
+    const participants = new Set(audience.active('race'));
     let changed = false;
     for (const raw of incoming) {
       const finish = parseRaceFinish(raw);
-      if (!finish || finish.raceId !== race?.raceId) continue;
+      if (!finish || finish.raceId !== race?.raceId || !participants.has(finish.playerId)) continue;
       const known = raceFinishes.get(finish.playerId);
+      if (!known && raceFinishes.size >= MAX_RACE_FINISHES) continue;
       if (known && known.timeMs <= finish.timeMs) continue;
       raceFinishes.set(finish.playerId, finish);
       changed = true;
@@ -609,7 +673,9 @@ export function createBoard(listeners: BoardListeners): Board {
   };
 
   const emitMessages = (): void => {
-    const sorted = [...messages.values()].sort((a, b) => a.sentAt - b.sentAt);
+    const sorted = [...messages.values()]
+      .map((m) => ({ ...m, sentAt: displayedAt.get(m) ?? m.sentAt }))
+      .sort((a, b) => a.sentAt - b.sentAt);
     for (const dropped of sorted.splice(0, Math.max(0, sorted.length - MAX_CHAT_MESSAGES))) messages.delete(dropped.id);
     listeners.onMessagesChange(sorted);
   };
@@ -648,7 +714,8 @@ export function createBoard(listeners: BoardListeners): Board {
     let changed = false;
     for (const message of incoming) {
       if (!isValidChatMessage(message) || messages.has(message.id)) continue;
-      messages.set(message.id, { ...message, sentAt: Math.min(message.sentAt, Date.now()) });
+      displayedAt.set(message, Math.min(message.sentAt, Date.now()));
+      messages.set(message.id, message);
       changed = true;
     }
     return changed;
@@ -660,6 +727,7 @@ export function createBoard(listeners: BoardListeners): Board {
       if (!isShortId(id)) continue;
       removedItemIds.delete(id);
       removedItemIds.add(id);
+      rolls.delete(id);
       if (items.delete(id)) changed = true;
     }
     forgetOldest(removedItemIds, MAX_REMOVED_ITEM_IDS);
@@ -677,6 +745,7 @@ export function createBoard(listeners: BoardListeners): Board {
       if (!known && items.size >= MAX_ITEMS) continue;
       const merged = mergeItem(parsed, known);
       if (!merged) continue;
+      if (sidesOf(known) !== sidesOf(merged)) rolls.delete(merged.id);
       items.set(merged.id, merged);
       changed = true;
     }
@@ -684,24 +753,40 @@ export function createBoard(listeners: BoardListeners): Board {
   };
 
   return {
-    apply(delta) {
+    apply(delta, audience, deferApps) {
       if (typeof delta !== 'object' || delta === null) return;
       const d = delta as Record<string, unknown>;
       const erased = Array.isArray(d.erasedStrokeIds) && eraseStrokes(d.erasedStrokeIds);
       const drawn = Array.isArray(d.strokes) && mergeStrokes(d.strokes);
+      const priorRolls = rolls.size;
       const removed = Array.isArray(d.removedItemIds) && removeItems(d.removedItemIds);
       const placed = Array.isArray(d.items) && mergeItems(d.items);
       if (Array.isArray(d.messages) && mergeMessages(d.messages)) emitMessages();
       if (erased || drawn) listeners.onStrokesChange([...strokes.values()]);
       if (removed || placed) listeners.onItemsChange([...items.values()].sort((a, b) => a.z - b.z || a.id.localeCompare(b.id)));
-      if (Array.isArray(d.rolls) && mergeRolls(d.rolls)) listeners.onRollsChange();
+      if ((Array.isArray(d.rolls) && mergeRolls(d.rolls)) || priorRolls !== rolls.size) listeners.onRollsChange();
       if (adoptRoom(d.room) && room) listeners.onRoomChange(room);
       const raceChanged = adoptRace(d.race);
-      const finished = Array.isArray(d.raceFinishes) && mergeRaceFinishes(d.raceFinishes);
+      const finished = audience && Array.isArray(d.raceFinishes) && mergeRaceFinishes(d.raceFinishes, audience);
       if (raceChanged || finished) listeners.onRaceChange();
       const heard = Array.isArray(d.transcript) && mergeTranscript(d.transcript);
       if (adoptTranscriptState(d.transcriptState) || heard) emitTranscript();
-      if (Array.isArray(d.apps) && mergeApps(d.apps)) listeners.onAppsChange([...apps.values()]);
+      if (
+        audience &&
+        Array.isArray(d.apps) &&
+        mergeApps(
+          d.apps.filter(isAppRecord).sort((a, b) => priority(a) - priority(b)),
+          audience,
+        )
+      ) {
+        const version = ++appVersion;
+        const notify = (): void => {
+          if (version === appVersion) listeners.onAppsChange([...apps.values()]);
+        };
+        if (deferApps) return notify;
+        notify();
+      }
+      return undefined;
     },
     snapshot: () => ({
       messages: [...messages.values()],
@@ -715,7 +800,7 @@ export function createBoard(listeners: BoardListeners): Board {
       raceFinishes: [...raceFinishes.values()],
       transcript: [...transcript.values()],
       ...(transcriptState ? { transcriptState } : {}),
-      apps: [...apps.values()],
+      apps: [...apps.values()].sort((a, b) => priority(a) - priority(b)),
     }),
     isEmpty: () =>
       messages.size + strokes.size + erasedStrokeIds.size + items.size + removedItemIds.size + transcript.size + apps.size === 0 &&

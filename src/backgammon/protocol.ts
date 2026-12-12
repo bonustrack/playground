@@ -1,4 +1,5 @@
 import type { JsonValue } from '../activities/types';
+import { botName, isBotLevel } from './bot';
 import { callCache } from '../history';
 import { CHAIN, LINK_PATTERN, diceOf, link } from './hash';
 import {
@@ -235,6 +236,34 @@ export function sideToJson(record: SideRecord): JsonValue {
     vr: record.vr,
     ...(record.vr === 'long' ? { ro: record.ro } : {}),
   };
+}
+
+export function validTakeover(key: string, prior: JsonValue, otherSide: JsonValue, proposed: JsonValue, id: string): boolean {
+  if (!isObject(proposed) || !isBotLevel(proposed.bot) || !isObject(proposed.tk) || !chainLink(proposed.tk.ch)) return false;
+  const side = key.endsWith(':a') ? 'a' : 'b';
+  const otherKey = key.slice(0, -1) + other(side);
+  const game = readGames({ [key]: prior, [otherKey]: otherSide })[0];
+  if (!game || game.status !== 'live' || game.bot) return false;
+  const opponent = game[side];
+  const mine = game[other(side)];
+  if (!opponent || !mine || !mine.seat || mine.sid !== id || opponent.sid === id || opponent.tk) return false;
+  if (typeof proposed.v !== 'number' || !Number.isSafeInteger(proposed.v) || proposed.v <= opponent.v) return false;
+  const valid = validReveals(opponent);
+  const expected = sideToJson({
+    ...opponent,
+    v: proposed.v,
+    sid: id,
+    seat: mine.seat,
+    bot: proposed.bot,
+    name: botName(proposed.bot),
+    color: '#5b6b7b',
+    avatar: '',
+    rv: opponent.rv.slice(0, valid),
+    tk: { at: valid, ch: chainLink(proposed.tk.ch) },
+    rm: '',
+    rx: '',
+  });
+  return JSON.stringify(expected) === JSON.stringify(proposed);
 }
 
 export type SideBase = Omit<SideRecord, 'v' | 'tk' | 'rv' | 't' | 'd' | 'r' | 'sn' | 'rs' | 'ab' | 'rm' | 'rx' | 'ro'>;

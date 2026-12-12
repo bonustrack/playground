@@ -1,3 +1,4 @@
+import { cancelExit, scheduleExit } from '../callScope';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -59,7 +60,6 @@ const BOT_COLORS = ['#3b82f6', '#e5484d', '#30a46c', '#f76b15', '#8e4ec6', '#12a
 const STREET_BOARD = [0, 3, 4, 5];
 const NO_SLOTS: Readonly<Record<number, CardSlot>> = {};
 const NO_SHOWN: ReadonlyMap<number, readonly [number, number]> = new Map();
-const pendingExits = new Map<string, ReturnType<typeof setTimeout>>();
 
 export type CardSlot = number | 'invalid';
 export type Stage = 'idle' | 'shuffling' | 'dealing' | 'playing' | 'done';
@@ -951,19 +951,10 @@ export function usePokerTable({ roomId, me, people, state, setState, send, subsc
   useLayoutEffect(() => {
     farewellRef.current = farewell;
   });
-  const exitLater = useCallback((): void => {
-    const timer = setTimeout(() => {
-      pendingExits.delete(roomId);
-      farewellRef.current();
-    }, EXIT_DELAY_MS);
-    pendingExits.set(roomId, timer);
-  }, [roomId]);
   useEffect(() => {
-    const pending = pendingExits.get(roomId);
-    if (pending !== undefined) clearTimeout(pending);
-    pendingExits.delete(roomId);
-    return exitLater;
-  }, [exitLater, roomId]);
+    cancelExit(me.id, 'poker');
+    return () => scheduleExit(me.id, 'poker', EXIT_DELAY_MS, farewellRef.current);
+  }, [me.id]);
 
   const preValid = (() => {
     if (!pre.action || pre.h !== hand?.h || !game || isDone(game) || handSeat === null || gone(handSeat)) return false;

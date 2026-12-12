@@ -88,14 +88,17 @@ export function useRoomFiles(
     if (!wanted) return Promise.reject(new Error('Join the call to share files'));
     loadingRef.current ??= import('./engine').then(({ createFilesEngine }) => {
       if (scopeRef.current !== wanted) throw new Error('The room changed');
+      const session = sessionRef.current;
+      if (!session || wanted !== roomId + '/' + session.sessionId) throw new Error('The room changed');
       const created = createFilesEngine({
+        ownerId: session.sessionId.slice(0, 32),
         roomId,
         me: () => ({ name: profileRef.current.name.slice(0, 28), avatar: profileRef.current.avatar, color: profileRef.current.color }),
-        write: (key, value) => sessionRef.current?.setAppState(FILES_NS, key, value),
-        restore: (restored) => sessionRef.current?.restoreAppRecords(restored),
-        send: (body, to) => sessionRef.current?.sendApp(FILES_NS, body, to),
-        request: (clientId, key, request) => sessionRef.current?.requestAsset(clientId, key, request) ?? Promise.resolve(null),
-        postChat: (text, files) => sessionRef.current?.sendChatMessage(text, files),
+        write: (key, value) => session.setAppState(FILES_NS, key, value),
+        restore: (restored) => session.restoreAppRecords(restored),
+        send: (body, to) => session.sendApp(FILES_NS, body, to),
+        request: (clientId, key, request) => session.requestAsset(clientId, key, request) ?? Promise.resolve(null),
+        postChat: (text, files) => session.sendChatMessage(text, files),
         removeAsset: (assetId) => {
           removeAssetRef.current(assetId);
         },

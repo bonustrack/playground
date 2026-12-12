@@ -151,12 +151,12 @@ function PileCard({
 }): React.ReactElement {
   const done = useRef(false);
   const reveal = useCallback((): void => {
-    if (done.current) return;
+    if (done.current || card < 0) return;
     done.current = true;
     requestAnimationFrame(() => {
       onVisible(k);
     });
-  }, [k, onVisible]);
+  }, [card, k, onVisible]);
   const throwing = animate && from !== null;
   useLayoutEffect(() => {
     if (!throwing || reducedMotion()) {
@@ -203,7 +203,7 @@ function PileCard({
       }}
     >
       <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}>
-        <Card card={card} width={width} />
+        {card < 0 ? <CardBack width={width} /> : <Card card={card} width={width} />}
       </div>
       <div
         style={{

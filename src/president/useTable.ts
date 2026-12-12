@@ -1,3 +1,5 @@
+import { BEAT_LOST_MS, REF_GRACE_MS, HIDDEN_HANDOFF_MS } from '../tableClock';
+import { cancelExit, scheduleExit } from '../callScope';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -60,17 +62,13 @@ const AWAY_MS = 15_000;
 const STALL_MS = 6000;
 const LEFT_PASS_MS = 1200;
 const BEAT_MS = 2000;
-const BEAT_LOST_MS = 5000;
-const REF_GRACE_MS = 4000;
 const END_MS = 9000;
 const DEAL_STUCK_MS = 60_000;
-const HIDDEN_HANDOFF_MS = 5000;
 const GIFT_DELAY_MS = 1600;
 const RECLAIM_MS = 3000;
 const EXIT_DELAY_MS = 1500;
 const BOT_NAMES = ['Camille', 'Hugo', 'Léa', 'Louis', 'Chloé', 'Jules', 'Inès'];
 const BOT_COLORS = ['#3b82f6', '#e5484d', '#30a46c', '#f76b15', '#8e4ec6', '#12a594', '#d6409f'];
-const pendingExits = new Map<string, ReturnType<typeof setTimeout>>();
 
 type Slot = number | 'invalid';
 
@@ -690,22 +688,13 @@ export function usePresident({ roomId, me, people, state, setState, send, subscr
     exitRef.current = sendFarewell;
   });
   useEffect(() => {
-    const pending = pendingExits.get(roomId);
-    if (pending !== undefined) clearTimeout(pending);
-    pendingExits.delete(roomId);
+    cancelExit(me.id, 'president');
     const mountedAt = Date.now();
     return () => {
-      if (Date.now() - mountedAt > EXIT_DELAY_MS) {
-        exitRef.current();
-        return;
-      }
-      const timer = setTimeout(() => {
-        pendingExits.delete(roomId);
-        exitRef.current();
-      }, EXIT_DELAY_MS);
-      pendingExits.set(roomId, timer);
+      if (Date.now() - mountedAt > EXIT_DELAY_MS) exitRef.current();
+      else scheduleExit(me.id, 'president', EXIT_DELAY_MS, exitRef.current);
     };
-  }, [roomId]);
+  }, [me.id]);
 
   useEffect(() => {
     if (!game || mySeat < 0) return;

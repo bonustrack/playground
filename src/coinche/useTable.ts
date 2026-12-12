@@ -1,3 +1,5 @@
+import { BEAT_LOST_MS, REF_GRACE_MS, HIDDEN_HANDOFF_MS } from '../tableClock';
+import { cancelExit, scheduleExit } from '../callScope';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -62,12 +64,9 @@ const SETTLE_MS = 1200;
 const GRACE_MS = 6000;
 const AWAY_MS = 15_000;
 const BEAT_MS = 2000;
-const BEAT_LOST_MS = 5000;
-const REF_GRACE_MS = 4000;
 export const END_MS = 9000;
 export const PASSED_MS = 4500;
 const DEAL_STUCK_MS = 60_000;
-const HIDDEN_HANDOFF_MS = 5000;
 const RECLAIM_MS = 3000;
 const EXIT_DELAY_MS = 1500;
 const REDEAL_MS = 12_000;
@@ -82,7 +81,6 @@ export function dealTime(position: number, pattern: '332' | '323'): number {
 }
 const BOT_NAMES = ['Camille', 'Hugo', 'Léa', 'Louis'];
 const BOT_COLORS = ['#3b82f6', '#e5484d', '#30a46c', '#f76b15'];
-const pendingExits = new Map<string, ReturnType<typeof setTimeout>>();
 
 type Slot = number | 'invalid';
 
@@ -709,23 +707,13 @@ export function useCoinche({ roomId, me, people, state, setState, send, subscrib
     exitRef.current = sendFarewell;
   });
   useEffect(() => {
-    const key = `coinche:${roomId}`;
-    const pending = pendingExits.get(key);
-    if (pending !== undefined) clearTimeout(pending);
-    pendingExits.delete(key);
+    cancelExit(me.id, 'coinche');
     const mountedAt = Date.now();
     return () => {
-      if (Date.now() - mountedAt > EXIT_DELAY_MS) {
-        exitRef.current();
-        return;
-      }
-      const timer = setTimeout(() => {
-        pendingExits.delete(key);
-        exitRef.current();
-      }, EXIT_DELAY_MS);
-      pendingExits.set(key, timer);
+      if (Date.now() - mountedAt > EXIT_DELAY_MS) exitRef.current();
+      else scheduleExit(me.id, 'coinche', EXIT_DELAY_MS, exitRef.current);
     };
-  }, [roomId]);
+  }, [me.id]);
 
   useEffect(() => {
     if (!game || mySeat < 0) return;
