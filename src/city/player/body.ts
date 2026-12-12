@@ -18,6 +18,7 @@ export interface BodyPose {
   duck: number;
   grounded: boolean;
   sprinting?: boolean;
+  freeLook?: boolean;
   slot: WeaponSlot;
   reloading: boolean;
   alive: boolean;
@@ -64,6 +65,7 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
   const tint = new Color();
   const point = new Vector3();
   const out = { x: 0, y: 0, z: 0 };
+  let facing: number | null = null;
   let slot: WeaponSlot = 1;
   let fired = false;
   const motion: Motion = { vx: 0, vz: 0, yaw: 0, pitch: 0, duck: 0, grounded: true, sprinting: false, slot: 1, reloading: false, reloadSeconds: 1, alive: true, focus: null };
@@ -83,7 +85,14 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
     pose: (pose, view, dt) => {
       slot = pose.slot;
       instance.root.position.set(pose.x, pose.y, pose.z);
-      instance.root.rotation.set(0, pose.yaw, 0);
+      if (pose.freeLook && pose.alive) {
+        facing ??= pose.yaw;
+        if (pose.vx * pose.vx + pose.vz * pose.vz > 0.09) {
+          const delta = Math.atan2(-pose.vx, -pose.vz) - facing;
+          facing += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 14));
+        }
+      } else if (pose.alive || facing === null) facing = pose.yaw;
+      instance.root.rotation.set(0, facing, 0);
       instance.setLod(view.lod);
       instance.model.visible = view.seen;
       const uniforms = instance.face.uniforms;
@@ -94,8 +103,8 @@ export function createBody(assets: CharacterAssets, team: Team, feed: FaceFeed):
       instance.face.material.color.copy(instance.skin.color);
       motion.vx = pose.vx;
       motion.vz = pose.vz;
-      motion.yaw = pose.yaw;
-      motion.pitch = pose.pitch;
+      motion.yaw = facing;
+      motion.pitch = pose.freeLook ? -0.1 : pose.pitch;
       motion.duck = Math.min(1, pose.duck / DUCK_TICKS);
       motion.grounded = pose.grounded;
       motion.sprinting = pose.sprinting === true;

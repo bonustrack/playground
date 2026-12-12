@@ -1,12 +1,19 @@
 import { Euler, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from 'three';
 
-export type ViewMode = 'first';
+import type { CollisionWorld } from '../sim/collision';
+import { shoulder } from '../sim/shoulder';
+import { fromRadians } from '../sim/trig';
+
+export type ViewMode = 'first' | 'third';
 
 export interface ViewInfo {
   x: number;
   y: number;
   z: number;
   feetY: number;
+  world: CollisionWorld;
+  reach: number;
+  zoom: number;
   yaw: number;
   pitch: number;
   punchPitch: number;
@@ -77,5 +84,14 @@ function firstPerson(): CameraRig {
 }
 
 export function createCameraRigs(): Record<ViewMode, CameraRig> {
-  return { first: firstPerson() };
+  const first = firstPerson();
+  const third: CameraRig = {
+    place: (camera, view) => {
+      first.place(camera, view);
+      if (!view.alive) return;
+      const { position } = shoulder(view.world, view, fromRadians(view.yaw), fromRadians(view.pitch), view.zoom, view.reach);
+      camera.position.copy(position);
+    },
+  };
+  return { first, third };
 }

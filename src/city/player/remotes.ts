@@ -39,6 +39,7 @@ export interface Remote {
   snapshots: Snapshot[];
   shown: Snapshot | null;
   lastShot: number;
+  firedAt: number;
   life: number;
   violations: number;
   rejected: Snapshot | null;
@@ -89,7 +90,7 @@ export function createRemotes(ctx: GameContext): Remotes {
   const { map } = ctx;
   for (const id of ctx.config.roster) {
     if (id === ctx.myId) continue;
-    remotes.set(id, { id, team: lookOf(ctx.config, id), body: null, lod: -1, animateIn: 0, seen: false, snapshots: [], shown: null, lastShot: 0, life: 0, violations: 0, rejected: null, stride: 0 });
+    remotes.set(id, { id, team: lookOf(ctx.config, id), body: null, lod: -1, animateIn: 0, seen: false, snapshots: [], shown: null, lastShot: 0, firedAt: -Infinity, life: 0, violations: 0, rejected: null, stride: 0 });
   }
   const frustum = new Frustum();
   const projection = new Matrix4();
@@ -183,6 +184,7 @@ export function createRemotes(ctx: GameContext): Remotes {
       for (const [seq, ex, ey, ez, hit] of packet.s ?? []) {
         if (seq <= remote.lastShot) continue;
         remote.lastShot = seq;
+        remote.firedAt = packet.k;
         const body = remote.body;
         const from = body?.root.visible ? body.muzzle() : eyeOf(snapshot);
         body?.fire();
@@ -279,7 +281,8 @@ export function createRemotes(ctx: GameContext): Remotes {
         const sprinting = (shown.flags & STATE_FLAGS.sprinting) !== 0;
         const grounded = (shown.flags & STATE_FLAGS.grounded) !== 0;
         const reloading = (shown.flags & STATE_FLAGS.reloading) !== 0;
-        body.pose({ x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, sprinting, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
+        const freeLook = (shown.flags & STATE_FLAGS.third) !== 0 && !(shown.flags & STATE_FLAGS.aiming) && shown.k - remote.firedAt > 18;
+        body.pose({ freeLook, x: shown.x, y: shown.y, z: shown.z, vx: shown.vx, vz: shown.vz, yaw: toRadians(shown.yaw), pitch: toRadians(shown.pitch), duck: shown.duck, grounded, sprinting, slot: shown.slot, reloading, alive: living }, { lod, animate, seen, focus: camera.position }, dt);
         if (living && grounded && speed > 2.6 && (shown.flags & STATE_FLAGS.walking) === 0 && (shown.flags & STATE_FLAGS.crouched) === 0) {
           remote.stride += speed * dt;
           if (remote.stride > 2.6) {

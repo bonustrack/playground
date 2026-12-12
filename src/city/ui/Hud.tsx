@@ -1,3 +1,4 @@
+import { IconEyeOpen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEyeOpen';
 import { IconLeaderboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLeaderboard';
 import { IconMute } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMute';
 import { IconPause } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPause';
@@ -137,7 +138,7 @@ function Feed({ session, entries, compact }: { session: Session; entries: readon
   );
 }
 
-function TopBar({ session, hud, settings, compact, onScores, onMenu }: { session: Session; hud: Store<HudState>; settings: Store<CitySettings>; compact: boolean; onScores: () => void; onMenu: () => void }): React.ReactElement {
+function TopBar({ session, hud, settings, compact, onScores, onView, onMenu }: { session: Session; hud: Store<HudState>; settings: Store<CitySettings>; compact: boolean; onScores: () => void; onView: () => void; onMenu: () => void }): React.ReactElement {
   const look = useHudLook();
   const timeLeft = useStore(hud, (state) => state.timeLeft);
   const muted = useStore(settings, (state) => state.muted);
@@ -165,6 +166,7 @@ function TopBar({ session, hud, settings, compact, onScores, onMenu }: { session
       </div>
       <div style={{ position: 'absolute', top: 16, right: 16, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10, pointerEvents: 'none', maxWidth: '60%' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: ACTIVITY_CLOSE_SIZE, marginRight: ACTIVITY_CLOSE_SPACE - 16, pointerEvents: 'auto' }}>
+          {compact ? icon('Switch view', IconEyeOpen, onView) : null}
           {compact ? icon('Scores', IconLeaderboard, onScores) : null}
           {icon(muted ? 'Turn the game sound on' : 'Mute the game', muted ? IconMute : IconVolumeFull, () => {
             settings.patch({ muted: !muted });
@@ -240,20 +242,21 @@ export function Hud({
   settings,
   compact,
   onScores,
+  onView,
   onMenu,
 }: {
   session: Session;
   hud: Store<HudState>;
   settings: Store<CitySettings>;
   compact: boolean;
-  onScores: () => void;
+  onScores: () => void; onView: () => void;
   onMenu: () => void;
 }): React.ReactElement {
   return (
     <>
       <Hurt hud={hud} />
       <Crosshair hud={hud} />
-      <TopBar session={session} hud={hud} settings={settings} compact={compact} onScores={onScores} onMenu={onMenu} />
+      <TopBar session={session} hud={hud} settings={settings} compact={compact} onScores={onScores} onView={onView} onMenu={onMenu} />
       <Vitals hud={hud} compact={compact} />
       <Center session={session} hud={hud} />
     </>

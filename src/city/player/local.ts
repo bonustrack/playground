@@ -7,6 +7,7 @@ import { refill, stepWeapon, traceShot, type ShotResult, type WeaponEvents } fro
 import { traceBodyPart } from '../sim/hitboxes';
 import { isHeld, type InputFrame } from '../sim/input';
 import { DUCK_TICKS, stepMovement, type MoveEvents } from '../sim/movement';
+import { fireFromShoulder, muzzle, stepCamera } from '../sim/shoulder';
 import { hash32, sequence } from '../sim/random';
 import { copyPlayerSim, createPlayerSim, type PlayerSim } from '../sim/state';
 import { HISTORY_TICKS, INTERP_TICKS } from '../sim/tick';
@@ -47,7 +48,6 @@ export interface LocalPlayer {
 
 const HIT_WINDOW = 90;
 const HIT_FUTURE = 15;
-const ORIGIN_SLACK = 1.6;
 const PART_SLACK = 0.12;
 const MIN_FIRE_TICKS = 6;
 const FIRE_SLACK_TICKS = 2;
@@ -143,14 +143,16 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     const move = stepMovement(ctx.world, sim, frame, spec.speed, frozen);
     const weapon = stepWeapon(sim, frame, tick, ctx.ledger.config.seed, Math.max(0, rosterSlot(ctx.ledger.config, ctx.myId)), frozen);
     local.aiming = sim.alive && isHeld(frame, 'alt') && sim.reloadUntil === 0;
+    stepCamera(ctx.world, sim, frame.view === 1, local.aiming);
     const results: ShotResult[] = [];
     if (weapon.shots.length > 0) {
       const targets = remotes.targets(tick - INTERP_TICKS);
       for (const shot of weapon.shots) {
-        const result = traceShot(ctx.world, shot, targets);
+        const result = sim.viewTicks > 0 ? fireFromShoulder(ctx.world, sim, shot, targets) : traceShot(ctx.world, shot, targets);
         results.push(result);
         pendingShots.push([shot.seq, Math.round(result.x * 1000), Math.round(result.y * 1000), Math.round(result.z * 1000), result.target ? 1 : 0]);
         while (pendingShots.length > 4) pendingShots.shift();
+        if (ctx.config.roster.length > 1) ctx.session.net.send(stateFor(tick));
         if (!result.target || !result.part) continue;
         remotes.get(result.target)?.body?.hit(result.part);
         const target = ctx.ledger.players.get(result.target);
@@ -209,7 +211,11 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     const seen = remotes.at(shooter, hit.k);
     if (!seen || seen.life !== hit.l || Math.abs(seen.k - hit.k) > SHOOTER_AGE_TICKS || seen.slot !== hit.w) return;
     const eye = eyeOf(seen);
-    if (Math.hypot(eye.x - ox, eye.y - oy, eye.z - oz) > ORIGIN_SLACK + Math.hypot(seen.vx, seen.vz) * 0.15) return;
+    const third = (seen.flags & STATE_FLAGS.third) !== 0;
+    const expected = third ? muzzle(ctx.world, eye, seen.yaw, seen.pitch, seen.slot) : eye;
+    const slack = seen.k === hit.k ? 0.003 : Math.min(0.55, 0.08 + Math.abs(hit.k - seen.k) * 0.12);
+    if (Math.hypot(expected.x - ox, expected.y - oy, expected.z - oz) > slack) return;
+    if (raycast(ctx.world, eye.x, eye.y, eye.z, ox - eye.x, oy - eye.y, oz - eye.z, 1)) return;
     let distance: number | null = null;
     for (let back = -2; back <= INTERP_TICKS + 30; back++) {
       const entry = history[(((hit.k - back) % HISTORY_TICKS) + HISTORY_TICKS) % HISTORY_TICKS];
@@ -222,7 +228,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     }
     if (distance === null) return;
     const wall = raycast(ctx.world, ox, oy, oz, dx, dy, dz, distance);
-    if (wall && wall.t < distance - 0.3) return;
+    if (wall && wall.t < distance - 0.002) return;
     lastHits.set(shooter, { life: hit.l, seq: hit.seq, k: hit.k });
     const damage = damageFor(spec, hit.part, distance);
     sim.health = Math.max(0, sim.health - damage);
@@ -239,6 +245,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
     const sendCrop = crop !== null && (cropKey !== sentCrop || stateCount % 20 === 0);
     if (sendCrop) sentCrop = cropKey;
     const flags =
+      (sim.viewTicks > 0 ? STATE_FLAGS.third : 0) |
       (sim.sprinting ? STATE_FLAGS.sprinting : 0) |
       (sim.crouched ? STATE_FLAGS.crouched : 0) |
       (sim.grounded ? STATE_FLAGS.grounded : 0) |

@@ -92,6 +92,7 @@ const DESKTOP_KEYS: readonly (readonly [string, string])[] = [
   ['Space', 'Jump'],
   ['R', 'Reload'],
   ['1 2 Q', 'Switch weapon'],
+  ['V', 'Switch view'],
   ['Tab', 'Scores'],
   ['Esc', 'Menu'],
 ];

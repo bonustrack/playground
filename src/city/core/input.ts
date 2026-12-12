@@ -113,6 +113,13 @@ export function createInput(canvas: HTMLCanvasElement, settings: Store<CitySetti
   const stick = { x: 0, y: 0 };
   const lockListeners = new Set<(locked: boolean) => void>();
   const scoreListeners = new Set<(open: boolean) => void>();
+  const key = 'playground.city.view';
+  let view: 0 | 1 = 0;
+  try {
+    if (sessionStorage.getItem(key) === 'third') view = 1;
+  } catch {
+    view = 0;
+  }
   let slot = 1;
   let lastSlot = 2;
   let forced = false;
@@ -128,7 +135,14 @@ export function createInput(canvas: HTMLCanvasElement, settings: Store<CitySetti
   };
   const press = (action: Action): void => {
     edges.add(action);
-    if (action === 'slot1') selectSlot(1);
+    if (action === 'view') {
+      view = view === 1 ? 0 : 1;
+      try {
+        sessionStorage.setItem(key, view ? 'third' : 'first');
+      } catch {
+        return;
+      }
+    } else if (action === 'slot1') selectSlot(1);
     else if (action === 'slot2') selectSlot(2);
     else if (action === 'last') selectSlot(lastSlot);
     else if (action === 'next' || action === 'prev') selectSlot(slot === 1 ? 2 : 1);
@@ -283,7 +297,7 @@ export function createInput(canvas: HTMLCanvasElement, settings: Store<CitySetti
         held: buttons,
         pressed,
         slot,
-        view: 0,
+        view,
       };
     },
     onLock: (listener) => {

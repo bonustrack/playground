@@ -117,6 +117,7 @@ export function raycast(
   dy: number,
   dz: number,
   maxT: number,
+  radius = 0,
 ): WorldHit | null {
   let best: WorldHit | null = null;
   let limit = maxT;
@@ -129,8 +130,8 @@ export function raycast(
   const clip = (box: Box, slab: 0 | 1 | 2): boolean => {
     const start = origin[slab];
     const step = direction[slab];
-    const lo = lowOf(box, slab);
-    const hi = highOf(box, slab);
+    const lo = lowOf(box, slab) - radius;
+    const hi = highOf(box, slab) + radius;
     if (step === 0) return start >= lo && start <= hi;
     let t0 = (lo - start) / step;
     let t1 = (hi - start) / step;
@@ -154,7 +155,7 @@ export function raycast(
     far = limit;
     sign = 0;
     if (!clip(box, 0) || !clip(box, 1) || !clip(box, 2)) continue;
-    if (sign === 0 || near >= limit) continue;
+    if ((sign === 0 && radius === 0) || near >= limit) continue;
     limit = near;
     best = { t: near, box, axis, sign };
   }

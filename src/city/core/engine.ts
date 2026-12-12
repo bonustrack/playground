@@ -18,6 +18,7 @@ import { inaccuracy, recoilAt } from '../sim/combat';
 import { traceBody } from '../sim/hitboxes';
 import { isHeld } from '../sim/input';
 import { eyeHeight } from '../sim/movement';
+import { BLEND_TICKS } from '../sim/shoulder';
 import { INTERP_TICKS, MAX_CATCH_UP } from '../sim/tick';
 import { directionOf, fromRadians, toRadians, TURN } from '../sim/trig';
 import { weaponIn } from '../weapons/specs';
@@ -133,7 +134,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     viewmodel.scene.clear();
   });
   const rigs = createCameraRigs();
-  const viewMode: ViewMode = 'first';
+  let viewMode: ViewMode = 'first';
   let tick = 0;
   let started = false;
 
@@ -190,7 +191,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   );
 
   const stats: FrameStats = { intervals: new Float32Array(STATS_SIZE), cpu: new Float32Array(STATS_SIZE), bodies: new Float32Array(STATS_SIZE), faces: new Float32Array(STATS_SIZE), count: 0 };
-  let localDead = false;
+
   let statsCursor = 0;
   let frame = 0;
   let stopped = false;
@@ -244,8 +245,10 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     const spec = weaponIn(sim.slot);
     for (const outcome of result.results) {
       viewmodel.fire();
+      localBody?.fire();
       audio.shot(spec.sound, null);
-      fx.tracer(localMuzzle, outcome);
+      if (sim.viewTicks > 0 && localBody) fx.tracer(localBody.muzzle, outcome, true);
+      else fx.tracer(localMuzzle, outcome);
       if (outcome.target) {
         hud.patch({ hitKey: hud.get().hitKey + 1, hitKind: outcome.part === 'head' ? 'head' : 'hit' });
         audio.marker(outcome.part === 'head' ? 'head' : 'hit');
@@ -262,7 +265,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     if (result.move.landed > 3) audio.land('concrete', null);
     const others = session.store.get().roster.length > 1;
     const every = sim.alive ? STATE_EVERY_TICKS : DEAD_STATE_EVERY_TICKS;
-    if (others && tick % every === 0 && phase !== 'lobby' && tick <= session.endTick() + 60) session.net.send(local.stateFor(tick));
+    if (others && result.weapon.shots.length === 0 && tick % every === 0 && phase !== 'lobby' && tick <= session.endTick() + 60) session.net.send(local.stateFor(tick));
   };
 
   const updateHud = (now: number): void => {
@@ -347,12 +350,19 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     punchPitch += (kickPitch * RADIANS_PER_TURN * 0.45 - punchPitch) * rate;
     punchYaw += (-kickYaw * RADIANS_PER_TURN * 0.45 - punchYaw) * rate;
     aimBlend += ((local.aiming ? 1 : 0) - aimBlend) * Math.min(1, dt * 14);
-    const fov = settings.get().fov / (1 + (spec.aimZoom - 1) * aimBlend);
+    const firstFov = settings.get().fov / (1 + (spec.aimZoom - 1) * aimBlend);
+    const blend = (prev.viewTicks + (sim.viewTicks - prev.viewTicks) * alpha) / BLEND_TICKS;
+    const zoom = (prev.zoomTicks + (sim.zoomTicks - prev.zoomTicks) * alpha) / BLEND_TICKS;
+    const fov = firstFov + (65 - 15 * zoom - firstFov) * blend;
+    viewMode = blend > 0 ? 'third' : 'first';
     rigs[viewMode].place(camera, {
       x,
       y: y + eyeHeight(duck),
       z,
       feetY: y,
+      world,
+      reach: prev.reach + (sim.reach - prev.reach) * alpha,
+      zoom,
       clip: (ox, oy, oz, dx, dy, dz, max) => raycast(world, ox, oy, oz, dx, dy, dz, max)?.t ?? max,
       yaw: input.look.yaw,
       pitch: input.look.pitch,
@@ -368,13 +378,13 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     remotes.update(renderTick, dt, camera);
     if (localBody) {
       const dead = !sim.alive && sim.life > 0;
-      if (dead !== localDead) {
-        localDead = dead;
-        localBody.root.visible = dead;
-        if (dead) scene.add(localBody.root);
-        else localBody.root.removeFromParent();
-      }
-      localBody.pose({ x, y, z, vx: 0, vz: 0, yaw: toRadians(sim.yaw), pitch: 0, duck, grounded: true, slot: sim.slot, reloading: false, alive: !dead }, { lod: compact ? 1 : 0, animate: dead, seen: true, focus: null }, dt);
+      const visible = dead || (blend > 0 && Math.hypot(camera.position.x - x, camera.position.y - y - eyeHeight(duck), camera.position.z - z) > 0.62);
+      localBody.root.visible = visible;
+      localBody.pose({
+        x, y, z, vx: sim.vx, vz: sim.vz, yaw: toRadians(sim.yaw), pitch: toRadians(sim.pitch), duck,
+        grounded: sim.grounded, sprinting: sim.sprinting, slot: sim.slot, reloading: sim.reloadUntil > 0, alive: !dead,
+        freeLook: viewMode === 'third' && !local.aiming && tick - sim.lastShotTick > 18 && !input.held('fire'),
+      }, { lod: compact ? 1 : 0, animate: visible, seen: visible, focus: null }, dt);
     }
     const bodiesMs = performance.now() - bodiesAt;
     const speed = Math.hypot(sim.vx, sim.vz);
@@ -409,7 +419,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     listener.copy(camera.position);
     const audioSettings = settings.get();
     audio.frame(listener, forward, audioSettings.muted ? 0 : audioSettings.volume);
-    pipeline.render(sim.alive ? viewmodel : null);
+    pipeline.render(sim.alive && blend < 0.2 ? viewmodel : null);
     if (now - hudAt > HUD_EVERY_MS) updateHud(now);
     const cpu = performance.now() - began;
     stats.intervals[statsCursor] = interval;
@@ -443,6 +453,7 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     remotes.attach(assets);
     localBody = createBody(assets, lookOf(config, session.myId), faces.feed(session.myId));
     localBody.root.visible = false;
+    scene.add(localBody.root);
     resize();
     camera.position.set(0, 2, 0);
     options.onProgress(0.74, 'Warming up the graphics');
@@ -462,6 +473,8 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
 
   if (import.meta.env.DEV) {
     const hook = {
+      view: () => ({ mode: viewMode, position: camera.position.toArray(), fov: camera.fov, reach: local.sim.reach, aiming: local.aiming }),
+      toggleView: () => input.tap('view'),
       tick: () => tick,
       lastShot: () => lastShot,
       phase: () => session.store.get().phase,

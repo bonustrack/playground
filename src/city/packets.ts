@@ -115,7 +115,7 @@ export type CityPacket = CityLobby | CityConfig | CityGo | CitySync | CityState 
 export type CityPacketType = CityPacket['t'];
 export type Outgoing<T extends CityPacket = CityPacket> = T extends CityPacket ? Omit<T, 'v' | 'id' | 'e' | 'n'> : never;
 
-export const STATE_FLAGS = { crouched: 1, grounded: 2, walking: 4, aiming: 8, reloading: 16, switching: 32, sprinting: 64 } as const;
+export const STATE_FLAGS = { crouched: 1, grounded: 2, walking: 4, aiming: 8, reloading: 16, switching: 32, sprinting: 64, third: 128 } as const;
 
 const SHORT_ID = /^[\w:.-]{1,64}$/;
 const MATCH_ID = /^[a-z0-9]{8}$/;

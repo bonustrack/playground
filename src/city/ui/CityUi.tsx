@@ -56,6 +56,9 @@ export function CityUi({
         hud={engine.hud}
         settings={settings}
         compact={compact}
+        onView={() => {
+          engine.input.tap('view');
+        }}
         onScores={() => {
           setScores((open) => !open);
         }}
