@@ -2,7 +2,11 @@ import { TEMPLATE } from './template';
 
 export const LANDMARKS = 478;
 
+export const SKULL = { y: -0.3, depth: 0.95, wide: 1.16, tall: 1.5, radiusZ: 1.3, low: 0.35, shade: 0.18 };
+
 export interface Pose {
+  breadth?: number;
+  height?: number;
   scale: number;
   rotation: Float64Array;
   shift: Float64Array;
@@ -14,7 +18,7 @@ const RIGID = [
   345,
 ];
 
-const MIN_CUTOFF = 1.1;
+const MIN_CUTOFF = 1.2;
 const BETA = 3;
 const DERIVATIVE_CUTOFF = 1.2;
 
@@ -167,13 +171,24 @@ export interface FaceTracker {
   reset: () => void;
 }
 
-const LOOKAHEAD_S = 0.08;
+const LOOKAHEAD_S = 0.032;
+const expressive = Array.from({ length: LANDMARKS }, (_, id) => at(TEMPLATE, id * 3 + 1) > 0.76);
 
 export function createFaceTracker(): FaceTracker {
   const pose: Pose = { scale: 1, rotation: new Float64Array(9), shift: new Float64Array(3), points: new Float32Array(LANDMARKS * 3) };
   const ahead: Pose = { scale: 1, rotation: new Float64Array(9), shift: new Float64Array(3), points: new Float32Array(LANDMARKS * 3) };
   const speed = new Float32Array(LANDMARKS * 3);
+  const rigid = new Float64Array(3);
   let lastAt = -1;
+  let calibrated = 0;
+  const proportion = (a: number, b: number): number => {
+    const distance = (p: Float32Array): number => Math.hypot(
+      at(p, a * 3) - at(p, b * 3),
+      at(p, a * 3 + 1) - at(p, b * 3 + 1),
+      at(p, a * 3 + 2) - at(p, b * 3 + 2),
+    );
+    return distance(pose.points) / Math.max(1, distance(TEMPLATE) * pose.scale);
+  };
   return {
     predict(at) {
       if (lastAt < 0) return null;
@@ -181,8 +196,14 @@ export function createFaceTracker(): FaceTracker {
       if (dt === 0) return pose;
       const points = pose.points;
       const next = ahead.points;
-      for (let slot = 0; slot < next.length; slot++) next[slot] = (points[slot] ?? 0) + (speed[slot] ?? 0) * dt;
+      for (let slot = 0; slot < next.length; slot++) {
+        const drift = rigid[slot % 3] ?? 0;
+        const local = (speed[slot] ?? 0) - drift;
+        next[slot] = (points[slot] ?? 0) + drift * dt + local * (expressive[Math.floor(slot / 3)] ? Math.min(dt, 0.012) : dt);
+      }
       fitPose(next, ahead);
+      ahead.breadth = pose.breadth ?? 1;
+      ahead.height = pose.height ?? 1;
       return ahead;
     },
     update(marks, width, height, at) {
@@ -194,6 +215,18 @@ export function createFaceTracker(): FaceTracker {
       const corners = left && right ? Math.hypot((left.x - right.x) * width, (left.y - right.y) * height) : 0;
       const unit = Math.max(1, corners / 1.32);
       const derivative = dt > 0 ? smoothing(DERIVATIVE_CUTOFF, dt) : 1;
+      rigid.fill(0);
+      for (const index of RIGID) {
+        const mark = marks[index];
+        if (!mark || dt === 0) continue;
+        for (let axis = 0; axis < 3; axis++) {
+          const slot = index * 3 + axis;
+          const value = axis === 0 ? mark.x * width : axis === 1 ? mark.y * height : mark.z * width;
+          rigid[axis] = (rigid[axis] ?? 0) + (value - (points[slot] ?? value)) / (dt * RIGID.length);
+        }
+      }
+      const motion = Math.hypot(...rigid) / unit;
+      const response = smoothing(MIN_CUTOFF + BETA * motion, dt);
       for (let index = 0; index < LANDMARKS; index++) {
         const mark = marks[index];
         if (!mark) continue;
@@ -206,18 +239,32 @@ export function createFaceTracker(): FaceTracker {
             continue;
           }
           const previous = points[slot] ?? value;
-          const velocity = (speed[slot] ?? 0) + derivative * ((value - previous) / dt - (speed[slot] ?? 0));
+          const delta = (value - previous) / dt;
+          const last = speed[slot] ?? 0;
+          const velocity = last * delta < 0 ? derivative * delta : last + derivative * (delta - last);
           speed[slot] = velocity;
-          const alpha = smoothing(MIN_CUTOFF + (BETA * Math.abs(velocity)) / unit, dt);
-          points[slot] = previous + alpha * (value - previous);
+          const drift = (rigid[axis] ?? 0) * dt;
+          const alpha = smoothing((expressive[index] ? 2.8 : MIN_CUTOFF) + BETA * Math.abs(velocity) / unit, dt);
+          points[slot] = previous + response * drift + alpha * (value - previous - drift);
         }
       }
       lastAt = at;
       fitPose(points, pose);
+      if (calibrated < 15 && Math.abs(pose.rotation[2] ?? 0) < 0.42) {
+        const width = (proportion(127, 356) + proportion(234, 454)) / 2;
+        const height = (proportion(10, 152) + proportion(151, 152)) / 2;
+        calibrated++;
+        pose.breadth = (pose.breadth ?? 1) + (Math.min(1.1, Math.max(0.9, width)) - (pose.breadth ?? 1)) / calibrated;
+        pose.height = (pose.height ?? 1) + (Math.min(1.12, Math.max(0.88, height)) - (pose.height ?? 1)) / calibrated;
+      }
+      for (let i = 0; i < 3; i++) rigid[i] = (rigid[i] ?? 0) * response * 0.6;
       return pose;
     },
     reset() {
       lastAt = -1;
+      calibrated = 0;
+      pose.breadth = 1;
+      pose.height = 1;
     },
   };
 }

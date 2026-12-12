@@ -3,27 +3,24 @@ import { LANDMARKS, type Pose } from './face';
 import { DRAPE_COLUMNS, GARMENT_NECK, type BodyFrame } from './mesh';
 import { TEMPLATE } from './template';
 
-const WIDE = 1.28;
-const WIDE_RANGE = [1.05, 2] as const;
+const WIDE_RANGE = [1.1, 2] as const;
 const BEYOND = 1.08;
-const MARGIN = 1.04;
+const MARGIN = 1.025;
 const SHOULDER = -0.08;
 const SHOULDER_RANGE = [-0.3, 0.2] as const;
 const SLOPE = 0.25;
-const JAW_DROP = 0.02;
 const STEEP = 1.2;
-const NECK_BELOW = 0.02;
-const OVERLAP = 0.02;
-const EDGE_ROWS = [0, 0.1, 0.2] as const;
+const OVERLAP = 0.015;
+const EDGE_ROWS = [0, 0.1, 0.2, 0.3] as const;
 const EDGE_FROM = 0.3;
 const EDGE_TO = 1.1;
 const SCAN_FROM = -1;
 const SCAN_TO = 0.4;
 const BORDER = 0.05;
 const SIDE_BORDER = 0.08;
-const RATE = 0.35;
+const SETTLE_MS = 150;
 const JAW = [172, 397] as const;
-const BEARD = 0.35;
+
 const BEARD_HALF = 0.95;
 const CHIN_LINE = [132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361];
 const GARMENT_TOP = [0.1, 0.32] as const;
@@ -33,22 +30,17 @@ const at = (values: ArrayLike<number>, index: number): number => values[index] ?
 const median = (values: number[]): number | null => (values.length === 0 ? null : (values.sort((a, b) => a - b)[values.length >> 1] ?? null));
 
 export interface Fit {
-  frame: (body: BodyFrame, face: Pose, person: ImageData | null, width: number, height: number) => BodyFrame;
+  frame: (body: BodyFrame, face: Pose, person: ImageData | null, width: number, height: number, now: number) => BodyFrame;
   reset: () => void;
 }
-
-const fallbackProfile = (across: number): number[] => {
-  const outer = DRAPE_COLUMNS[DRAPE_COLUMNS.length - 1] ?? 0;
-  const side = DRAPE_COLUMNS.map((column) => SHOULDER - SLOPE * (outer - column) * across);
-  return [...side, ...side];
-};
 
 export function createFit(): Fit {
   let wide: number | null = null;
   let shift: number | null = null;
   let tops: number[] | null = null;
-  const profile = new Float64Array(DRAPE_COLUMNS.length * 2);
-  const ease = (current: number | null, target: number): number => (current === null ? target : current + (target - current) * RATE);
+  let last = -1;
+  let rate = 1;
+  const ease = (current: number | null, target: number): number => (current === null ? target : current + (target - current) * rate);
 
   const measure = (body: BodyFrame, head: Pose, person: ImageData, width: number, height: number): void => {
     const { ux, uy } = body;
@@ -85,9 +77,11 @@ export function createFit(): Fit {
     const both = left !== null && right !== null;
     const reach = Math.max(left ?? 0, right ?? 0, ...edges.map(({ cut }) => (cut ?? 0) * BEYOND));
     const measured = both ? left + right : reach > 0 ? 2 * reach : null;
-    if (measured !== null) wide = ease(wide, Math.min(WIDE_RANGE[1], Math.max(WIDE_RANGE[0], measured * MARGIN)));
-    shift = ease(shift, both ? (right - left) / 2 : 0);
-    const across = wide ?? WIDE;
+    if (measured !== null) {
+      const target = ease(wide, Math.min(WIDE_RANGE[1], Math.max(WIDE_RANGE[0], measured * MARGIN)));
+      wide = wide === null ? target : Math.max(wide * 0.98, Math.min(wide * 1.02, target));
+    }
+    shift = ease(shift, both ? Math.max(-0.06, Math.min(0.06, (right - left) / 2)) : 0);
     const centre = shift ?? 0;
     const top = (u: number): number | null => {
       let seen = false;
@@ -117,20 +111,21 @@ export function createFit(): Fit {
       const found: (number | null)[] = [];
       let last: number | null = null;
       for (let column = DRAPE_COLUMNS.length - 1; column >= 0; column--) {
-        const u = (DRAPE_COLUMNS[column] ?? 0) * across;
+        const u = DRAPE_COLUMNS[column] ?? 0;
         const v = clear(side * u) ? top(side * u) : null;
-        const gap = column < DRAPE_COLUMNS.length - 1 ? ((DRAPE_COLUMNS[column + 1] ?? 0) - (DRAPE_COLUMNS[column] ?? 0)) * across : 0;
-        const fits: boolean = v !== null && v >= jaw && (last === null ? v >= SHOULDER_RANGE[0] && v <= SHOULDER_RANGE[1] : last - v <= STEEP * gap && v - last <= STEEP * gap);
+        const gap = column < DRAPE_COLUMNS.length - 1 ? (DRAPE_COLUMNS[column + 1] ?? 0) - u : 0;
+        const fits: boolean = v !== null && v >= Math.max(jaw, -0.34) && v < 0.22 && (last === null ? v >= SHOULDER_RANGE[0] && v <= SHOULDER_RANGE[1] : last - v <= STEEP * gap && v - last <= STEEP * gap);
         found[column] = fits ? v : null;
         last = fits ? v : last === null ? null : last - SLOPE * gap;
       }
       return found;
     });
     if (!sides.some((found) => found.some((v) => v !== null))) return;
-    const reachOf = (column: number): number => (DRAPE_COLUMNS[column] ?? 0) * across;
+    const reachOf = (column: number): number => DRAPE_COLUMNS[column] ?? 0;
     const filled = sides.flatMap((found, side) => {
       const known = found.map((v, column) => v ?? sides[1 - side]?.[column] ?? null);
-      known[0] ??= jaw + JAW_DROP * across;
+      const first = known.findIndex((v) => v !== null);
+      if (first > 0) known[0] = (known[first] ?? SHOULDER) - SLOPE * (reachOf(first) - reachOf(0));
       return known.map((value, column) => {
         if (value !== null && value !== undefined) return value;
         let inner = column - 1;
@@ -143,47 +138,49 @@ export function createFit(): Fit {
         return from + ((to - from) * (reachOf(column) - reachOf(inner))) / (reachOf(outer) - reachOf(inner));
       });
     });
-    tops = tops ? tops.map((value, slot) => ease(value, at(filled, slot))) : filled;
+    const profile = filled.map((v) => ((v - OVERLAP) * span) / body.height);
+    tops = tops ? tops.map((value, slot) => ease(value, at(profile, slot))) : profile;
   };
 
   return {
-    frame(body, face, person, width, height) {
-      if (person) measure(body, face, person, width, height);
-      const across = wide ?? WIDE;
-      const centre = shift ?? 0;
-      const current = tops ?? fallbackProfile(across);
-      const base = (at(current, 0) + at(current, DRAPE_COLUMNS.length)) / 2 + NECK_BELOW * across;
-      const line = base + GARMENT_NECK * across;
-      for (let slot = 0; slot < profile.length; slot++) profile[slot] = (at(current, slot) - line) / across - OVERLAP;
-      const span = body.width;
+    frame(shoulders, face, person, width, height, now) {
+      const { x, y, ux, uy } = shoulders;
+      const below = (at(face.points, 457) - y) * ux - (at(face.points, 456) - x) * uy;
+      const drop = Math.max(0, Math.min(0.05 * shoulders.height, below + 0.09 * shoulders.height));
+      const body = { ...shoulders, x: x - uy * drop, y: y + ux * drop };
+      if (person) {
+        rate = last < 0 ? 1 : 1 - Math.exp(-(now - last) / SETTLE_MS);
+        last = now;
+        measure(body, face, person, width, height);
+      }
+      const centre = (shift ?? 0) * body.width;
       return {
-        x: body.x + (body.ux * centre - body.uy * line) * span,
-        y: body.y + (body.uy * centre + body.ux * line) * span,
-        ux: body.ux,
-        uy: body.uy,
-        width: span * across,
-        height: body.height * across,
-        profile,
+        ...body,
+        x: body.x + body.ux * centre,
+        y: body.y + body.uy * centre,
+        armSpan: wide ?? undefined,
+        profile: tops ?? undefined,
       };
     },
     reset() {
       wide = null;
+      last = -1;
       shift = null;
       tops = null;
     },
   };
 }
 
-export function createBeard(): (pose: Pose) => Pose {
+export function createBeard(): (pose: Pose, extension?: number) => Pose {
   const grown: Pose = { scale: 1, rotation: new Float64Array(9), shift: new Float64Array(3), points: new Float32Array(LANDMARKS * 3) };
   const weights = CHIN_LINE.map((index) => Math.max(0, 1 - (at(TEMPLATE, index * 3) / BEARD_HALF) ** 2));
-  return (pose) => {
+  return (pose, extension = 0.035) => {
     grown.scale = pose.scale;
     grown.rotation = pose.rotation;
     grown.shift = pose.shift;
     grown.points.set(pose.points);
-    const dx = at(pose.rotation, 1) * pose.scale * BEARD;
-    const dy = at(pose.rotation, 4) * pose.scale * BEARD;
+    const dx = at(pose.rotation, 1) * pose.scale * extension;
+    const dy = at(pose.rotation, 4) * pose.scale * extension;
     CHIN_LINE.forEach((index, slot) => {
       const weight = at(weights, slot);
       grown.points[index * 3] = at(pose.points, index * 3) + dx * weight;
@@ -212,12 +209,12 @@ export function garmentTops(image: HTMLImageElement, spec: AssetSpec): number[] 
     }
   });
   const data = context.getImageData(0, 0, columns, height).data;
+  const first = (slot: number): number => {
+    let y = 0;
+    while (y < height && at(data, (y * columns + slot) * 4 + 3) <= 128) y++;
+    return y;
+  };
   return DRAPE_COLUMNS.map((_, k) => {
-    const first = (slot: number): number => {
-      let y = 0;
-      while (y < height && at(data, (y * columns + slot) * 4 + 3) <= 128) y++;
-      return y;
-    };
     const top = (first(k * 2) + first(k * 2 + 1)) / 2;
     return Math.min(GARMENT_TOP[1], Math.max(GARMENT_TOP[0], (row - top) / unit));
   });

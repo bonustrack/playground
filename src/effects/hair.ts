@@ -1,4 +1,4 @@
-import { project, type Pose } from './face';
+import { LANDMARKS, project, SKULL, type Pose } from './face';
 import type { BodyFrame } from './mesh';
 import { GUARD, type HairTexture, type Rgb, type SkinTone } from './overlay';
 import type { PersonMask, Tracker } from './vision';
@@ -8,7 +8,7 @@ const STRIP = 128;
 const SPAN = 9;
 const LEFT = 4.5;
 const TOP = 3;
-const PLATE = 192;
+const PLATE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 ? 192 : 256;
 const SKIN_MS = 400;
 const STALE_MS = 400;
 const FOREHEAD = [151, 108, 337, 69, 299];
@@ -23,11 +23,10 @@ const BARE_ON = 0.08;
 const BARE_OFF = 0.16;
 const BARE_LEAST = 30;
 const MOVED = 0.25;
-const MOVED_SCALE = 0.06;
-const MOVED_TURN = 0.08;
+const MOVED_SCALE = 0.04;
+const MOVED_TURN = 0.06;
 const OUTSIDE = '#b4b4b4';
 const FEATHER = 3;
-const SKULL = { y: -0.4, depth: 0.95, wide: 1.1, tall: 1.37, low: 0.35, shade: 0.25 };
 const CROWN = -1.45;
 const BROW = -0.55;
 const HAIRLINE_BAND = 0.25;
@@ -43,7 +42,6 @@ const COLUMN_LEAST = 6;
 const COLUMN_SKIP = 2;
 const COLUMN_GAIN = [0.65, 1.2] as const;
 const COLUMN_BLUR = 0.25;
-const ABOVE_SKIP = 2;
 const CHEST = [3, 5.8, 1.4] as const;
 const TONE_LEAST = 30;
 
@@ -69,7 +67,6 @@ export interface StripInput {
   person: PersonAlpha;
   body: BodyFrame;
   backdrop: boolean;
-  moved: boolean;
   width: number;
   height: number;
 }
@@ -80,7 +77,7 @@ export interface Hair {
   bare: () => boolean;
   stale: (pose: Pose) => boolean;
   capture: (frame: CanvasImageSource, width: number, height: number, pose: Pose, model: Tracker<PersonMask>, now: number) => boolean;
-  strip: (pose: Pose, input: StripInput) => void;
+  strip: (input: StripInput) => void;
   texture: (pose: Pose) => HairTexture;
   skin: () => SkinTone | null;
   skinSource: () => string;
@@ -144,31 +141,27 @@ function canvas(width: number, height: number, cpu = false): [HTMLCanvasElement,
   return [element, context];
 }
 
-function spread(source: Float32Array, target: Float32Array, scratch: Float32Array, size: number, radius: number, grow: boolean): void {
-  for (let y = 0; y < size; y++) {
-    const row = y * size;
-    for (let x = 0; x < size; x++) {
-      const to = Math.min(size - 1, x + radius);
-      let value = source[row + Math.max(0, x - radius)] ?? 0;
-      for (let k = Math.max(0, x - radius) + 1; k <= to; k++) {
-        const next = source[row + k] ?? 0;
-        if (grow ? next > value : next < value) value = next;
-      }
-      scratch[row + x] = value;
+function spreadPass(source: Float32Array, target: Float32Array, grow: boolean): void {
+  for (let y = 0; y < SIZE; y++) {
+    const row = y * SIZE;
+    let left = at(source, row);
+    let middle = left;
+    let right = at(source, row + 1);
+    let previous = left;
+    for (let x = 0; x < SIZE; x++) {
+      const next = at(source, row + Math.min(x + 2, SIZE - 1));
+      target[x * SIZE + y] = grow ? Math.max(previous, left, middle, right, next) : Math.min(left, middle, right);
+      previous = left;
+      left = middle;
+      middle = right;
+      right = next;
     }
   }
-  for (let y = 0; y < size; y++) {
-    const from = Math.max(0, y - radius);
-    const to = Math.min(size - 1, y + radius);
-    for (let x = 0; x < size; x++) {
-      let value = scratch[from * size + x] ?? 0;
-      for (let k = from + 1; k <= to; k++) {
-        const next = scratch[k * size + x] ?? 0;
-        if (grow ? next > value : next < value) value = next;
-      }
-      target[y * size + x] = value;
-    }
-  }
+}
+
+function spread(source: Float32Array, target: Float32Array, scratch: Float32Array, grow: boolean): void {
+  spreadPass(source, scratch, grow);
+  spreadPass(scratch, target, grow);
 }
 
 function soften(values: Float32Array, scratch: Float32Array, size: number, radius: number): void {
@@ -320,138 +313,14 @@ function pullPush(levels: Level[]): Float32Array {
   return top.color;
 }
 
-const ROW_SAMPLES = 4;
-const ROW_SKIP = 2;
-const NECK_HALF = 0.95;
-const NECK_DROP = 0.75;
+const NECK_HALF = 0.72;
+const NECK_DROP = 0.57;
 const SHOULDER_FALL = 0.45;
 const SHOULDER_OUT = 0.44;
 const ARM_SLOPE = 1.2;
 const BIN = 0.1;
 const BINS = 50;
-
-const leftSide = new Float32Array(3);
-const rightSide = new Float32Array(3);
-
-function sideAverage(color: Float32Array, known: Float32Array, row: number, from: number, step: number, width: number, out: Float32Array): boolean {
-  let found = 0;
-  let skipped = 0;
-  let first = -1;
-  out.fill(0);
-  for (let x = from; x >= 0 && x < width && found < ROW_SAMPLES; x += step) {
-    const spot = row + x;
-    if (at(known, spot) <= 0) continue;
-    if (first < 0) first = spot;
-    if (skipped < ROW_SKIP) {
-      skipped += 1;
-      continue;
-    }
-    out[0] = at(out, 0) + at(color, spot * 3);
-    out[1] = at(out, 1) + at(color, spot * 3 + 1);
-    out[2] = at(out, 2) + at(color, spot * 3 + 2);
-    found += 1;
-  }
-  if (found > 0) {
-    for (let channel = 0; channel < 3; channel++) out[channel] = at(out, channel) / found;
-    return true;
-  }
-  if (first < 0) return false;
-  for (let channel = 0; channel < 3; channel++) out[channel] = at(color, first * 3 + channel);
-  return true;
-}
-
-function fillRows(
-  color: Float32Array,
-  known: Float32Array,
-  fallback: Float32Array,
-  width: number,
-  height: number,
-  out: Float32Array,
-  scratch: Float32Array,
-  passes: number,
-  region: Float32Array | null = null,
-): void {
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    let x = 0;
-    while (x < width) {
-      const spot = row + x;
-      if (at(known, spot) > 0) {
-        out[spot * 3] = at(color, spot * 3);
-        out[spot * 3 + 1] = at(color, spot * 3 + 1);
-        out[spot * 3 + 2] = at(color, spot * 3 + 2);
-        x += 1;
-        continue;
-      }
-      let end = x;
-      while (end < width && at(known, row + end) <= 0) end += 1;
-      const hasLeft = sideAverage(color, known, row, x - 1, -1, width, leftSide);
-      const hasRight = sideAverage(color, known, row, end, 1, width, rightSide);
-      for (let k = x; k < end; k++) {
-        const target = (row + k) * 3;
-        const t = (k - x + 1) / (end - x + 1);
-        for (let channel = 0; channel < 3; channel++) {
-          const a = at(leftSide, channel);
-          const b = at(rightSide, channel);
-          out[target + channel] = hasLeft && hasRight ? a + (b - a) * t : hasLeft ? a : hasRight ? b : at(fallback, target + channel);
-        }
-      }
-      x = end;
-    }
-  }
-  for (let pass = 0; pass < passes; pass++) {
-    scratch.set(out);
-    for (let y = 1; y < height - 1; y++) {
-      for (let x = 0; x < width; x++) {
-        const spot = y * width + x;
-        if (at(known, spot) > 0 || (region !== null && at(region, spot) <= 0.5)) continue;
-        const up = region === null || at(region, spot - width) > 0.5 ? spot - width : spot;
-        const down = region === null || at(region, spot + width) > 0.5 ? spot + width : spot;
-        for (let channel = 0; channel < 3; channel++) {
-          out[spot * 3 + channel] = (at(scratch, up * 3 + channel) + 2 * at(scratch, spot * 3 + channel) + at(scratch, down * 3 + channel)) / 4;
-        }
-      }
-    }
-  }
-}
-
-function fillFromAbove(color: Float32Array, known: Float32Array, out: Float32Array, side: Float32Array, width: number, height: number): void {
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    let last = -Infinity;
-    for (let x = 0; x < width; x++) {
-      if (at(known, row + x) > 0) last = x;
-      side[row + x] = x - last;
-    }
-    last = Infinity;
-    for (let x = width - 1; x >= 0; x--) {
-      if (at(known, row + x) > 0) last = x;
-      side[row + x] = Math.min(at(side, row + x), last - x);
-    }
-  }
-  for (let x = 0; x < width; x++) {
-    let near = -1;
-    let run = 0;
-    let since = 0;
-    for (let y = 0; y < height; y++) {
-      const spot = y * width + x;
-      if (at(known, spot) > 0) {
-        run = since === 0 && near >= 0 ? run + 1 : 1;
-        near = spot;
-        since = 0;
-        continue;
-      }
-      since += 1;
-      if (near < 0) continue;
-      const skip = Math.min(ABOVE_SKIP, run - 1);
-      const from = near - skip * width;
-      const up = since + skip;
-      const across = at(side, spot);
-      const weight = Number.isFinite(across) ? (across * across) / (across * across + up * up) : 1;
-      for (let channel = 0; channel < 3; channel++) out[spot * 3 + channel] = at(out, spot * 3 + channel) + (at(color, from * 3 + channel) - at(out, spot * 3 + channel)) * weight;
-    }
-  }
-}
+const FABRIC_STEPS = [1, -1, 2, -2, 3, -3, 4, -4];
 
 const lum = (rgb: readonly number[]): number => 0.299 * at(rgb, 0) + 0.587 * at(rgb, 1) + 0.114 * at(rgb, 2);
 
@@ -497,10 +366,8 @@ export function createHair(): Hair {
   const core = new Float32Array(strips);
   const forehead = new Float32Array(strips);
   const shading = new Float32Array(strips);
-  const bodyKnown = new Float32Array(strips);
-  const bodyColor = new Float32Array(strips * 3);
+  const fabricSamples = new Uint8Array(strips);
   const bodyFill = new Float32Array(strips * 3);
-  const bodyScratch = new Float32Array(strips * 3);
   const torso = new Float32Array(strips);
   const personAt = new Float32Array(strips);
   const bodyU = new Float32Array(strips);
@@ -511,10 +378,8 @@ export function createHair(): Hair {
   const blend = new Float32Array(strips);
   const bodyLevels = pyramid(STRIP, STRIP);
   const skinLevels = pyramid(STRIP, STRIP);
-  const skinKnown = new Float32Array(strips);
   const skinFill = new Float32Array(strips * 3);
   const skinRegion = new Float32Array(strips);
-  const regionMask = new Float32Array(strips);
   const skullPoint = new Float64Array(3);
   const tap = newTap();
   const plateTap = newTap();
@@ -534,8 +399,6 @@ export function createHair(): Hair {
   let plate: Float32Array | null = null;
   let plateKnown: Float32Array | null = null;
   let plateFilled = new Float32Array(0);
-  let plateScratch = new Float32Array(0);
-  let plateSide = new Float32Array(0);
   let plateHeight = 0;
   let head: Head | null = null;
   let capturedAt = -Infinity;
@@ -548,6 +411,8 @@ export function createHair(): Hair {
   let skinSource = '';
   let sideLight = 0;
   let fieldVersion = 0;
+  const captured: Pose = { scale: 1, rotation: new Float64Array(9), shift: new Float64Array(3), points: new Float32Array(LANDMARKS * 3) };
+  let moved = false;
   let bareScore = 0;
 
   const reset = (): void => {
@@ -783,8 +648,8 @@ export function createHair(): Hair {
         raw[y * SIZE + x] = seen ? at(data, sy * width + Math.min(width - 1, Math.floor(((x + 0.5) * width) / SIZE))) : 0;
       }
     }
-    spread(raw, closed, scratch, SIZE, 2, true);
-    spread(closed, closed, scratch, SIZE, 1, false);
+    spread(raw, closed, scratch, true);
+    spread(closed, closed, scratch, false);
     const cx = (LEFT * SIZE) / SPAN;
     const cy = ((TOP - 0.45) * SIZE) / SPAN;
     const rx = (1.3 * SIZE) / SPAN;
@@ -795,17 +660,19 @@ export function createHair(): Hair {
         const spot = y * SIZE + x;
         const ellipse = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
         const value = ellipse <= 1 ? at(closed, spot) : at(raw, spot);
-        smooth[spot] = fresh ? (at(smooth, spot) + value) / 2 : value;
+        const last = at(smooth, spot);
+        smooth[spot] = value + (fresh ? (last - value) * Math.max(0, 0.45 - Math.abs(value - last)) : 0);
+        const strand = at(raw, spot);
+        const old = at(edgeMask, spot);
+        edgeMask[spot] = strand + (fresh ? (old - strand) * Math.max(0, 0.4 - Math.abs(strand - old)) : 0);
       }
     }
-    spread(smooth, wide, scratch, SIZE, 2, true);
-    spread(wide, wider, scratch, SIZE, 2, true);
+    spread(smooth, wide, scratch, true);
+    spread(wide, wider, scratch, true);
     soft.set(wide);
     soften(soft, scratch, SIZE, FEATHER);
     fringe.set(wide);
     soften(fringe, scratch, SIZE, 1);
-    edgeMask.set(smooth);
-    soften(edgeMask, scratch, SIZE, 1);
     stripSoft.set(wider);
     soften(stripSoft, scratch, SIZE, FEATHER);
     stripFringe.set(wider);
@@ -825,6 +692,13 @@ export function createHair(): Hair {
     }
     pixels = cropCtx.getImageData(0, 0, SIZE, SIZE).data;
     sampleTones(pixels, frameWidth, frameHeight, ta, tb, tc, td, te, tf);
+    moved = !fresh;
+    captured.scale = pose.scale;
+    captured.breadth = pose.breadth ?? 1;
+    captured.height = pose.height ?? 1;
+    captured.rotation.set(pose.rotation);
+    captured.shift.set(pose.shift);
+    captured.points.set(pose.points);
     head = current;
     capturedAt = now;
     version += 1;
@@ -897,8 +771,6 @@ export function createHair(): Hair {
       plateKnown = new Float32Array(PLATE * height);
       plateLevels = pyramid(PLATE, height);
       plateFilled = new Float32Array(PLATE * height * 3);
-      plateScratch = new Float32Array(PLATE * height * 3);
-      plateSide = new Float32Array(PLATE * height);
     }
     const { person } = input;
     const scaleX = input.width / PLATE;
@@ -907,6 +779,8 @@ export function createHair(): Hair {
     if (!top) return null;
     const [sa, sb, sc, sd, se, sf] = toStrip;
     const [ca, cb, cc, cd, ce, cf] = toCrop;
+    let checks = 0;
+    let changed = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < PLATE; x++) {
         const spot = y * PLATE + x;
@@ -920,26 +794,50 @@ export function createHair(): Hair {
         const strands = ix >= 0 && iy >= 0 && ix < STRIP && iy < STRIP ? at(grown, iy * STRIP + ix) : 0;
         const cropX = Math.floor(ca * fx + cc * fy + ce);
         const cropY = Math.floor(cb * fx + cd * fy + cf);
-        if (someone < 0.15 && strands < 0.15 && cropX >= 0 && cropY >= 0 && cropX < SIZE && cropY < SIZE) {
+        if (someone < 0.08 && strands < 0.08 && cropX >= 0 && cropY >= 0 && cropX < SIZE && cropY < SIZE) {
           const known = at(plateKnown, spot) > 0;
           const from = (cropY * SIZE + cropX) * 4;
+          if (known && spot % 7 === 0) {
+            checks++;
+            if (Math.abs(at(plate, spot * 3 + 1) - at(source, from + 1) / 255) > 0.13) changed++;
+          }
           for (let channel = 0; channel < 3; channel++) {
             const value = at(source, from + channel) / 255;
             plate[spot * 3 + channel] = known ? at(plate, spot * 3 + channel) + (value - at(plate, spot * 3 + channel)) * 0.15 : value;
           }
-          plateKnown[spot] = 1;
+          plateKnown[spot] = Math.min(1, at(plateKnown, spot) + 0.4);
         }
         const weight = at(plateKnown, spot);
         top.weight[spot] = weight;
         for (let channel = 0; channel < 3; channel++) top.color[spot * 3 + channel] = at(plate, spot * 3 + channel) * weight;
       }
     }
-    fillRows(plate, plateKnown, pullPush(plateLevels), PLATE, height, plateFilled, plateScratch, 2);
-    fillFromAbove(plate, plateKnown, plateFilled, plateSide, PLATE, height);
+    if (checks > 80 && changed > checks * 0.34) {
+      plateKnown.fill(0);
+      return updatePlate(input, toStrip, toCrop, source);
+    }
+    plateFilled.set(pullPush(plateLevels));
     return plateFilled;
   };
 
-  const strip: Hair['strip'] = (pose, input) => {
+  const fabricDetail = (source: Uint8ClampedArray, x: number, y: number, level: number): number => {
+    const row = (y >> 1) * STRIP;
+    const direction = x < SIZE / 2 ? -18 : 18;
+    for (const step of FABRIC_STEPS) {
+      const u = x + direction * step;
+      if (u < 4 || u >= SIZE - 4) continue;
+      const index = row + (u >> 1);
+      if (!fabricSamples[index] || !fabricSamples[index - 1] || !fabricSamples[index + 1] || !fabricSamples[index - STRIP] || !fabricSamples[index + STRIP]) continue;
+      const green = (y * SIZE + u) * 4 + 1;
+      const average = (at(source, green - 8) + at(source, green + 8) + at(source, green - SIZE * 8) + at(source, green + SIZE * 8)) / 4;
+      if (Math.abs(level - average) > 38) continue;
+      return Math.max(-28, Math.min(28, at(source, green) - average));
+    }
+    return 0;
+  };
+
+  const strip: Hair['strip'] = (input) => {
+    const pose = captured;
     const source = pixels;
     if (!head || !source) return;
     for (let y = 0; y < STRIP; y++) {
@@ -971,6 +869,8 @@ export function createHair(): Hair {
     const { body, person } = input;
     const unit = STRIP / SPAN;
     project(pose, 0, SKULL.y, SKULL.depth, skullPoint);
+    const skullWidth = Math.hypot(SKULL.wide * (pose.breadth ?? 1) * Math.sqrt(Math.max(0, 1 - head.turn ** 2)), SKULL.radiusZ * head.turn);
+    const skullHeight = SKULL.tall * (pose.height ?? 1);
     const [skullX, skullY] = apply(toStrip, at(skullPoint, 0), at(skullPoint, 1));
     const [ta, tb, tc, td, te, tf] = toFrame;
     for (let y = 0; y < STRIP; y++) {
@@ -1000,8 +900,8 @@ export function createHair(): Hair {
           const someone = at(personAt, spot);
           if (pass === 0) {
             const above = Math.max(0, skullY - y);
-            const reach = Math.hypot((x - skullX) / (SKULL.wide * unit), above / (SKULL.tall * unit));
-            forehead[spot] = (1 - smoothstep(0.9, 1, reach)) * (1 - smoothstep(SKULL.low, SKULL.low + 0.25, (y - skullY) / unit + SKULL.y));
+            const reach = Math.hypot((x - skullX) / (skullWidth * unit), above / (skullHeight * unit));
+            forehead[spot] = (1 - smoothstep(0.9, 1, reach)) * (1 - smoothstep(SKULL.low, SKULL.low + 0.1, (y - skullY) / unit + SKULL.y));
             shading[spot] = 1 - SKULL.shade * smoothstep(0.45, 1, reach);
             blend[spot] = at(torso, spot) * smoothstep(0.02, 0.2, someone);
           }
@@ -1016,7 +916,6 @@ export function createHair(): Hair {
             const level = 0.299 * red + 0.587 * green + 0.114 * blue;
             const clear =
               skinLike && (at(face, spot) > 0.6 || at(forehead, spot) > 0.6) && at(grown, spot) < 0.05 && level > toneLevel * 0.7 && level < toneLevel * 1.35 ? 1 : 0;
-            skinKnown[spot] = clear;
             skinBase.weight[spot] = clear;
             skinBase.color[spot * 3] = red * clear;
             skinBase.color[spot * 3 + 1] = green * clear;
@@ -1028,14 +927,11 @@ export function createHair(): Hair {
             skinRegion[spot] = Math.max(smoothstep(0.5, 1, at(face, spot)), at(forehead, spot));
           }
           knownBody += known;
+          fabricSamples[spot] = known;
           bodyTop.weight[spot] = known;
-          bodyKnown[spot] = known;
           bodyTop.color[spot * 3] = red * known;
           bodyTop.color[spot * 3 + 1] = green * known;
           bodyTop.color[spot * 3 + 2] = blue * known;
-          bodyColor[spot * 3] = red;
-          bodyColor[spot * 3 + 1] = green;
-          bodyColor[spot * 3 + 2] = blue;
         }
       }
     }
@@ -1055,14 +951,11 @@ export function createHair(): Hair {
     }
     if (!bodyHair) bodyKnownCount = 0;
     else if (first || phase === 0 || bodyKnownCount === 0) {
-      fillRows(bodyColor, bodyKnown, pullPush(bodyLevels), STRIP, STRIP, bodyFill, bodyScratch, 3, torso);
+      bodyFill.set(pullPush(bodyLevels));
       bodyKnownCount = knownBody;
     }
-    if (first || phase === 1) {
-      for (let spot = 0; spot < strips; spot++) regionMask[spot] = at(skinRegion, spot) > 0.01 ? 1 : 0;
-      fillRows(bodyColor, skinKnown, pullPush(skinLevels), STRIP, STRIP, skinFill, bodyScratch, 2, regionMask);
-    }
-    const plateFill = input.backdrop ? null : first || input.moved || phase === 2 || !plate ? updatePlate(input, toStrip, cropTransform(head, SIZE), source) : plateFilled;
+    if (first || phase === 1 || moved) skinFill.set(pullPush(skinLevels));
+    const plateFill = input.backdrop ? null : first || phase === 2 || !plate ? updatePlate(input, toStrip, cropTransform(head, SIZE), source) : plateFilled;
     for (let spot = 0; spot < strips; spot++) {
       const skinWeight = at(skinRegion, spot);
       const bodyWeight = (bodyKnownCount > 0 ? at(blend, spot) : 0) * (1 - skinWeight);
@@ -1079,6 +972,10 @@ export function createHair(): Hair {
     const ellipseX = skullX * (SIZE / STRIP);
     const ellipseY = skullY * (SIZE / STRIP) - 0.05 * fine;
     const [ma, mb, mc, md, me, mf] = toFrameFine;
+    const jaw = toCrop(pose, 152, SIZE);
+    const turnRisk = smoothstep(0.48, 0.86, Math.abs(head.turn));
+    const bodyRisk = 1 - smoothstep(8, 100, bodyKnownCount) * (0.95 - turnRisk * 0.5);
+    const ears = [toCrop(pose, 234, SIZE), toCrop(pose, 454, SIZE)];
     fill.fill(0);
     if (input.backdrop) cut.fill(0);
     for (let y = 1; y < SIZE - 1; y++) {
@@ -1096,16 +993,28 @@ export function createHair(): Hair {
         const strands = loose + (smoothstep(0.45, 0.8, at(smooth, spot)) - loose) * inFace;
         const zone = input.mode === 'all' ? 1 : smoothstep(0, 0.15, (Math.hypot((x - ellipseX) / (1.3 * fine), (y - ellipseY) / (1.6 * fine)) - 1) * 1.45);
         let guard = read(core, tap);
-        if (inFace > 0 && skin) {
+        const below = (y - jaw[1]) / fine;
+        const neckX = jaw[0] + (ellipseX - jaw[0]) * smoothstep(-0.6, 0.5, below);
+        const neck = smoothstep(-0.38, 0.02, below) * (1 - smoothstep(0.42, 0.81, Math.abs(x - neckX) / fine));
+        let protectedSkin = Math.max(inFace, neck);
+        for (let side = 0; side < 2; side++) {
+          const ear = ears[side];
+          if (!ear) continue;
+          const sign = side === 0 ? -1 : 1;
+          const dist = Math.hypot((x - ear[0]) / (0.4 * fine), (y - ear[1] - fine * 0.09) / (0.57 * fine));
+          protectedSkin = Math.max(protectedSkin, (1 - smoothstep(0.55, 1, dist)) * smoothstep(-0.35, 0, head.turn * sign));
+        }
+        if (protectedSkin > 0 && skin) {
           const red = at(source, spot * 4) / 255;
           const green = at(source, spot * 4 + 1) / 255;
           const blue = at(source, spot * 4 + 2) / 255;
           const total = red + green + blue + 1e-3;
           const ratio = (0.299 * red + 0.587 * green + 0.114 * blue) / toneLevel;
           const hue = Math.abs(red / total - at(skin, 0)) + Math.abs(green / total - at(skin, 1));
-          guard = Math.max(guard, inFace * (1 - smoothstep(0.035, 0.07, hue)) * smoothstep(0.5, 0.68, ratio) * (1 - smoothstep(1.5, 1.8, ratio)));
+          guard = Math.max(guard, protectedSkin * (1 - smoothstep(0.035, 0.07, hue)) * smoothstep(0.5, 0.68, ratio) * (1 - smoothstep(1.5, 1.8, ratio)));
         }
-        const r = strands * (1 - guard) * zone;
+        const hidden = smoothstep(0.35, 0.9, at(smooth, spot));
+        const r = strands * (1 - guard) * zone * (1 - 0.85 * neck * (1 - hidden));
         if (r <= 0) continue;
         const backWeight = read(backShare, tap);
         if (input.backdrop) {
@@ -1125,7 +1034,15 @@ export function createHair(): Hair {
           const back = sampled ? read(plateFill, plateTap, 3, channel) : 0;
           fill[spot * 4 + channel] = Math.round((back * backWeight + read(restColor, tap, 3, channel)) * 255);
         }
-        fill[spot * 4 + 3] = Math.round(r * 255);
+        const unknown = sampled && plateKnown ? backWeight * (1 - read(plateKnown, plateTap)) : 0;
+        const uncertain = smoothstep(-0.35, 1.5, below);
+        const fabric = read(bodyShare, tap);
+        if (fabric > 0.1 && bodyRisk < 0.5) {
+          const grain = fabricDetail(source, x, y, at(fill, spot * 4 + 1)) * fabric * (1 - bodyRisk);
+          for (let channel = 0; channel < 3; channel++) fill[spot * 4 + channel] = at(fill, spot * 4 + channel) + grain;
+        }
+        const unseen = Math.min(1, unknown * (0.18 + turnRisk * 0.72) + fabric * bodyRisk);
+        fill[spot * 4 + 3] = Math.round(r * (1 - unseen * uncertain) * 255);
       }
     }
     patchCtx.putImageData(fillPixels, 0, 0);

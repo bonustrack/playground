@@ -142,6 +142,5 @@ export function refineMask(confidence: Float32Array, width: number, height: numb
   grow(confidence, width, SOFT_FROM, NEAR_REACH, scratch);
   for (let index = 0; index < confidence.length; index++) alpha[index] = reach[index] === UNSEEN ? 0 : smoothstep(confidence[index] ?? 0);
   blurPass(alpha, spare, width, height);
-  blurPass(alpha, spare, width, height);
   for (let index = 0; index < confidence.length; index++) out[index * 4 + 3] = (alpha[index] ?? 0) * 255;
 }

@@ -2,7 +2,7 @@ import type { AssetSpec, Vec2 } from './assets';
 import { LANDMARKS, project, type Pose } from './face';
 import { TEMPLATE } from './template';
 
-const LINKS = 4;
+const LINKS = 6;
 const FACE_POINTS = 468;
 
 export interface Mesh {
@@ -20,6 +20,9 @@ export interface Mesh {
   drops: Float32Array;
   clips: Float32Array;
   rises: Float32Array;
+  lag: number;
+  lastX: number;
+  lastAt: number;
 }
 
 const at = (values: ArrayLike<number>, index: number): number => values[index] ?? 0;
@@ -124,11 +127,16 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
   const affine = pinAffine(spec.pins);
   const [a, b, c, d, e, f] = affine;
   const anchor = spec.pins[0]?.[1] ?? [0, 0];
-  const count = (columns + 1) * (rows + 1);
+  const glasses = spec.detail === 'lens-reflection';
+  const visor = spec.id === 'cap' ? 0.38 : spec.id === 'flat-cap' ? 0.22 : 0;
+  const gridSize = (columns + 1) * (rows + 1);
+  const count = gridSize + (glasses ? 8 : 0);
   const uv = new Float32Array(count * 2);
   const base = new Float32Array(count * 3);
   const links = new Int16Array(count * LINKS).fill(-1);
   const weights = new Float32Array(count * LINKS);
+  const beard = spec.id.startsWith('beard-');
+  const mustache = spec.id.startsWith('mustache-');
   const controls = spec.controls.map((index) => [at(TEMPLATE, index * 3), at(TEMPLATE, index * 3 + 1)] as const);
   const spread = 2 * spec.reach * spec.reach;
   const fades = new Float32Array(count);
@@ -162,25 +170,49 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
       fades[vertex] = fade ? edge(v, fade.top) * edge(1 - v, fade.bottom) * edge(u, fade.left) * edge(1 - u, fade.right) : 1;
       base[vertex * 3] = x;
       base[vertex * 3 + 1] = y;
-      base[vertex * 3 + 2] = depthAt(spec, x, y, anchor);
+      const z = depthAt(spec, x, y, anchor);
+      const brim = visor * ramp(v, 0.69, 0.92) * (1 - ramp(Math.abs(x), 0.44, 1.22));
+      base[vertex * 3 + 2] = z - brim;
       if (spec.body) {
         hangs[vertex] = ramp(y, spec.body.from, spec.body.to);
         drops[vertex] = Math.max(0, y - spec.body.from);
       }
       if (spec.clip) clips[vertex] = ramp(y, spec.clip.from, spec.clip.to);
       if (spec.body?.rise) rises[vertex] = Math.min(1, Math.max(0, (y - spec.body.rise.from) / (spec.body.rise.to - spec.body.rise.from)));
+      const mouth = (beard || mustache) && y > 0.64 && y < 1.34 && Math.abs(x) < 0.51;
       const ranked = controls
         .map(([cx, cy], link) => ({ link, weight: Math.exp(-((cx - x) ** 2 + (cy - y) ** 2) / spread) }))
         .sort((p, q) => q.weight - p.weight)
-        .slice(0, LINKS);
+        .slice(0, mouth ? LINKS : 4);
       const total = ranked.reduce((sum, item) => sum + item.weight, 0);
       ranked.forEach((item, slot) => {
         links[vertex * LINKS + slot] = item.link;
-        weights[vertex * LINKS + slot] = total > 1e-12 ? item.weight / total : slot === 0 ? 1 : 0;
+        const chin = ramp(y, 1.18, 1.6) * (1 - ramp(y, 1.92, 2.6));
+        const root = 1 - ramp(Math.abs(x), 0.26, 0.64);
+        const follow = mustache ? 0.26 + 0.54 * root : beard ? 0.09 + 0.12 * ramp(y, 0.1, 0.8) + root * (0.56 * ramp(y, 0.54, 0.85) * (1 - ramp(y, 1.1, 1.45)) + 0.6 * chin) : 1;
+        weights[vertex * LINKS + slot] = follow * (total > 1e-12 ? item.weight / total : slot === 0 ? 1 : 0);
       });
     }
   }
   const triangles: number[] = [];
+  if (glasses) {
+    const thin = spec.id === 'glasses-round' || spec.id === 'aviators';
+    const hinge = thin ? 0.39 : 0.215;
+    for (const sign of [-1, 1]) {
+      const first = gridSize + (sign === 1 ? 4 : 0);
+      for (let i = 0; i < 4; i++) {
+        const vertex = first + i;
+        const end = i >> 1;
+        const edge = (i % 2) * 2 - 1;
+        const u = sign < 0 ? 0.021 : 0.979;
+        const y = e * height * hinge + f;
+        base.set([a * width * u + c + sign * end * 0.065, y + edge * (thin ? 0.012 : 0.032) + end * 0.08, depthAt(spec, sign, y, anchor) + end * 1.15], vertex * 3);
+        uv.set([u + sign * end * 0.004, hinge + edge * 0.019], vertex * 2);
+        fades[vertex] = end ? 0.08 : 1;
+      }
+      triangles.push(first, first + 1, first + 2, first + 1, first + 2, first + 3);
+    }
+  }
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       if (!occupied(column, row)) continue;
@@ -191,7 +223,7 @@ export function buildMesh(spec: AssetSpec, occupied: (column: number, row: numbe
       triangles.push(p, q, r, q, s, r);
     }
   }
-  return { spec, count, uv, base, links, weights, indices: new Uint16Array(triangles), screen: new Float32Array(count * 2), fades, alphas: fades.slice(), hangs, drops, clips, rises };
+  return { spec, count, uv, base, links, weights, lag: 0, lastX: 0, lastAt: 0, indices: new Uint16Array(triangles), screen: new Float32Array(count * 2), fades, alphas: fades.slice(), hangs, drops, clips, rises };
 }
 
 const scratch = new Float64Array(3);
@@ -211,58 +243,110 @@ export function bodyAnchor(pose: Pose): [number, number] {
   return [at(point, 0) - pose.scale * HEAD_CENTER[0], at(point, 1) - pose.scale * HEAD_CENTER[1]];
 }
 
-export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen = 1, lift = 0): void {
+export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen = 1, lift = 0, body: BodyFrame | null = null): void {
   const { spec, count, base, links, weights, screen, hangs, drops, rises, fades, alphas } = mesh;
   const controls = spec.controls;
+  const beard = spec.id.startsWith('beard-');
+  const facialHair = beard || spec.id.startsWith('mustache-');
   for (let link = 0; link < controls.length; link++) {
     const index = controls[link] ?? 0;
     project(pose, at(TEMPLATE, index * 3), at(TEMPLATE, index * 3 + 1), at(TEMPLATE, index * 3 + 2), scratch);
     residuals[link * 2] = at(pose.points, index * 3) - at(scratch, 0);
     residuals[link * 2 + 1] = at(pose.points, index * 3 + 1) - at(scratch, 1);
+    if (facialHair) {
+      const dx = at(residuals, link * 2);
+      const dy = at(residuals, link * 2 + 1);
+      const limit = pose.scale * (index === 152 || index === 14 ? 0.34 : 0.18);
+      const amount = Math.min(1, limit / Math.max(0.001, Math.hypot(dx, dy)));
+      residuals[link * 2] = dx * amount;
+      residuals[link * 2 + 1] = dy * amount;
+    }
   }
+  const glasses = spec.detail === 'lens-reflection';
+  const correction = (axis: number): number => (at(residuals, axis) + at(residuals, 2 + axis)) * 0.35 + (at(residuals, 4 + axis) + at(residuals, 6 + axis)) * 0.15;
+  const noseX = glasses ? correction(0) : 0;
+  const noseY = glasses ? correction(1) : 0;
   const shell = spec.surface.kind === 'shell' ? spec.surface : null;
   const [cx, cy, cz] = shell ? shell.center : [0, 0, 0];
   const r = pose.rotation;
   const s = pose.scale;
   const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = [at(r, 0), at(r, 1), at(r, 2), at(r, 3), at(r, 4), at(r, 5), at(r, 6), at(r, 7), at(r, 8)];
+  const fittedCap = spec.id === 'cap' || spec.id === 'cap-back' || spec.id === 'flat-cap' || spec.id === 'bob';
+  const turn = fittedCap ? smooth(0.04, 0.55, Math.abs(r6)) : 0;
+  const vertical = Math.hypot(r1, r4) || 1;
+  const breadth = shell || glasses ? Math.min(1.08, Math.max(0.92, pose.breadth ?? 1)) : 1;
   const tx = s * (r0 * cx + r1 * cy + r2 * cz) + at(pose.shift, 0);
   const ty = s * (r3 * cx + r4 * cy + r5 * cz) + at(pose.shift, 1);
   const drape = spec.body?.drape === true;
   const [hx, hy] = bodyAnchor(pose);
-  const fallX = -s * r1;
+  const fallX = -s * (r1 + (body?.uy ?? 0) * 0.45);
   const fallY = s * (1 - r4);
+  if (drape) {
+    const now = performance.now();
+    const decay = Math.exp((mesh.lastAt - now) / 85);
+    mesh.lag = Math.max(-s * 0.05, Math.min(s * 0.05, (mesh.lag + mesh.lastX - hx) * decay));
+    mesh.lastX = hx;
+    mesh.lastAt = now;
+  }
   for (let vertex = 0; vertex < count; vertex++) {
     const x = at(base, vertex * 3);
     const y = at(base, vertex * 3 + 1);
     const z = at(base, vertex * 3 + 2);
-    const dx = x - cx;
-    const dy = y - cy;
+    const rim = fittedCap ? smooth(-1.85, -0.65, y) : 0;
+    const temple = fittedCap ? rim * smooth(0.58, 1.16, Math.abs(x)) : 0;
+    const dx = (x - cx) * breadth * (1 + temple * 0.055);
+    const dy = (y - cy) * (spec.skin ? pose.height ?? 1 : 1) + rim * turn * 0.07 + temple * (0.045 + turn * 0.11);
     const dz = z - cz;
     let qx = r0 * dx + r1 * dy + r2 * dz;
     let qy = r3 * dx + r4 * dy + r5 * dz;
-    if (shell) {
+    if (fittedCap) {
+      const span = 1 + turn * ((spec.id === 'bob' ? 0.07 : 0.17) + (1 - rim) * 0.16);
+      const front = Math.max(0, 1 - (x / 1.3) ** 2);
+      const brim = spec.id === 'cap' ? smooth(0.76, 1, at(mesh.uv, vertex * 2 + 1)) * 0.32 : 0;
+      const across = dx * span + (r6 / vertical) * (0.47 + front * (0.16 + 0.22 * rim - 0.15 * dz) + brim);
+      const down = dy * vertical - turn * (1 - rim) * 0.22 - ((r7 * r8) / vertical) * dz - r6 * x * rim * 0.23;
+      qx = (r4 * across + r1 * down) / vertical;
+      qy = (-r1 * across + r4 * down) / vertical;
+    } else if (shell) {
       const qz = r6 * dx + r7 * dy + r8 * dz;
       if (drape) alphas[vertex] = at(fades, vertex) * (1 - at(hangs, vertex) * smooth(HIDE_BEHIND[0], HIDE_BEHIND[1], qz - dz));
       const flat = Math.hypot(qx, qy);
-      if (qz > 0 && flat > 1e-6) {
+      if (spec.clip && !drape) {
+        const far = smooth(0.08, 0.55, r6 * x);
+        const rim = 1 - smooth(0.85, 1.55, Math.abs(x));
+        alphas[vertex] = at(fades, vertex) * (1 - far * rim * smooth(-0.7, 0, y) * (1 - smooth(1.4, 2.2, y)));
+      }
+      if (spec.skin) alphas[vertex] = at(fades, vertex) * (1 - smooth(-0.03, 0.13, qz));
+      else if (qz > 0 && flat > 1e-6) {
         const stretch = Math.hypot(flat, qz) / flat;
         qx *= stretch;
         qy *= stretch;
       }
     }
-    let px = s * qx + tx;
-    let py = s * qy + ty;
+    let px = s * qx + tx + noseX;
+    let py = s * qy + ty + noseY;
+    if (beard) {
+      const far = smooth(0.13, 0.41, r6 * x);
+      const sideburn = smooth(0.64, 0.96, Math.abs(x)) * (1 - smooth(0.48, 1.25, y));
+      alphas[vertex] = at(fades, vertex) * (1 - far * sideburn);
+    }
+    if (glasses) {
+      const arm = vertex >= count - 8;
+      const far = smooth(-0.08, 0.24, r6 * Math.sign(x));
+      alphas[vertex] = at(fades, vertex) * (1 - far * (arm ? 1 : smooth(0.85, 1.16, Math.abs(x)) * smooth(0.25, 0.7, Math.abs(r6))));
+    }
     const hang = at(hangs, vertex);
     if (hang > 0 && drape) {
       const drop = at(drops, vertex) * hang;
-      px += fallX * drop;
+      px += fallX * drop + mesh.lag * hang;
       py += fallY * drop;
     } else if (hang > 0) {
-      px += (hx + s * x * widen - px) * hang;
-      py += (hy + s * y - py) * hang;
+      const shoulder = body && spec.clip ? Math.min(0.65, hang) : 0;
+      px += (hx + s * x * widen - px + shoulder * ((body?.x ?? hx) - hx)) * hang;
+      py += (hy + s * y - py + shoulder * (body?.uy ?? 0) * s * x) * hang;
     }
     const follow = drape ? 1 : 1 - hang;
-    for (let slot = 0; slot < LINKS; slot++) {
+    for (let slot = 0; !glasses && slot < LINKS; slot++) {
       const link = links[vertex * LINKS + slot] ?? -1;
       if (link < 0) break;
       const weight = at(weights, vertex * LINKS + slot) * follow;
@@ -270,7 +354,8 @@ export function placeMesh(mesh: Mesh, pose: Pose, residuals: Float64Array, widen
       py += weight * at(residuals, link * 2 + 1);
     }
     screen[vertex * 2] = px;
-    screen[vertex * 2 + 1] = py - s * lift * at(rises, vertex);
+    const shoulderRise = spec.body?.rise ? smooth(0.65, 1.95, Math.abs(x)) * smooth(0.72, 2.5, y) : 0;
+    screen[vertex * 2 + 1] = py - s * lift * Math.max(at(rises, vertex), shoulderRise);
   }
 }
 
@@ -282,24 +367,21 @@ export interface BodyFrame {
   width: number;
   height: number;
   profile?: ArrayLike<number>;
+  armSpan?: number;
 }
 
 export const DRAPE_COLUMNS = [0.2, 0.28, 0.36, 0.44, 0.52, 0.6] as const;
 export const GARMENT_NECK = 0.19;
-const COLLAR = 0.45;
-const NECK_HOLD = 0.1;
 const HANG_FROM = 0.1;
 const HANG_TO = 0.9;
-const DRAPE_RANGE = [-0.12, 0.2] as const;
+const DRAPE_RANGE = [-0.07, 0.045] as const;
 const offsets = new Float64Array(DRAPE_COLUMNS.length * 2);
-
-const collar = (y: number): number => (y < -GARMENT_NECK ? -GARMENT_NECK + (y + GARMENT_NECK) * COLLAR : y);
 
 function drapeAt(gx: number): number {
   const across = Math.abs(gx);
   const side = gx < 0 ? 0 : DRAPE_COLUMNS.length;
   const first = DRAPE_COLUMNS[0];
-  if (across <= first) return at(offsets, side) * smooth(NECK_HOLD, first, across);
+  if (across <= first) return at(offsets, side);
   for (let column = 1; column < DRAPE_COLUMNS.length; column++) {
     const to = DRAPE_COLUMNS[column] ?? 1;
     if (across > to) continue;
@@ -314,13 +396,16 @@ export function placeBody(mesh: Mesh, frame: BodyFrame, widen = 1, tops?: ArrayL
   const { count, base, screen } = mesh;
   const { x, y, ux, uy, width, height, profile } = frame;
   for (let slot = 0; slot < offsets.length; slot++) {
-    offsets[slot] = profile && tops ? Math.min(DRAPE_RANGE[1], Math.max(DRAPE_RANGE[0], at(profile, slot) - collar(-at(tops, slot % DRAPE_COLUMNS.length)))) : 0;
+    offsets[slot] = profile && tops ? Math.min(DRAPE_RANGE[1], Math.max(DRAPE_RANGE[0], at(profile, slot) + at(tops, slot % DRAPE_COLUMNS.length))) : 0;
   }
+  const rigidity = mesh.spec.id === 'costume-knight' || mesh.spec.id === 'costume-samurai' ? 0.35 : 1;
   for (let vertex = 0; vertex < count; vertex++) {
     const gx = at(base, vertex * 3);
-    const gy = profile ? collar(at(base, vertex * 3 + 1)) : at(base, vertex * 3 + 1);
-    const bx = gx * width * widen;
-    const by = (gy + (profile ? drapeAt(gx) * (1 - smooth(HANG_FROM, HANG_TO, gy)) : 0)) * height;
+    const gy = at(base, vertex * 3 + 1);
+    const sleeve = smooth(0.21, 0.56, Math.abs(gx));
+    const bx = gx * width * (1 + (widen - 1) * sleeve);
+    const drape = drapeAt(gx) * rigidity * sleeve * (1 - smooth(HANG_FROM, HANG_TO, gy));
+    const by = (gy + drape) * height;
     screen[vertex * 2] = x + ux * bx - uy * by;
     screen[vertex * 2 + 1] = y + uy * bx + ux * by;
   }

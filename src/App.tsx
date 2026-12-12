@@ -296,7 +296,7 @@ function cameraProblem(error: unknown): string {
   return error.message;
 }
 
-const CAMERA_VIDEO = { width: { ideal: 640 }, height: { ideal: 400 } } as const;
+const CAMERA_VIDEO = { width: { ideal: 640 }, height: { ideal: 400 }, frameRate: { ideal: navigator.maxTouchPoints > 0 ? 30 : 60 } } as const;
 const DEVICES_KEY = 'playground.devices';
 
 interface ChosenDevices {

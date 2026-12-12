@@ -170,8 +170,15 @@ function tint(image: HTMLImageElement, color: HairColor): ImageData | null {
     if ((data[index + 3] ?? 0) === 0) continue;
     const level = 0.5 + (Math.min(1, Math.max(0, (shade(index) - low) / (high - low))) - 0.5) * TINT_CONTRAST;
     const [from, to, mix] = level < 0.5 ? [ramp[0], ramp[1], level * 2] : [ramp[1], ramp[2], level * 2 - 1];
-    for (let channel = 0; channel < 3; channel++) data[index + channel] = (from?.[channel] ?? 0) + ((to?.[channel] ?? 0) - (from?.[channel] ?? 0)) * mix;
+    const t = Math.min(1, Math.max(0, (level - 0.72) / 0.22));
+    const strength = 0.82 - 0.16 * t * t * (3 - 2 * t);
+    for (let channel = 0; channel < 3; channel++) {
+      const rampValue = (from?.[channel] ?? 0) + ((to?.[channel] ?? 0) - (from?.[channel] ?? 0)) * mix;
+      data[index + channel] = (data[index + channel] ?? 0) * (1 - strength) + rampValue * strength;
+    }
   }
+  const oldest = tinted.keys().next().value;
+  if (oldest && tinted.size >= 40) tinted.delete(oldest);
   tinted.set(key, pixels);
   return pixels;
 }

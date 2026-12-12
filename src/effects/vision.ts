@@ -85,13 +85,14 @@ async function withCanvas<T>(create: () => Promise<T>): Promise<Created<T>> {
   }
 }
 
-function loseGraphics(canvas: unknown): void {
+function graphics(canvas: unknown): WebGL2RenderingContext | null {
   const owner =
     canvas instanceof HTMLCanvasElement || (typeof OffscreenCanvas !== 'undefined' && canvas instanceof OffscreenCanvas) ? canvas : null;
-  owner?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  return owner?.getContext('webgl2') ?? null;
 }
 
 export interface Tracker<T> {
+  lost: () => boolean;
   run: (frame: TexImageSource) => T | null;
   close: () => void;
 }
@@ -115,9 +116,11 @@ async function createSegmenter(model: Model, last: boolean): Promise<Tracker<Per
       }),
     ),
   );
+  const gl = graphics(canvas);
   const tick = clock();
   let buffer = new Float32Array(0);
   return {
+    lost: () => gl?.isContextLost() ?? false,
     run: (frame) => {
       let mask: PersonMask | null = null;
       segmenter.segmentForVideo(frame, tick(), (result) => {
@@ -133,12 +136,12 @@ async function createSegmenter(model: Model, last: boolean): Promise<Tracker<Per
     },
     close: () => {
       segmenter.close();
-      loseGraphics(canvas);
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }
 
-export const BODY_POINTS = [0, 7, 8, 11, 12];
+export const BODY_POINTS = [0, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 
 async function createPoseLandmarker(model: Model): Promise<Tracker<Float32Array>> {
   const { task: landmarker, canvas } = await withDelegates((delegate) =>
@@ -151,23 +154,26 @@ async function createPoseLandmarker(model: Model): Promise<Tracker<Float32Array>
       }),
     ),
   );
+  const gl = graphics(canvas);
   const tick = clock();
   return {
+    lost: () => gl?.isContextLost() ?? false,
     run: (frame) => {
       const marks = landmarker.detectForVideo(frame, tick()).landmarks[0];
       if (!marks) return null;
-      const points = new Float32Array(BODY_POINTS.length * 3);
+      const points = new Float32Array(BODY_POINTS.length * 4);
       BODY_POINTS.forEach((index, slot) => {
         const mark = marks[index];
         points[slot * 3] = mark?.x ?? 0;
         points[slot * 3 + 1] = mark?.y ?? 0;
         points[slot * 3 + 2] = mark?.visibility ?? 0;
+        points[BODY_POINTS.length * 3 + slot] = mark?.z ?? 0;
       });
       return points;
     },
     close: () => {
       landmarker.close();
-      loseGraphics(canvas);
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }
@@ -178,12 +184,14 @@ async function createLandmarker(model: Model): Promise<Tracker<NormalizedLandmar
       FaceLandmarker.createFromOptions(FILESET, { baseOptions: { modelAssetBuffer: model, delegate }, runningMode: 'VIDEO', numFaces: 1 }),
     ),
   );
+  const gl = graphics(canvas);
   const tick = clock();
   return {
+    lost: () => gl?.isContextLost() ?? false,
     run: (frame) => landmarker.detectForVideo(frame, tick()).faceLandmarks[0] ?? null,
     close: () => {
       landmarker.close();
-      loseGraphics(canvas);
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }
