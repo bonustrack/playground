@@ -1,0 +1,50 @@
+{
+  "geometry": {
+    "file": "depot.bin?v=9de89ef05795",
+    "bytes": 3486599
+  },
+  "desktop": {
+    "surface": {
+      "file": "surface.webp?v=b4804e573ee6",
+      "bytes": 2371056
+    },
+    "relief": {
+      "file": "relief.webp?v=996469a708e7",
+      "bytes": 1111404
+    },
+    "light": {
+      "file": "light.webp?v=25a68beb7931",
+      "bytes": 352060
+    },
+    "sky": {
+      "file": "sky.webp?v=5e8d564af3e7",
+      "bytes": 142668
+    },
+    "reflections": {
+      "file": "reflections.webp?v=f9b46490b808",
+      "bytes": 182270
+    }
+  },
+  "compact": {
+    "surface": {
+      "file": "surface-s.webp?v=d0cae8e71848",
+      "bytes": 574478
+    },
+    "relief": {
+      "file": "relief-s.webp?v=0f7cabaff765",
+      "bytes": 179800
+    },
+    "light": {
+      "file": "light-s.webp?v=8b84f4a470fb",
+      "bytes": 137042
+    },
+    "sky": {
+      "file": "sky-s.webp?v=6039ccef7155",
+      "bytes": 43060
+    },
+    "reflections": {
+      "file": "reflections-s.webp?v=60c05a2c4555",
+      "bytes": 36948
+    }
+  }
+}

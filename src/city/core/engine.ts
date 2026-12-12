@@ -106,9 +106,10 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   teardown.push(input.dispose);
   const map = SALTWORKS;
   const world = createCollision(map.boxes, map.floor);
-  const environment = createEnvironment(owned, scene);
+  const environment = createEnvironment(scene);
   teardown.push(environment.dispose);
-  for (const object of buildMap(owned, map, Math.min(8, pipeline.renderer.capabilities.getMaxAnisotropy()))) scene.add(object);
+  const mapLoad = new AbortController();
+  teardown.push(() => mapLoad.abort());
   const fx = createEffects(owned, scene, compact);
   const audio = createGameAudio(compact);
   teardown.push(audio.dispose);
@@ -406,13 +407,17 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
   };
 
   const ready = (async () => {
-    options.onProgress(0.15, 'Loading the players');
+    await buildMap(owned, scene, pipeline.renderer, compact, mapLoad.signal, (fraction, label) => {
+      if (!stopped) options.onProgress(0.05 + ((fraction - 0.12) / 0.57) * 0.45, label);
+    });
+    if (stopped) return;
+    options.onProgress(0.5, 'Loading the players');
     const assets = await loadCharacters(
       pipeline.renderer,
       compact,
       looksOf(config),
       (fraction) => {
-        if (!stopped) options.onProgress(0.15 + fraction * 0.45, 'Loading the players');
+        if (!stopped) options.onProgress(0.5 + fraction * 0.2, 'Loading the players');
       },
       loading.signal,
     );
@@ -424,12 +429,9 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     remotes.attach(assets);
     localBody = createBody(assets, lookOf(config, session.myId), faces.feed(session.myId));
     localBody.root.visible = false;
-    options.onProgress(0.62, 'Building Saltworks');
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    if (stopped) return;
     resize();
     camera.position.set(0, 2, 0);
-    options.onProgress(0.7, 'Warming up the graphics');
+    options.onProgress(0.74, 'Warming up the graphics');
     await pipeline.renderer.compileAsync(scene, camera).catch(() => undefined);
     if (stopped) return;
     await pipeline.renderer.compileAsync(viewmodel.scene, viewmodel.camera).catch(() => undefined);
