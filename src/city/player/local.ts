@@ -265,7 +265,7 @@ export function createLocalPlayer(ctx: GameContext, remotes: Remotes): LocalPlay
       f: flags,
       w: sim.slot,
       d: Math.min(DUCK_TICKS, sim.duck),
-      ...(sim.reloadUntil > tick ? { r: (sim.reloadUntil - tick) * (sim.ammo[sim.slot].mag === 0 ? -1 : 1) } : {}),
+      ...(sim.reloadUntil > 0 && sim.reloadUntil > tick ? { r: (sim.reloadUntil - tick) * (sim.ammo[sim.slot].mag === 0 ? -1 : 1) } : {}),
       ...(shots.length > 0 ? { s: shots } : {}),
       ...(sendCrop && crop ? { c: crop } : {}),
     };
