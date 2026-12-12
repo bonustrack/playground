@@ -629,6 +629,9 @@ export default function DiceLayer({ rollers, onReady }: { rollers: Roller3D[]; o
       environment.dispose();
       pmrem.dispose();
       renderer.dispose();
+      queueMicrotask(() => {
+        if (!canvas.isConnected) renderer.forceContextLoss();
+      });
     };
   }, [onReady]);
 

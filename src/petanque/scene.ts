@@ -33,12 +33,12 @@ import {
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  Texture,
   TextureLoader,
   TorusGeometry,
   Vector3,
   WebGLRenderer,
   type Material,
-  type Texture,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { FPS, WALL_X, WALL_Y, type Preview, type SimEvent } from './physics';
@@ -1246,14 +1246,24 @@ export class CourtScene {
 
   dispose(): void {
     this.disposed = true;
+    const textures = new Set<Texture>();
     this.scene.traverse((object) => {
       if (object instanceof Mesh || object instanceof Points || object instanceof Sprite) {
         object.geometry.dispose();
         const material = object.material as Material | Material[];
-        for (const item of Array.isArray(material) ? material : [material]) item.dispose();
+        for (const item of Array.isArray(material) ? material : [material]) {
+          for (const value of Object.values(item)) if (value instanceof Texture) textures.add(value);
+          item.dispose();
+        }
       }
     });
+    for (const texture of textures) texture.dispose();
     this.scene.environment?.dispose();
-    this.renderer.dispose();
+    const renderer = this.renderer;
+    const canvas = renderer.domElement;
+    renderer.dispose();
+    queueMicrotask(() => {
+      if (!canvas.isConnected) renderer.forceContextLoss();
+    });
   }
 }

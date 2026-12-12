@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { FaceInput } from '../race/faces';
 import { POINTER_CAN_HOVER } from '../ui';
 import { startEngine, type Engine, type LoadingState } from './core/engine';
@@ -6,7 +6,7 @@ import { useStore, type Store } from './core/store';
 import type { CityPerson } from './core/types';
 import type { CityPacket } from './packets';
 import { CityUi } from './ui/CityUi';
-import { HUD_FONT, HUD_HEAD } from './ui/styles';
+import { HUD_FONT, HUD_HEAD, HudTheme } from './ui/styles';
 
 export type { CityPerson } from './core/types';
 
@@ -116,7 +116,7 @@ function LoadingView({ loading }: { loading: Store<LoadingState> | null }): Reac
   );
 }
 
-export default function CityGame({ roomId, me, faces, subscribe, onSend, onLeave }: CityGameProps): React.ReactElement {
+function CityGame({ roomId, me, faces, subscribe, onSend, onLeave }: CityGameProps): React.ReactElement {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const meRef = useRef(me);
@@ -184,8 +184,14 @@ export default function CityGame({ roomId, me, faces, subscribe, onSend, onLeave
         }}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
       />
-      {ready && engine ? <CityUi ctx={engine.ctx} stores={engine.stores} compact={COMPACT} onLeave={onLeave} /> : null}
+      {ready && engine ? (
+        <HudTheme>
+          <CityUi ctx={engine.ctx} stores={engine.stores} compact={COMPACT} onLeave={onLeave} />
+        </HudTheme>
+      ) : null}
       {ready ? null : <LoadingView loading={engine?.loading ?? null} />}
     </div>
   );
 }
+
+export default memo(CityGame);

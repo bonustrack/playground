@@ -6,7 +6,7 @@ import { fontName } from '@stage-labs/kit/tokens';
 import { IconMute } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMute';
 import { IconVolumeFull } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeFull';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   ACESFilmicToneMapping,
   DirectionalLight,
@@ -116,6 +116,23 @@ interface HudView {
   myTimeMs: number | null;
 }
 
+function samePeople(a: RacePerson[], b: RacePerson[]): boolean {
+  return a.length === b.length && a.every((person, index) => {
+    const other = b[index];
+    return other !== undefined && person.id === other.id && person.name === other.name && person.color === other.color;
+  });
+}
+
+function sameHud(a: HudView, b: HudView): boolean {
+  return (
+    Object.is(a.raceTime, b.raceTime) &&
+    a.myColor === b.myColor &&
+    a.myTimeMs === b.myTimeMs &&
+    samePeople(a.lobby, b.lobby) &&
+    samePeople(a.runners, b.runners)
+  );
+}
+
 function faceToward(dx: number, dz: number): number {
   return Math.atan2(-dx, -dz);
 }
@@ -151,7 +168,7 @@ function placeLabel(place: number): string {
   return ['🥇', '🥈', '🥉'][place] ?? `${place + 1}.`;
 }
 
-export default function BeanRace({
+function BeanRace({
   race,
   finishes,
   me,
@@ -837,13 +854,14 @@ export default function BeanRace({
       const now = performance.now();
       const elapsed = raceTime(now);
       const person = (remote: RemoteBean): RacePerson => ({ id: remote.packet.id, name: remote.packet.name, color: remote.packet.color });
-      setHud({
+      const next: HudView = {
         raceTime: elapsed,
         myColor,
         lobby: [...remotes.values()].map(person),
         runners: [...remotes.values()].filter((remote) => remote.runningSeen).map(person),
         myTimeMs: finishedAt === null ? null : finishedAt * 1000,
-      });
+      };
+      setHud((current) => (sameHud(current, next) ? current : next));
     };
     let trackedStream: MediaStream | null = null;
     let stopTracking: (() => void) | null = null;
@@ -909,6 +927,9 @@ export default function BeanRace({
       resizeObserver.disconnect();
       disposeOwned(owned);
       renderer.dispose();
+      queueMicrotask(() => {
+        if (!canvas.isConnected) renderer.forceContextLoss();
+      });
     };
   }, [race.raceId, race.seed, subscribeBeans]);
 
@@ -1190,3 +1211,5 @@ export default function BeanRace({
     </div>
   );
 }
+
+export default memo(BeanRace);

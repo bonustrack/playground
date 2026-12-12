@@ -258,6 +258,9 @@ export function createPipeline(
     dispose: () => {
       disposeComposer();
       renderer.dispose();
+      queueMicrotask(() => {
+        if (!canvas.isConnected) renderer.forceContextLoss();
+      });
     },
   };
 }

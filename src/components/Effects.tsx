@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { CURSOR_COLORS } from '../presence';
 
 const CONFETTI_PIECES = 28;
@@ -121,15 +121,10 @@ function smoothTrail(points: TrailPoint[]): TrailPoint[] {
   return smooth;
 }
 
-export function CursorTrails({ cursors }: { cursors: TrailCursor[] }): React.ReactElement {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const cursorsRef = useRef(cursors);
-  const wakeRef = useRef<() => void>(() => undefined);
+export type TrailFeed = (cursors: TrailCursor[], inFrame: boolean) => void;
 
-  useEffect(() => {
-    cursorsRef.current = cursors;
-    wakeRef.current();
-  }, [cursors]);
+export function CursorTrails({ feedRef }: { feedRef: RefObject<TrailFeed | null> }): React.ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -138,6 +133,7 @@ export function CursorTrails({ cursors }: { cursors: TrailCursor[] }): React.Rea
     const ink = layer.getContext('2d');
     if (!canvas || !context || !ink) return;
     const trails = new Map<string, { color: string; points: TrailPoint[] }>();
+    let cursors: TrailCursor[] = [];
     let frame = 0;
 
     const draw = (): void => {
@@ -161,7 +157,7 @@ export function CursorTrails({ cursors }: { cursors: TrailCursor[] }): React.Rea
       ink.lineJoin = 'round';
 
       const present = new Set<string>();
-      for (const cursor of cursorsRef.current) {
+      for (const cursor of cursors) {
         present.add(cursor.id);
         const trail = trails.get(cursor.id) ?? { color: cursor.color, points: [] };
         trail.color = cursor.color;
@@ -204,14 +200,18 @@ export function CursorTrails({ cursors }: { cursors: TrailCursor[] }): React.Rea
       if (alive) frame = requestAnimationFrame(draw);
     };
 
-    wakeRef.current = () => {
-      if (frame === 0) frame = requestAnimationFrame(draw);
+    feedRef.current = (next, inFrame) => {
+      cursors = next;
+      if (inFrame) {
+        cancelAnimationFrame(frame);
+        draw();
+      } else if (frame === 0) frame = requestAnimationFrame(draw);
     };
     return () => {
-      wakeRef.current = () => undefined;
+      feedRef.current = null;
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [feedRef]);
 
   return (
     <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 13 }} />

@@ -1,6 +1,6 @@
-import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { fontName } from '@stage-labs/kit/tokens';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useKitPalette, type KitPalette } from '@stage-labs/kit/react-native/theme-context';
+import { fontName, kitPalette } from '@stage-labs/kit/tokens';
+import { createContext, createElement, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 export const HUD_FONT = fontName.sans;
 export const HUD_HEAD = fontName.head;
@@ -16,8 +16,16 @@ export interface HudLook {
   palette: ReturnType<typeof useKitPalette>;
 }
 
-export function useHudLook(): HudLook {
+const HudPalette = createContext<KitPalette | null>(null);
+const FALLBACK_PALETTE = kitPalette('light');
+
+export function HudTheme({ children }: { children: ReactNode }): React.ReactElement {
   const palette = useKitPalette();
+  return createElement(HudPalette.Provider, { value: palette }, children);
+}
+
+export function useHudLook(): HudLook {
+  const palette = useContext(HudPalette) ?? FALLBACK_PALETTE;
   return {
     palette,
     pill: {

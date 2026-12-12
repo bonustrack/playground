@@ -4,8 +4,60 @@ export interface FaceBox {
   size: number;
 }
 
+type FaceApi = typeof import('@vladmandic/face-api');
+
+interface TfEngine {
+  backendName: string | null;
+  backendInstance: { gpgpu?: { gl?: WebGLRenderingContext } } | null;
+  reset: () => void;
+}
+
 const DETECT_EVERY_MS = 200;
 const MODEL_URL = '/models';
+const RELEASE_AFTER_MS = 3000;
+
+let loading: Promise<FaceApi> | null = null;
+let loaded: FaceApi | null = null;
+let users = 0;
+let releaseTimer = 0;
+
+function release(): void {
+  releaseTimer = 0;
+  const faceapi = loaded;
+  if (users > 0 || !faceapi) return;
+  loaded = null;
+  loading = null;
+  try {
+    faceapi.nets.tinyFaceDetector.dispose();
+    const engine = (faceapi.tf as unknown as { engine: () => TfEngine }).engine();
+    const gl = engine.backendName === 'webgl' ? engine.backendInstance?.gpgpu?.gl : undefined;
+    engine.reset();
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    return;
+  }
+}
+
+function releaseLater(): void {
+  if (users === 0 && loaded && !releaseTimer) releaseTimer = window.setTimeout(release, RELEASE_AFTER_MS);
+}
+
+function loadFaceApi(): Promise<FaceApi> {
+  if (loading) return loading;
+  const pending = import('@vladmandic/face-api').then(async (faceapi) => {
+    if (!faceapi.nets.tinyFaceDetector.isLoaded) await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    if (loading === pending) {
+      loaded = faceapi;
+      releaseLater();
+    }
+    return faceapi;
+  });
+  loading = pending;
+  pending.catch(() => {
+    if (loading === pending) loading = null;
+  });
+  return pending;
+}
 
 export function trackFace(stream: MediaStream, onBox: (box: FaceBox | null) => void): () => void {
   let stopped = false;
@@ -15,10 +67,12 @@ export function trackFace(stream: MediaStream, onBox: (box: FaceBox | null) => v
   video.playsInline = true;
   video.srcObject = stream;
   void video.play().catch(() => undefined);
+  users += 1;
+  window.clearTimeout(releaseTimer);
+  releaseTimer = 0;
 
   void (async () => {
-    const faceapi = await import('@vladmandic/face-api');
-    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    const faceapi = await loadFaceApi();
     if (stopped) return;
     const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.3 });
     const detect = async (): Promise<void> => {
@@ -44,9 +98,12 @@ export function trackFace(stream: MediaStream, onBox: (box: FaceBox | null) => v
   })().catch(() => undefined);
 
   return () => {
+    if (stopped) return;
     stopped = true;
     window.clearTimeout(timer);
     video.pause();
     video.srcObject = null;
+    users -= 1;
+    releaseLater();
   };
 }

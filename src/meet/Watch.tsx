@@ -7,7 +7,7 @@ import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { TextField } from '@stage-labs/kit/react-native/text-field';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { VideoItem } from '../board';
 import { HoverTip } from '../components/Tips';
 import { useYouTubeSync } from '../components/youtubeSync';
@@ -112,7 +112,7 @@ export interface WatchTogetherProps {
   onStop: (itemId: string) => void;
 }
 
-export function WatchTogether({
+export const WatchTogether = memo(function WatchTogether({
   item,
   onStart,
   onQueue,
@@ -251,4 +251,4 @@ export function WatchTogether({
       )}
     </div>
   );
-}
+});

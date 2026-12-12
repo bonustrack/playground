@@ -1,5 +1,6 @@
 import { Text } from '@stage-labs/kit/react-native/text';
 import { fontName, readableForeground } from '@stage-labs/kit/tokens';
+import { memo, type Ref } from 'react';
 import { View } from 'react-native';
 import { MAX_CURSOR_NOTE_LENGTH } from '../presence';
 import { Avatar } from './Avatar';
@@ -20,38 +21,28 @@ export interface PeerCursorProps {
   note?: string;
   noteEditor?: CursorNoteEditor;
   hand?: boolean;
+  ref?: Ref<HTMLDivElement>;
+}
+
+export function cursorTransform(x: number, y: number): string {
+  return `translate3d(${x}px, ${y}px, 0)`;
 }
 
 const NOTE_BUBBLE = { borderRadius: 14, borderTopLeftRadius: 4, padding: '8px 14px', width: 'max-content', maxWidth: 260 } as const;
 
-export function PeerCursor({
+const CursorBody = memo(function CursorBody({
   name,
   color,
   avatar,
-  screenX,
-  screenY,
-  visible,
   pressed,
   note = '',
   noteEditor,
   hand = false,
-}: PeerCursorProps): React.ReactElement {
+}: Omit<PeerCursorProps, 'screenX' | 'screenY' | 'visible' | 'ref'>): React.ReactElement {
   const labelColor = readableForeground(color);
 
   return (
-    <div
-      style={{
-        position: 'absolute',
-        left: 0,
-        top: 0,
-        transform: `translate3d(${screenX}px, ${screenY}px, 0)`,
-        opacity: visible ? 1 : 0.35,
-        transition: 'opacity 180ms ease',
-        pointerEvents: 'none',
-        willChange: 'transform',
-        zIndex: 15,
-      }}
-    >
+    <>
       {pressed ? <div className="pg-cursor-ripple" style={{ borderColor: color }} /> : null}
 
       <div
@@ -117,6 +108,27 @@ export function PeerCursor({
           ) : null}
         </View>
       </div>
+    </>
+  );
+});
+
+export function PeerCursor({ screenX, screenY, visible, ref, ...body }: PeerCursorProps): React.ReactElement {
+  return (
+    <div
+      ref={ref}
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        transform: cursorTransform(screenX, screenY),
+        opacity: visible ? 1 : 0.35,
+        transition: 'opacity 180ms ease',
+        pointerEvents: 'none',
+        willChange: 'transform',
+        zIndex: 15,
+      }}
+    >
+      <CursorBody {...body} />
     </div>
   );
 }

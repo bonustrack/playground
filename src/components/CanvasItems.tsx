@@ -553,7 +553,7 @@ function layerStrokes(items: readonly CanvasItem[], strokes: readonly Stroke[]):
   return { under, above: byDepth.slice(placed) };
 }
 
-export function CanvasItems({
+export const CanvasItems = memo(function CanvasItems({
   items,
   assetUrls,
   zoom,
@@ -589,4 +589,4 @@ export function CanvasItems({
       <StrokeLayer strokes={layers.above} />
     </>
   );
-}
+});

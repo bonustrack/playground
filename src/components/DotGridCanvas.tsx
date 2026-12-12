@@ -2,7 +2,7 @@ import { withAlpha } from '@stage-labs/kit/badge';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { readableForeground } from '@stage-labs/kit/tokens';
-import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Guard } from './Guard';
 import { lazy } from './lazy';
 import { MAX_STROKE_POINTS, type CanvasItem, type Stroke } from '../board';
@@ -22,8 +22,8 @@ import { Avatar } from './Avatar';
 import { CameraTile } from './CameraTile';
 import { CanvasItems, type CanvasItemHandlers, type RollTable } from './CanvasItems';
 import type { Roller3D } from './DiceLayer';
-import { Confetti, CursorTrails } from './Effects';
-import { PeerCursor, type CursorNoteEditor } from './PeerCursor';
+import { Confetti, CursorTrails, type TrailCursor, type TrailFeed } from './Effects';
+import { cursorTransform, PeerCursor, type CursorNoteEditor } from './PeerCursor';
 
 const DiceLayer = lazy(() => import('./DiceLayer'));
 
@@ -84,10 +84,20 @@ interface ActivePointer {
 }
 
 interface LocalPointerState {
-  x: number;
-  y: number;
   visible: boolean;
   pressed: boolean;
+}
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+interface CursorLayout {
+  camera: CameraState;
+  viewport: Size;
+  peers: RemotePeer[];
+  color: string;
 }
 
 const EDGE_MARGIN = 22;
@@ -114,7 +124,92 @@ function roundToTenth(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-export function DotGridCanvas({
+function placePeer(peer: RemotePeer, smoothed: SmoothedPosition | undefined, camera: CameraState, viewport: Size): { screen: Point; offscreen: boolean } {
+  const screen = worldToScreen(smoothed ? smoothed.x : peer.x, smoothed ? smoothed.y : peer.y, camera);
+  const offscreen = screen.x < -20 || screen.x > viewport.width + 20 || screen.y < -20 || screen.y > viewport.height + 20;
+  return { screen, offscreen };
+}
+
+function pillTransform(screen: Point, viewport: Size): string {
+  const clampedX = clamp(screen.x, EDGE_MARGIN, viewport.width - EDGE_MARGIN);
+  const clampedY = clamp(screen.y, 76, viewport.height - 76);
+  return `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, -50%)`;
+}
+
+const DotGrid = memo(function DotGrid({ x, y, zoom }: { x: number; y: number; zoom: number }): React.ReactElement {
+  const scheme = useKitScheme();
+  const dotPatternId = useId();
+  const dotStep = DOT_SPACING * zoom;
+  const dotSize = clamp(1.75 * Math.pow(zoom, 0.35), 1, 2.75);
+  const dotOffsetX = positiveModulo(x - dotSize / 2, dotStep);
+  const dotOffsetY = positiveModulo(y - dotSize / 2, dotStep);
+  const dotColor = scheme === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.2)';
+  return (
+    <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+      <defs>
+        <pattern id={dotPatternId} x={dotOffsetX} y={dotOffsetY} width={dotStep} height={dotStep} patternUnits="userSpaceOnUse">
+          <rect x={0} y={0} width={dotSize} height={dotSize} fill={dotColor} />
+        </pattern>
+      </defs>
+
+      <rect width="100%" height="100%" fill={`url(#${dotPatternId})`} />
+    </svg>
+  );
+});
+
+interface ViewportFrameProps {
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const ViewportFrame = memo(function ViewportFrame({ name, color, x, y, width, height }: ViewportFrameProps): React.ReactElement {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width,
+        height,
+        transform: `translate3d(${x}px, ${y}px, 0)`,
+        border: `1.5px dashed ${withAlpha(color, 0.65)}`,
+        borderRadius: 10,
+        pointerEvents: 'none',
+        zIndex: 5,
+      }}
+    >
+      <div
+        style={{
+          position: 'absolute',
+          left: 8,
+          top: -22,
+          backgroundColor: color,
+          borderRadius: 6,
+          padding: '2px 7px',
+          opacity: 0.9,
+        }}
+      >
+        <Text text={`${name}'s view`} size="3xs" fontWeight="medium" color={readableForeground(color)} />
+      </div>
+    </div>
+  );
+});
+
+function sameCanvasProps(prev: DotGridCanvasProps, next: DotGridCanvasProps): boolean {
+  const keys = Object.keys(next) as (keyof DotGridCanvasProps)[];
+  if (keys.length !== Object.keys(prev).length) return false;
+  return keys.every((key) =>
+    key === 'peers'
+      ? prev.peers.length === next.peers.length && prev.peers.every((peer, index) => peer === next.peers[index])
+      : Object.is(prev[key], next[key]),
+  );
+}
+
+export const DotGridCanvas = memo(function DotGridCanvas({
   camera,
   profile,
   peers,
@@ -152,22 +247,23 @@ export function DotGridCanvas({
   onHighFive,
   ...itemHandlers
 }: DotGridCanvasProps): React.ReactElement {
-  const scheme = useKitScheme();
-  const dotPatternId = useId();
-
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef(camera);
   const followedRef = useRef(followedPeer);
 
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
-  const [smoothedPositions, setSmoothedPositions] = useState<Record<string, Point>>({});
-  const [localPointer, setLocalPointer] = useState<LocalPointerState>({
-    x: window.innerWidth / 2,
-    y: window.innerHeight / 2,
-    visible: false,
-    pressed: false,
-  });
+  const [, setCursorLayout] = useState(0);
+  const [localPointer, setLocalPointer] = useState<LocalPointerState>({ visible: false, pressed: false });
   const [overWidget, setOverWidget] = useState(false);
+  const localRef = useRef(localPointer);
+  const localPointRef = useRef<Point>({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+  const localCursorRef = useRef<HTMLDivElement | null>(null);
+  const cursorElementsRef = useRef(new Map<string, HTMLElement>());
+  const shownOffscreenRef = useRef(new Map<string, boolean>());
+  const layoutRef = useRef<CursorLayout>({ camera, viewport, peers, color: profile.color });
+  const trailFeedRef = useRef<TrailFeed | null>(null);
+  const meetingsRef = useRef(new Map<string, { together: boolean; lastAt: number }>());
+  const onHighFiveRef = useRef(onHighFive);
 
   const pointersRef = useRef<Map<number, ActivePointer>>(new Map());
   const panStartRef = useRef<{ pointerId: number; x: number; y: number; camX: number; camY: number } | null>(null);
@@ -236,6 +332,83 @@ export function DotGridCanvas({
   }, [followedPeer]);
 
   useEffect(() => {
+    onHighFiveRef.current = onHighFive;
+  }, [onHighFive]);
+
+  const positionCursors = useCallback((): boolean => {
+    const { camera: cam, viewport: size, peers: shown } = layoutRef.current;
+    let flipped = false;
+    for (const peer of shown) {
+      const { screen, offscreen } = placePeer(peer, smoothedRef.current.get(peer.id), cam, size);
+      if (shownOffscreenRef.current.get(peer.id) !== offscreen) {
+        flipped = true;
+        continue;
+      }
+      const element = cursorElementsRef.current.get(peer.id);
+      if (element) element.style.transform = offscreen ? pillTransform(screen, size) : cursorTransform(screen.x, screen.y);
+    }
+    const local = localCursorRef.current;
+    if (local) local.style.transform = cursorTransform(localPointRef.current.x, localPointRef.current.y);
+    return flipped;
+  }, []);
+
+  const shareCursors = useCallback((inFrame: boolean): void => {
+    const { camera: cam, viewport: size, peers: shown, color } = layoutRef.current;
+    const cursors: TrailCursor[] = [];
+    for (const peer of shown) {
+      if (!peer.visible) continue;
+      const { screen, offscreen } = placePeer(peer, smoothedRef.current.get(peer.id), cam, size);
+      if (!offscreen) cursors.push({ id: peer.id, x: screen.x, y: screen.y, color: peer.color });
+    }
+    if (localRef.current.visible) cursors.push({ id: '', x: localPointRef.current.x, y: localPointRef.current.y, color });
+    trailFeedRef.current?.(cursors, inFrame);
+
+    const meetings = meetingsRef.current;
+    const now = performance.now();
+    const seen = new Set<string>();
+    for (const [index, first] of cursors.entries()) {
+      for (const second of cursors.slice(index + 1)) {
+        const pair = [first.id, second.id].sort().join('+');
+        seen.add(pair);
+        const distance = Math.hypot(first.x - second.x, first.y - second.y);
+        const meeting = meetings.get(pair);
+        if (!meeting) {
+          meetings.set(pair, { together: distance < HIGH_FIVE_RELEASE_PX, lastAt: 0 });
+        } else if (meeting.together && distance > HIGH_FIVE_RELEASE_PX) {
+          meeting.together = false;
+        } else if (!meeting.together && distance < HIGH_FIVE_DISTANCE_PX) {
+          meeting.together = true;
+          if (now - meeting.lastAt < HIGH_FIVE_COOLDOWN_MS) continue;
+          meeting.lastAt = now;
+          onHighFiveRef.current(
+            screenToWorld((first.x + second.x) / 2, (first.y + second.y) / 2, cameraRef.current),
+            first.id === '' || second.id === '',
+          );
+        }
+      }
+    }
+    for (const pair of meetings.keys()) {
+      if (!seen.has(pair)) meetings.delete(pair);
+    }
+  }, []);
+
+  const updateLocalPointer = useCallback((next: LocalPointerState): void => {
+    if (localRef.current.visible === next.visible && localRef.current.pressed === next.pressed) return;
+    localRef.current = next;
+    setLocalPointer(next);
+  }, []);
+
+  const moveLocalPointer = useCallback(
+    (x: number, y: number): void => {
+      localPointRef.current = { x, y };
+      const local = localCursorRef.current;
+      if (local) local.style.transform = cursorTransform(x, y);
+      shareCursors(false);
+    },
+    [shareCursors],
+  );
+
+  useEffect(() => {
     const updateSize = (): void => {
       const rect = containerRef.current?.getBoundingClientRect();
       if (rect) {
@@ -283,12 +456,9 @@ export function DotGridCanvas({
         }
       }
       if (moving) {
-        const snapshot: Record<string, Point> = {};
-        for (const [id, pos] of smoothedRef.current) {
-          snapshot[id] = { x: pos.x, y: pos.y };
-        }
-        setSmoothedPositions(snapshot);
         rafId = requestAnimationFrame(step);
+        if (positionCursors()) setCursorLayout((count) => count + 1);
+        shareCursors(true);
       }
     };
 
@@ -296,7 +466,7 @@ export function DotGridCanvas({
     return () => {
       cancelAnimationFrame(rafId);
     };
-  }, [peers]);
+  }, [peers, positionCursors, shareCursors]);
 
   const emitPointerFromScreen = useCallback(
     (screenX: number, screenY: number, visible: boolean, pressed: boolean, cam: CameraState): void => {
@@ -317,7 +487,8 @@ export function DotGridCanvas({
       const px = event.clientX - rect.left;
       const py = event.clientY - rect.top;
       lastScreenPointerRef.current = { x: px, y: py };
-      setLocalPointer((prev) => ({ ...prev, x: px, y: py, visible: true }));
+      updateLocalPointer({ visible: true, pressed: localRef.current.pressed });
+      moveLocalPointer(px, py);
 
       const isPinch = event.ctrlKey || event.metaKey;
       const isTrackpadPan = !isPinch && Math.abs(event.deltaX) > 0;
@@ -347,7 +518,7 @@ export function DotGridCanvas({
     return () => {
       node.removeEventListener('wheel', handleWheel);
     };
-  }, [emitPointerFromScreen, onBreakFollow, onCameraChange]);
+  }, [emitPointerFromScreen, moveLocalPointer, onBreakFollow, onCameraChange, updateLocalPointer]);
 
   const longPressRef = useRef<{ pointerId: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
 
@@ -396,7 +567,8 @@ export function DotGridCanvas({
     pointersRef.current.set(event.pointerId, { x: px, y: py });
     lastScreenPointerRef.current = { x: px, y: py };
     pressedRef.current = true;
-    setLocalPointer({ x: px, y: py, visible: true, pressed: true });
+    updateLocalPointer({ visible: true, pressed: true });
+    moveLocalPointer(px, py);
     emitPointerFromScreen(px, py, true, true, cameraRef.current);
 
     const startsToolGesture = event.button === 0 && pointersRef.current.size === 1 && penRef.current.tool !== 'move';
@@ -441,7 +613,8 @@ export function DotGridCanvas({
     const px = event.clientX - rect.left;
     const py = event.clientY - rect.top;
     lastScreenPointerRef.current = { x: px, y: py };
-    setLocalPointer((prev) => ({ x: px, y: py, visible: true, pressed: prev.pressed }));
+    updateLocalPointer({ visible: true, pressed: localRef.current.pressed });
+    moveLocalPointer(px, py);
 
     if (pointersRef.current.has(event.pointerId)) {
       pointersRef.current.set(event.pointerId, { x: px, y: py });
@@ -522,7 +695,7 @@ export function DotGridCanvas({
     if (pointersRef.current.size === 0) {
       pressedRef.current = false;
       const last = lastScreenPointerRef.current;
-      setLocalPointer((prev) => ({ ...prev, pressed: false }));
+      updateLocalPointer({ visible: localRef.current.visible, pressed: false });
       if (last) {
         emitPointerFromScreen(last.x, last.y, true, false, cameraRef.current);
       }
@@ -531,41 +704,46 @@ export function DotGridCanvas({
 
   const handlePointerLeave = (): void => {
     if (pointersRef.current.size > 0) return;
-    setLocalPointer((prev) => ({ ...prev, visible: false, pressed: false }));
+    updateLocalPointer({ visible: false, pressed: false });
     const last = lastScreenPointerRef.current;
     if (last) {
       emitPointerFromScreen(last.x, last.y, false, false, cameraRef.current);
     }
   };
 
-  const dotStep = DOT_SPACING * camera.zoom;
-  const dotSize = clamp(1.75 * Math.pow(camera.zoom, 0.35), 1, 2.75);
-  const dotOffsetX = positiveModulo(camera.x - dotSize / 2, dotStep);
-  const dotOffsetY = positiveModulo(camera.y - dotSize / 2, dotStep);
-  const dotColor = scheme === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(15, 23, 42, 0.2)';
-
   const myViewportWorld = useMemo(
     () => getViewportWorldRect(camera, viewport.width, viewport.height),
     [camera, viewport.height, viewport.width],
   );
 
-  const renderedPeers = useMemo(() => {
-    return peers.map((peer) => {
-      const smoothed = smoothedPositions[peer.id];
-      const wx = smoothed ? smoothed.x : peer.x;
-      const wy = smoothed ? smoothed.y : peer.y;
-      const screen = worldToScreen(wx, wy, camera);
-      const offscreen = screen.x < -20 || screen.x > viewport.width + 20 || screen.y < -20 || screen.y > viewport.height + 20;
-      const vpTopLeft = worldToScreen(peer.viewport.x, peer.viewport.y, camera);
-      const vpScreen = {
-        x: vpTopLeft.x,
-        y: vpTopLeft.y,
-        width: peer.viewport.width * camera.zoom,
-        height: peer.viewport.height * camera.zoom,
-      };
-      return { peer, screen, offscreen, vpScreen };
-    });
-  }, [camera, peers, smoothedPositions, viewport.height, viewport.width]);
+  const renderedPeers = peers.map((peer) => {
+    const { screen, offscreen } = placePeer(peer, smoothedRef.current.get(peer.id), camera, viewport);
+    const vpTopLeft = worldToScreen(peer.viewport.x, peer.viewport.y, camera);
+    const vpScreen = {
+      x: vpTopLeft.x,
+      y: vpTopLeft.y,
+      width: peer.viewport.width * camera.zoom,
+      height: peer.viewport.height * camera.zoom,
+    };
+    return { peer, screen, offscreen, vpScreen };
+  });
+
+  useLayoutEffect(() => {
+    layoutRef.current = { camera, viewport, peers, color: profile.color };
+    shownOffscreenRef.current = new Map(renderedPeers.map(({ peer, offscreen }) => [peer.id, offscreen]));
+    positionCursors();
+  });
+
+  useEffect(() => {
+    shareCursors(false);
+  });
+
+  const trackCursor =
+    (id: string) =>
+    (element: HTMLElement | null): void => {
+      if (element) cursorElementsRef.current.set(id, element);
+      else cursorElementsRef.current.delete(id);
+    };
 
   const showCustomCursor = (localPointer.visible && !overWidget) || cursorNoteEditor !== null;
 
@@ -584,45 +762,6 @@ export function DotGridCanvas({
     [camera, items, table.rolls],
   );
 
-  const cursorsOnScreen = useMemo(() => {
-    const cursors = renderedPeers
-      .filter(({ peer, offscreen }) => peer.visible && !offscreen)
-      .map(({ peer, screen }) => ({ id: peer.id, x: screen.x, y: screen.y, color: peer.color }));
-    if (localPointer.visible) cursors.push({ id: '', x: localPointer.x, y: localPointer.y, color: profile.color });
-    return cursors;
-  }, [localPointer.visible, localPointer.x, localPointer.y, profile.color, renderedPeers]);
-
-  const meetingsRef = useRef(new Map<string, { together: boolean; lastAt: number }>());
-
-  useEffect(() => {
-    const meetings = meetingsRef.current;
-    const now = performance.now();
-    const seen = new Set<string>();
-    for (const [index, first] of cursorsOnScreen.entries()) {
-      for (const second of cursorsOnScreen.slice(index + 1)) {
-        const pair = [first.id, second.id].sort().join('+');
-        seen.add(pair);
-        const distance = Math.hypot(first.x - second.x, first.y - second.y);
-        const meeting = meetings.get(pair);
-        if (!meeting) {
-          meetings.set(pair, { together: distance < HIGH_FIVE_RELEASE_PX, lastAt: 0 });
-        } else if (meeting.together && distance > HIGH_FIVE_RELEASE_PX) {
-          meeting.together = false;
-        } else if (!meeting.together && distance < HIGH_FIVE_DISTANCE_PX) {
-          meeting.together = true;
-          if (now - meeting.lastAt < HIGH_FIVE_COOLDOWN_MS) continue;
-          meeting.lastAt = now;
-          onHighFive(
-            screenToWorld((first.x + second.x) / 2, (first.y + second.y) / 2, cameraRef.current),
-            first.id === '' || second.id === '',
-          );
-        }
-      }
-    }
-    for (const pair of meetings.keys()) {
-      if (!seen.has(pair)) meetings.delete(pair);
-    }
-  }, [cursorsOnScreen, onHighFive]);
   const widgetHover = {
     onPointerEnter: () => {
       setOverWidget(true);
@@ -653,15 +792,7 @@ export function DotGridCanvas({
         openMenuAt(event.clientX, event.clientY, event.target as Element);
       }}
     >
-      <svg width="100%" height="100%" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-        <defs>
-          <pattern id={dotPatternId} x={dotOffsetX} y={dotOffsetY} width={dotStep} height={dotStep} patternUnits="userSpaceOnUse">
-            <rect x={0} y={0} width={dotSize} height={dotSize} fill={dotColor} />
-          </pattern>
-        </defs>
-
-        <rect width="100%" height="100%" fill={`url(#${dotPatternId})`} />
-      </svg>
+      <DotGrid x={camera.x} y={camera.y} zoom={camera.zoom} />
 
       {renderedPeers.map(({ peer, vpScreen }) => {
         const isVisibleBorder =
@@ -670,37 +801,16 @@ export function DotGridCanvas({
           vpScreen.y < viewport.height + 40 &&
           vpScreen.y + vpScreen.height > -40;
         if (!isVisibleBorder) return null;
-        const fg = readableForeground(peer.color);
         return (
-          <div
+          <ViewportFrame
             key={`vp-${peer.id}`}
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              width: vpScreen.width,
-              height: vpScreen.height,
-              transform: `translate3d(${vpScreen.x}px, ${vpScreen.y}px, 0)`,
-              border: `1.5px dashed ${withAlpha(peer.color, 0.65)}`,
-              borderRadius: 10,
-              pointerEvents: 'none',
-              zIndex: 5,
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                left: 8,
-                top: -22,
-                backgroundColor: peer.color,
-                borderRadius: 6,
-                padding: '2px 7px',
-                opacity: 0.9,
-              }}
-            >
-              <Text text={`${peer.name}'s view`} size="3xs" fontWeight="medium" color={fg} />
-            </div>
-          </div>
+            name={peer.name}
+            color={peer.color}
+            x={vpScreen.x}
+            y={vpScreen.y}
+            width={vpScreen.width}
+            height={vpScreen.height}
+          />
         );
       })}
 
@@ -783,6 +893,7 @@ export function DotGridCanvas({
           return (
             <PeerCursor
               key={peer.id}
+              ref={trackCursor(peer.id)}
               name={peer.name}
               color={peer.color}
               avatar={peer.avatar}
@@ -796,13 +907,12 @@ export function DotGridCanvas({
           );
         }
 
-        const clampedX = clamp(screen.x, EDGE_MARGIN, viewport.width - EDGE_MARGIN);
-        const clampedY = clamp(screen.y, 76, viewport.height - 76);
         const fg = readableForeground(peer.color);
 
         return (
           <button
             key={peer.id}
+            ref={trackCursor(peer.id)}
             type="button"
             onPointerDown={(e) => {
               e.stopPropagation();
@@ -816,7 +926,7 @@ export function DotGridCanvas({
               position: 'absolute',
               left: 0,
               top: 0,
-              transform: `translate3d(${clampedX}px, ${clampedY}px, 0) translate(-50%, -50%)`,
+              transform: pillTransform(screen, viewport),
               backgroundColor: peer.color,
               color: fg,
               border: 'none',
@@ -837,11 +947,12 @@ export function DotGridCanvas({
 
       {showCustomCursor ? (
         <PeerCursor
+          ref={localCursorRef}
           name={profile.name}
           color={profile.color}
           avatar={profile.avatar}
-          screenX={localPointer.x}
-          screenY={localPointer.y}
+          screenX={localPointRef.current.x}
+          screenY={localPointRef.current.y}
           visible
           pressed={localPointer.pressed}
           note={cursorNote}
@@ -858,7 +969,7 @@ export function DotGridCanvas({
         </Guard>
       ) : null}
 
-      <CursorTrails cursors={cursorsOnScreen} />
+      <CursorTrails feedRef={trailFeedRef} />
 
       {reactions.map((reaction) => {
         const screen = worldToScreen(reaction.x, reaction.y, camera);
@@ -883,4 +994,4 @@ export function DotGridCanvas({
       ) : null}
     </div>
   );
-}
+}, sameCanvasProps);
