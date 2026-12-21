@@ -1,6 +1,7 @@
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
+import { Downloads } from './Downloads';
 import { Avatar } from '../components/Avatar';
 import { ranking, type Player, type Team } from './rules';
 import { FaceBubble, TEAM_NAMES, useLook } from './parts';
@@ -8,7 +9,21 @@ import type { CroquisModel } from './useCroquis';
 
 const MEDALS = ['#d4a017', '#9aa3ad', '#b87333'];
 
-function PodiumStep({ model, player, points, place, narrow, delay }: { model: CroquisModel; player: Player; points: number; place: number; narrow: boolean; delay: number }): React.ReactElement {
+function PodiumStep({
+  model,
+  player,
+  points,
+  place,
+  narrow,
+  delay,
+}: {
+  model: CroquisModel;
+  player: Player;
+  points: number;
+  place: number;
+  narrow: boolean;
+  delay: number;
+}): React.ReactElement {
   const look = useLook();
   const heights = narrow ? [104, 76, 56] : [140, 104, 78];
   const winner = place === 0;
@@ -18,7 +33,17 @@ function PodiumStep({ model, player, points, place, narrow, delay }: { model: Cr
     <div style={{ flex: 1, minWidth: 0, maxWidth: 200, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
       <div className={winner ? 'cq-float' : undefined} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
         <FaceBubble person={model.liveOf(player.id)} name={player.n} color={player.c} avatar={player.a} size={size} ring={medal} />
-        <span style={{ fontFamily: fontName.head, fontSize: winner ? 18 : 15, color: look.text, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span
+          style={{
+            fontFamily: fontName.head,
+            fontSize: winner ? 18 : 15,
+            color: look.text,
+            maxWidth: '100%',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
           {player.id === model.me.id ? 'You' : player.n}
         </span>
         <span style={{ fontFamily: fontName.head, fontSize: 15, color: medal }}>{points} pts</span>
@@ -40,7 +65,9 @@ function PodiumStep({ model, player, points, place, narrow, delay }: { model: Cr
         }}
       >
         {winner ? <span className="cq-shine" /> : null}
-        <span style={{ fontFamily: fontName.head, fontSize: winner ? 34 : 26, color: look.dark ? '#ffffff' : '#1c1a17', opacity: 0.85 }}>{place + 1}</span>
+        <span style={{ fontFamily: fontName.head, fontSize: winner ? 34 : 26, color: look.dark ? '#ffffff' : '#1c1a17', opacity: 0.85 }}>
+          {place + 1}
+        </span>
       </div>
     </div>
   );
@@ -56,11 +83,39 @@ function Gallery({ model }: { model: CroquisModel }): React.ReactElement | null 
         {model.gallery.map((item) => {
           const artist = model.game?.players.find((player) => player.id === item.drawer)?.n ?? 'Someone';
           return (
-            <figure key={item.key} role="listitem" style={{ margin: 0, flex: 'none', width: 176, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <img src={item.thumb} alt={item.word ? `${artist} drew ${item.word}` : `${artist}’s drawing`} style={{ width: 176, height: 132, borderRadius: 12, border: `1px solid ${look.border}`, backgroundColor: '#ffffff', objectFit: 'cover' }} />
+            <figure
+              key={item.key}
+              role="listitem"
+              style={{ margin: 0, flex: 'none', width: 176, display: 'flex', flexDirection: 'column', gap: 6 }}
+            >
+              <img
+                src={item.thumb}
+                alt={item.word ? `${artist} drew ${item.word}` : `${artist}’s drawing`}
+                style={{
+                  width: 176,
+                  height: 132,
+                  borderRadius: 12,
+                  border: `1px solid ${look.border}`,
+                  backgroundColor: '#ffffff',
+                  objectFit: 'cover',
+                }}
+              />
               <figcaption style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.word ?? 'Word kept secret'}</span>
-                <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}>by {item.drawer === model.me.id ? 'you' : artist}</span>
+                <span
+                  style={{
+                    fontFamily: fontName.head,
+                    fontSize: 15,
+                    color: look.text,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {item.word ?? 'Word kept secret'}
+                </span>
+                <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}>
+                  by {item.drawer === model.me.id ? 'you' : artist}
+                </span>
               </figcaption>
             </figure>
           );
@@ -88,7 +143,15 @@ function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }
   const eye = best(score.f);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
-      <span className="cq-pop" style={{ fontFamily: fontName.head, fontSize: narrow ? 30 : 40, color: winner === -1 ? look.text : look.team[winner], textAlign: 'center' }}>
+      <span
+        className="cq-pop"
+        style={{
+          fontFamily: fontName.head,
+          fontSize: narrow ? 30 : 40,
+          color: winner === -1 ? look.text : look.team[winner],
+          textAlign: 'center',
+        }}
+      >
         {winner === -1 ? 'It’s a tie!' : `${TEAM_NAMES[winner]} wins!`}
       </span>
       <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, width: '100%', maxWidth: 640 }}>
@@ -125,8 +188,16 @@ function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }
         ))}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-        {artist ? <Award label="Best artist" player={artist.player} detail={`${artist.value} ${artist.value === 1 ? 'drawing' : 'drawings'} found`} /> : null}
-        {eye ? <Award label="Sharpest eye" player={eye.player} detail={`${eye.value} ${eye.value === 1 ? 'word' : 'words'} found`} /> : null}
+        {artist ? (
+          <Award
+            label="Best artist"
+            player={artist.player}
+            detail={`${artist.value} ${artist.value === 1 ? 'drawing' : 'drawings'} found`}
+          />
+        ) : null}
+        {eye ? (
+          <Award label="Sharpest eye" player={eye.player} detail={`${eye.value} ${eye.value === 1 ? 'word' : 'words'} found`} />
+        ) : null}
       </div>
     </div>
   );
@@ -135,7 +206,16 @@ function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }
 function Award({ label, player, detail }: { label: string; player: Player; detail: string }): React.ReactElement {
   const look = useLook();
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px 8px 8px', borderRadius: 999, backgroundColor: withAlpha(look.text, 0.05) }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        padding: '8px 14px 8px 8px',
+        borderRadius: 999,
+        backgroundColor: withAlpha(look.text, 0.05),
+      }}
+    >
       <Avatar address={player.a} name={player.n} color={player.c} size={32} />
       <span style={{ display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontFamily: fontName.sans, fontSize: 12, color: look.sub }}>{label}</span>
@@ -157,7 +237,7 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
   const rest = rows.slice(3);
   const order = podium.length >= 3 ? [1, 0, 2] : podium.length === 2 ? [1, 0] : [0];
   const note = turn?.why === 'user' ? 'The game was ended early.' : turn?.why === 'few' ? 'Not enough players were left to go on.' : null;
-  const canReplay = model.myMember !== null && model.lobbyPlayers.length >= (game.mode === 'teams' ? 4 : 2);
+  const canReplay = model.myMember !== null && model.lobbyPlayers.length >= (model.settings.mode === 'teams' ? 4 : 2);
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ height: 64, flex: 'none' }} />
@@ -168,22 +248,55 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
             <TeamsResult model={model} narrow={narrow} />
           ) : (
             <section aria-label="Podium" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <span className="cq-pop" style={{ fontFamily: fontName.head, fontSize: narrow ? 28 : 36, color: look.text, textAlign: 'center' }}>
-                {rows[0] && rows[0].points > 0 ? `${rows[0].player.id === model.me.id ? 'You win' : `${rows[0].player.n} wins`}!` : 'Game over'}
+              <span
+                className="cq-pop"
+                style={{ fontFamily: fontName.head, fontSize: narrow ? 28 : 36, color: look.text, textAlign: 'center' }}
+              >
+                {rows[0] && rows[0].points > 0
+                  ? `${rows[0].player.id === model.me.id ? 'You win' : `${rows[0].player.n} wins`}!`
+                  : 'Game over'}
               </span>
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: narrow ? 8 : 14 }}>
                 {order.map((index) => {
                   const row = podium[index];
-                  return row ? <PodiumStep key={row.player.id} model={model} player={row.player} points={row.points} place={row.rank - 1} narrow={narrow} delay={index === 0 ? 500 : index === 1 ? 150 : 300} /> : null;
+                  return row ? (
+                    <PodiumStep
+                      key={row.player.id}
+                      model={model}
+                      player={row.player}
+                      points={row.points}
+                      place={row.rank - 1}
+                      narrow={narrow}
+                      delay={index === 0 ? 500 : index === 1 ? 150 : 300}
+                    />
+                  ) : null;
                 })}
               </div>
               {rest.length > 0 ? (
                 <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {rest.map((row) => (
-                    <li key={row.player.id} style={{ display: 'flex', alignItems: 'center', gap: 12, height: 44, padding: '0 12px', borderRadius: 12 }}>
-                      <span style={{ width: 20, fontFamily: fontName.head, fontSize: 15, color: look.sub, textAlign: 'center' }}>{row.rank}</span>
+                    <li
+                      key={row.player.id}
+                      style={{ display: 'flex', alignItems: 'center', gap: 12, height: 44, padding: '0 12px', borderRadius: 12 }}
+                    >
+                      <span style={{ width: 20, fontFamily: fontName.head, fontSize: 15, color: look.sub, textAlign: 'center' }}>
+                        {row.rank}
+                      </span>
                       <Avatar address={row.player.a} name={row.player.n} color={row.player.c} size={32} />
-                      <span style={{ flex: 1, minWidth: 0, fontFamily: fontName.sans, fontSize: 16, color: look.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.player.n}</span>
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          fontFamily: fontName.sans,
+                          fontSize: 16,
+                          color: look.text,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {row.player.n}
+                      </span>
                       <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.text }}>{row.points} pts</span>
                     </li>
                   ))}
@@ -192,11 +305,32 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
             </section>
           )}
           <Gallery model={model} />
+          <Downloads model={model} game={game.id} />
         </div>
       </div>
-      <footer style={{ flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: narrow ? '10px 12px' : '12px 20px', borderTop: `1px solid ${look.border}`, backgroundColor: look.bg }}>
+      <footer
+        style={{
+          flex: 'none',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 10,
+          padding: narrow ? '10px 12px' : '12px 20px',
+          borderTop: `1px solid ${look.border}`,
+          backgroundColor: look.bg,
+        }}
+      >
         <Button size="lg" variant="ghost" color="secondary" pill label="Back to lobby" onPress={onLobby} />
-        {model.myMember ? <Button size="lg" variant="primary" pill label={model.starting ? 'Starting…' : 'Play again'} disabled={!canReplay || model.starting} onPress={model.actions.start} /> : null}
+        {model.myMember ? (
+          <Button
+            size="lg"
+            variant="primary"
+            pill
+            label={model.starting ? 'Starting…' : 'Play again'}
+            disabled={!canReplay || model.starting}
+            onPress={model.actions.start}
+          />
+        ) : null}
       </footer>
     </div>
   );

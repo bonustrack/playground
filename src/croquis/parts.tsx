@@ -61,7 +61,7 @@ export const SQUARE_NAMES: Record<Square, string> = {
   person: 'Person or animal',
   all: 'Everyone plays',
 };
-export const LEVEL_NAMES: Record<Level, string> = { 0: 'Easy', 1: 'Medium', 2: 'Hard' };
+export const LEVEL_NAMES: Record<Level, string> = { 0: 'Easy', 1: 'Medium', 2: 'Hard', 3: 'Very hard' };
 export const SQUARE_ICONS: Record<Square, typeof IconPackage> = {
   object: IconPackage,
   action: IconRunShortcut,
@@ -85,7 +85,10 @@ export function useSize(): [React.RefCallback<HTMLDivElement>, { width: number; 
     if (!element) return;
     const observer = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect;
-      if (box) setSize((current) => (current.width === box.width && current.height === box.height ? current : { width: box.width, height: box.height }));
+      if (box)
+        setSize((current) =>
+          current.width === box.width && current.height === box.height ? current : { width: box.width, height: box.height },
+        );
     });
     observer.observe(element);
     observerRef.current = observer;
@@ -253,7 +256,17 @@ export function FaceBubble({
   );
 }
 
-export function Sheet({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }): React.ReactElement {
+export function Sheet({
+  title,
+  onClose,
+  children,
+  wide = false,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  wide?: boolean;
+}): React.ReactElement {
   const look = useLook();
   const palette = useKitPalette();
   useEffect(() => {
@@ -399,14 +412,44 @@ export function SquareChip({ square, size = 'md', label }: { square: Square; siz
   );
 }
 
-export function Splash({ at, text, color, ms = 1500 }: { at: number; text: string; color: string; ms?: number }): React.ReactElement | null {
+export function Splash({
+  at,
+  text,
+  color,
+  ms = 1500,
+}: {
+  at: number;
+  text: string;
+  color: string;
+  ms?: number;
+}): React.ReactElement | null {
   const now = useClock(200, true);
   if (at <= 0 || now - at > ms || now < at - 1000) return null;
   return (
-    <div aria-hidden style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 5 }}>
+    <div
+      aria-hidden
+      style={{
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+        zIndex: 5,
+      }}
+    >
       <span
         className="cq-splash"
-        style={{ fontFamily: fontName.head, fontSize: 64, lineHeight: 1, color, padding: '14px 28px', borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.92)', animationDuration: `${ms}ms` }}
+        style={{
+          fontFamily: fontName.head,
+          fontSize: 64,
+          lineHeight: 1,
+          color,
+          padding: '14px 28px',
+          borderRadius: 24,
+          backgroundColor: 'rgba(255,255,255,0.92)',
+          animationDuration: `${ms}ms`,
+        }}
       >
         {text}
       </span>

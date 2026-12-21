@@ -11,6 +11,7 @@
         "@vladmandic/face-api": "1.7.15",
         "cannon-es": "^0.20.0",
         "chess.js": "^1.4.0",
+        "fflate": "^0.8.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-native-web": "^0.21.4",

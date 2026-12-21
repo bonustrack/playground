@@ -15,7 +15,21 @@ import { ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { Paper, Toolbar, railWidth, type Pen } from './Board';
 import type { WireOp } from './ink';
 import { LEVEL_MULT, MAX_GUESS_LENGTH, PICK_MS, SPIN_MS, TEAM_PICK_MS, teamOf, type Player, type Square, type Team } from './rules';
-import { FaceBubble, LEVEL_NAMES, RoundButton, SQUARE_ICONS, SQUARE_NAMES, Sheet, Splash, SquareChip, TEAM_NAMES, squareColor, useClock, useLook, useSize } from './parts';
+import {
+  FaceBubble,
+  LEVEL_NAMES,
+  RoundButton,
+  SQUARE_ICONS,
+  SQUARE_NAMES,
+  Sheet,
+  Splash,
+  SquareChip,
+  TEAM_NAMES,
+  squareColor,
+  useClock,
+  useLook,
+  useSize,
+} from './parts';
 import type { ChatLine, CroquisModel } from './useCroquis';
 import { CATEGORIES } from './words';
 
@@ -69,12 +83,31 @@ function Timer({ at, ms, label }: { at: number; ms: number; label: string }): Re
     >
       <svg width={size} height={size} style={{ transform: 'rotate(-90deg)', flex: 'none' }} aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={withAlpha(look.text, 0.1)} strokeWidth={stroke} />
-        <circle ref={ringRef} cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={length} strokeDashoffset={0} />
+        <circle
+          ref={ringRef}
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={length}
+          strokeDashoffset={0}
+        />
       </svg>
       <span
         key={urgent ? seconds : 'calm'}
         className={urgent ? 'cq-pop' : undefined}
-        style={{ fontFamily: fontName.head, fontSize: 26, lineHeight: 1, color, fontVariantNumeric: 'tabular-nums', minWidth: 32, textAlign: 'center' }}
+        style={{
+          fontFamily: fontName.head,
+          fontSize: 26,
+          lineHeight: 1,
+          color,
+          fontVariantNumeric: 'tabular-nums',
+          minWidth: 32,
+          textAlign: 'center',
+        }}
       >
         {seconds}
       </span>
@@ -86,9 +119,24 @@ function Letters({ text, tone, size }: { text: string; tone: 'hidden' | 'found' 
   const look = useLook();
   const color = tone === 'found' ? look.good : look.text;
   const words = text.split(' ');
-  const spoken = tone === 'hidden' ? `${letterCount(text)} letters: ${Array.from(text).map((char) => (char === '_' ? 'blank' : char)).join(' ')}` : text;
+  const spoken =
+    tone === 'hidden'
+      ? `${letterCount(text)} letters: ${Array.from(text)
+          .map((char) => (char === '_' ? 'blank' : char))
+          .join(' ')}`
+      : text;
   return (
-    <div role="text" aria-label={spoken} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${Math.round(size * 0.35)}px ${Math.round(size * 0.7)}px`, minWidth: 0 }}>
+    <div
+      role="text"
+      aria-label={spoken}
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        gap: `${Math.round(size * 0.35)}px ${Math.round(size * 0.7)}px`,
+        minWidth: 0,
+      }}
+    >
       {words.map((word, wordIndex) => (
         <span key={`${word}-${String(wordIndex)}`} style={{ display: 'inline-flex', gap: Math.max(3, Math.round(size * 0.14)) }}>
           {Array.from(word).map((char, index) => {
@@ -133,7 +181,19 @@ function fitSize(text: string, base: number, width: number): number {
   return Math.max(14, Math.min(base, Math.floor((width - 24) / Math.max(1, text.length * 1.02))));
 }
 
-function WordBar({ model, narrow, inline = false, width, extra = null }: { model: CroquisModel; narrow: boolean; inline?: boolean; width: number; extra?: React.ReactNode }): React.ReactElement | null {
+function WordBar({
+  model,
+  narrow,
+  inline = false,
+  width,
+  extra = null,
+}: {
+  model: CroquisModel;
+  narrow: boolean;
+  inline?: boolean;
+  width: number;
+  extra?: React.ReactNode;
+}): React.ReactElement | null {
   const look = useLook();
   const { turn, game, secret, myDrawer, found, foundWord } = model;
   if (!turn || !game) return null;
@@ -144,9 +204,10 @@ function WordBar({ model, narrow, inline = false, width, extra = null }: { model
   const chips = sheet ? (
     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flex: 'none' }}>
       <SquareChip square={sheet.c} size="sm" label={inline || extra ? '' : undefined} />
-      {game.mode === 'ffa' && !narrow && !inline && model.amDrawer && secret ? (
+      {turn.phase !== 'pick' ? (
         <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, whiteSpace: 'nowrap' }}>
-          {LEVEL_NAMES[secret.l]} ×{LEVEL_MULT[secret.l]}
+          {LEVEL_NAMES[sheet.l]}
+          {game.mode === 'ffa' && !narrow ? ` ×${LEVEL_MULT[sheet.l]}` : ''}
         </span>
       ) : null}
     </div>
@@ -174,7 +235,18 @@ function WordBar({ model, narrow, inline = false, width, extra = null }: { model
     body = (
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
         <span style={{ fontFamily: fontName.sans, fontSize: narrow ? 14 : 15, color: look.sub, flex: 'none' }}>Draw</span>
-        <span style={{ fontFamily: fontName.head, fontSize: narrow ? 22 : 28, color: look.accent, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{secret.w}</span>
+        <span
+          style={{
+            fontFamily: fontName.head,
+            fontSize: narrow ? 22 : 28,
+            color: look.accent,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {secret.w}
+        </span>
       </div>
     );
   } else if (found) {
@@ -228,7 +300,15 @@ function playerOf(model: CroquisModel, id: string): Player | null {
 function DrawerFace({ model, id, size }: { model: CroquisModel; id: string; size: 48 | 64 | 128 }): React.ReactElement {
   const player = playerOf(model, id);
   const person = model.liveOf(id);
-  return <FaceBubble person={person} name={player?.n ?? person?.name ?? ''} color={player?.c ?? person?.color ?? '#888888'} avatar={player?.a ?? person?.avatar ?? ''} size={size} />;
+  return (
+    <FaceBubble
+      person={person}
+      name={player?.n ?? person?.name ?? ''}
+      color={player?.c ?? person?.color ?? '#888888'}
+      avatar={player?.a ?? person?.avatar ?? ''}
+      size={size}
+    />
+  );
 }
 
 function Card({ children, width, dense = false }: { children: React.ReactNode; width: number; dense?: boolean }): React.ReactElement {
@@ -269,8 +349,10 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
     return (
       <Card width={width} dense={dense}>
         <span style={{ fontFamily: fontName.head, fontSize: dense ? 19 : 22, color: look.text }}>Your turn to draw</span>
-        <span style={{ fontFamily: fontName.sans, fontSize: dense ? 14 : 15, color: look.sub }}>Pick a word. Harder words are worth more. {seconds} s</span>
-        <div style={{ display: 'flex', flexDirection: width < 460 ? 'column' : 'row', gap: 8, width: '100%' }}>
+        <span style={{ fontFamily: fontName.sans, fontSize: dense ? 14 : 15, color: look.sub }}>
+          {game.theme} · {game.lang.toUpperCase()} · Pick a word in {seconds} s
+        </span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, width: '100%' }}>
           {model.choices.map((choice, index) => (
             <button
               key={choice.w}
@@ -289,7 +371,7 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
                 backgroundColor: withAlpha(squareColor(choice.c, look.dark), look.dark ? 0.12 : 0.07),
                 cursor: 'pointer',
                 display: 'flex',
-                flexDirection: width < 460 ? 'row' : 'column',
+                flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: width < 460 ? 'space-between' : 'center',
                 gap: 8,
@@ -312,7 +394,9 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
   return (
     <Card width={width} dense={dense}>
       <DrawerFace model={model} id={drawer} size={dense ? 64 : 128} />
-      <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>{model.amDrawer ? 'Locking in your word…' : `${nameOf(model, drawer)} is picking a word`}</span>
+      <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>
+        {model.amDrawer ? 'Locking in your word…' : `${nameOf(model, drawer)} is picking a word`}
+      </span>
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Get your guesses ready.</span>
     </Card>
   );
@@ -375,7 +459,10 @@ function TeamPick({ model, width, dense }: { model: CroquisModel; width: number;
     line = secret ? (
       <>
         <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Your word</span>
-        <span className="cq-flip" style={{ fontFamily: fontName.head, fontSize: dense ? 26 : 34, lineHeight: 1.1, color: look.accent, overflowWrap: 'anywhere' }}>
+        <span
+          className="cq-flip"
+          style={{ fontFamily: fontName.head, fontSize: dense ? 26 : 34, lineHeight: 1.1, color: look.accent, overflowWrap: 'anywhere' }}
+        >
           {secret.w}
         </span>
         <Button
@@ -394,13 +481,17 @@ function TeamPick({ model, width, dense }: { model: CroquisModel; width: number;
   } else if (allPlay) {
     line = (
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-        {myTeam === -1 ? 'Both teams race on the same word.' : `${nameOf(model, drawer)} draws for your team. Both teams race on the same word.`}
+        {myTeam === -1
+          ? 'Both teams race on the same word.'
+          : `${nameOf(model, drawer)} draws for your team. Both teams race on the same word.`}
       </span>
     );
   } else {
     line = (
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-        {playing ? `${nameOf(model, drawer)} draws for your team. Get ready to guess!` : `${TEAM_NAMES[turn.team as Team]} is playing. Watch closely.`}
+        {playing
+          ? `${nameOf(model, drawer)} draws for your team. Get ready to guess!`
+          : `${TEAM_NAMES[turn.team as Team]} is playing. Watch closely.`}
       </span>
     );
   }
@@ -450,12 +541,25 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
   const hidden = left && (!model.mayReveal(primary) || now - turn.at > REVEAL_WAIT_MS);
   return (
     <Card width={width} dense={dense}>
-      <span style={{ fontFamily: fontName.head, fontSize: dense ? 20 : 24, color: why === 'all' || why === 'found' ? look.good : look.text }}>{title}</span>
+      <span
+        style={{ fontFamily: fontName.head, fontSize: dense ? 20 : 24, color: why === 'all' || why === 'found' ? look.good : look.text }}
+      >
+        {title}
+      </span>
       {why === 'idle' ? null : (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
           <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>The word was</span>
           {reveal ? (
-            <span className="cq-flip" style={{ fontFamily: fontName.head, fontSize: dense ? 28 : 34, lineHeight: 1.1, color: look.accent, overflowWrap: 'anywhere' }}>
+            <span
+              className="cq-flip"
+              style={{
+                fontFamily: fontName.head,
+                fontSize: dense ? 28 : 34,
+                lineHeight: 1.1,
+                color: look.accent,
+                overflowWrap: 'anywhere',
+              }}
+            >
               {reveal.word}
             </span>
           ) : hidden ? (
@@ -464,7 +568,9 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
             <div className="pg-skeleton" style={{ width: 160, height: 34, borderRadius: 10, backgroundColor: look.panel }} />
           )}
           {reveal?.verified === true ? (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontFamily: fontName.sans, fontSize: 13, color: look.good }}>
+            <span
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontFamily: fontName.sans, fontSize: 13, color: look.good }}
+            >
               <Glyph icon={IconCheckCircle2} size={ICON_SIZE} color={look.good} />
               Matches the word locked in at the start
             </span>
@@ -493,7 +599,9 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
               >
                 <Avatar address={player?.a ?? ''} name={player?.n ?? ''} color={player?.c ?? '#888888'} size={24} />
                 <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.text }}>{nameOf(model, id)}</span>
-                <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.good }}>{game.mode === 'ffa' ? `+${value}` : solvers.includes(id) ? 'found' : 'drew'}</span>
+                <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.good }}>
+                  {game.mode === 'ffa' ? `+${value}` : solvers.includes(id) ? 'found' : 'drew'}
+                </span>
               </span>
             );
           })}
@@ -523,22 +631,59 @@ function PlayerRow({ model, player, compact }: { model: CroquisModel; player: Pl
         minHeight: compact ? 40 : 48,
         padding: '4px 8px',
         borderRadius: 12,
-        backgroundColor: drawing ? withAlpha(look.accent, look.dark ? 0.16 : 0.1) : solved ? withAlpha(look.good, look.dark ? 0.14 : 0.08) : 'transparent',
+        backgroundColor: drawing
+          ? withAlpha(look.accent, look.dark ? 0.16 : 0.1)
+          : solved
+            ? withAlpha(look.good, look.dark ? 0.14 : 0.08)
+            : 'transparent',
         opacity: here ? 1 : 0.45,
         transition: 'background-color 240ms ease',
       }}
     >
-      <FaceBubble person={model.liveOf(player.id)} name={player.n} color={player.c} avatar={player.a} size={32} ring={drawing ? look.accent : undefined} />
+      <FaceBubble
+        person={model.liveOf(player.id)}
+        name={player.n}
+        color={player.c}
+        avatar={player.a}
+        size={32}
+        ring={drawing ? look.accent : undefined}
+      />
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span
+          style={{
+            fontFamily: fontName.sans,
+            fontSize: 15,
+            color: look.text,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
           {player.id === model.me.id ? `${player.n} (you)` : player.n}
         </span>
         {drawing || solved ? (
-          <span style={{ fontFamily: fontName.sans, fontSize: 12, color: drawing ? look.accent : look.good }}>{drew ? 'Drew' : drawing ? 'Drawing' : 'Found it'}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 12, color: drawing ? look.accent : look.good }}>
+            {drew ? 'Drew' : drawing ? 'Drawing' : 'Found it'}
+          </span>
         ) : null}
       </span>
-      {drawing ? <Glyph icon={IconPencil} size={ICON_SIZE} color={look.accent} /> : solved ? <Glyph icon={IconCheckmark1Small} size={ICON_SIZE} color={look.good} /> : null}
-      <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.text, minWidth: 36, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{points}</span>
+      {drawing ? (
+        <Glyph icon={IconPencil} size={ICON_SIZE} color={look.accent} />
+      ) : solved ? (
+        <Glyph icon={IconCheckmark1Small} size={ICON_SIZE} color={look.good} />
+      ) : null}
+      <span
+        style={{
+          fontFamily: fontName.head,
+          fontSize: 15,
+          color: look.text,
+          minWidth: 36,
+          textAlign: 'right',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        {points}
+      </span>
     </li>
   );
 }
@@ -571,7 +716,11 @@ function PlayerList({ model, compact }: { model: CroquisModel; compact: boolean 
   }
   const rows = [...game.players].sort((a, b) => (score.p[b.id] ?? 0) - (score.p[a.id] ?? 0));
   return (
-    <ul role="list" aria-label="Players" style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <ul
+      role="list"
+      aria-label="Players"
+      style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}
+    >
       {rows.map((player) => (
         <PlayerRow key={player.id} model={model} player={player} compact={compact} />
       ))}
@@ -585,7 +734,12 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
   if (!game) return null;
   const rows = game.mode === 'teams' ? game.players : [...game.players].sort((a, b) => (score.p[b.id] ?? 0) - (score.p[a.id] ?? 0));
   return (
-    <div role="list" aria-label="Players" className="cq-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', flex: 'none', padding: '2px 2px 4px' }}>
+    <div
+      role="list"
+      aria-label="Players"
+      className="cq-scroll"
+      style={{ display: 'flex', gap: 10, overflowX: 'auto', flex: 'none', padding: '2px 2px 4px' }}
+    >
       {game.mode === 'teams' ? (
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, flex: 'none', paddingRight: 4 }}>
           {([0, 1] as const).map((team) => (
@@ -598,26 +752,65 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
       {rows.map((player) => {
         const drawing = turn !== null && turn.d.includes(player.id) && turn.phase !== 'over';
         const solved = turn !== null && turn.d.some((drawer) => player.id in (model.sheets.get(drawer)?.ok ?? {}));
-        const ring = drawing ? look.accent : solved ? look.good : game.mode === 'teams' && player.t !== -1 ? look.team[player.t] : undefined;
+        const ring = drawing
+          ? look.accent
+          : solved
+            ? look.good
+            : game.mode === 'teams' && player.t !== -1
+              ? look.team[player.t]
+              : undefined;
         return (
           <div
             key={player.id}
             role="listitem"
             aria-label={`${player.n}${drawing ? ', drawing' : ''}${solved ? ', found it' : ''}`}
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: 56, flex: 'none', opacity: model.present(player.id) ? 1 : 0.45 }}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 4,
+              width: 56,
+              flex: 'none',
+              opacity: model.present(player.id) ? 1 : 0.45,
+            }}
           >
             <span style={{ position: 'relative', display: 'block', padding: 3 }}>
               <FaceBubble person={model.liveOf(player.id)} name={player.n} color={player.c} avatar={player.a} size={32} ring={ring} />
               {solved ? (
-                <span style={{ position: 'absolute', right: -6, bottom: -6, width: 24, height: 24, borderRadius: 999, backgroundColor: look.good, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: -6,
+                    bottom: -6,
+                    width: 24,
+                    height: 24,
+                    borderRadius: 999,
+                    backgroundColor: look.good,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <Glyph icon={IconCheckmark1Small} size={ICON_SIZE} color="#ffffff" />
                 </span>
               ) : null}
             </span>
-            <span style={{ fontFamily: fontName.sans, fontSize: 12, color: look.sub, maxWidth: 56, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span
+              style={{
+                fontFamily: fontName.sans,
+                fontSize: 12,
+                color: look.sub,
+                maxWidth: 56,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
               {player.id === model.me.id ? 'You' : player.n}
             </span>
-            {game.mode === 'ffa' ? <span style={{ fontFamily: fontName.head, fontSize: 13, color: look.text, marginTop: -4 }}>{score.p[player.id] ?? 0}</span> : null}
+            {game.mode === 'ffa' ? (
+              <span style={{ fontFamily: fontName.head, fontSize: 13, color: look.text, marginTop: -4 }}>{score.p[player.id] ?? 0}</span>
+            ) : null}
           </div>
         );
       })}
@@ -632,7 +825,17 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
   if (line.kind === 'hit') {
     const mine = line.who === model.me.id;
     return (
-      <div className="cq-pop" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 12, backgroundColor: withAlpha(look.good, look.dark ? 0.16 : 0.1) }}>
+      <div
+        className="cq-pop"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '6px 10px',
+          borderRadius: 12,
+          backgroundColor: withAlpha(look.good, look.dark ? 0.16 : 0.1),
+        }}
+      >
         <Glyph icon={IconCheckCircle2} size={ICON_SIZE} color={look.good} />
         <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.good }}>
           {mine ? (line.text ? `You got it: ${line.text}` : 'You got it!') : `${who} guessed it!`}
@@ -642,8 +845,13 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
   }
   if (line.kind === 'close') {
     return (
-      <div className="cq-pop" style={{ padding: '6px 10px', borderRadius: 12, backgroundColor: withAlpha(look.warn, look.dark ? 0.16 : 0.12) }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.warn }}>{line.text ? `“${line.text}” is close!` : 'So close!'}</span>
+      <div
+        className="cq-pop"
+        style={{ padding: '6px 10px', borderRadius: 12, backgroundColor: withAlpha(look.warn, look.dark ? 0.16 : 0.12) }}
+      >
+        <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.warn }}>
+          {line.text ? `“${line.text}” is close!` : 'So close!'}
+        </span>
       </div>
     );
   }
@@ -662,7 +870,9 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
         overflowWrap: 'anywhere',
       }}
     >
-      <span style={{ fontFamily: fontName.head, color: line.who === model.me.id ? look.text : color, marginRight: 6 }}>{line.who === model.me.id ? 'You' : who}</span>
+      <span style={{ fontFamily: fontName.head, color: line.who === model.me.id ? look.text : color, marginRight: 6 }}>
+        {line.who === model.me.id ? 'You' : who}
+      </span>
       {line.text}
     </div>
   );
@@ -696,11 +906,25 @@ function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }):
   const rowRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!lastClose || typeof rowRef.current?.animate !== 'function') return;
-    rowRef.current.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(0)' }], { duration: 380, easing: 'ease-out' });
+    rowRef.current.animate(
+      [
+        { transform: 'translateX(0)' },
+        { transform: 'translateX(-6px)' },
+        { transform: 'translateX(6px)' },
+        { transform: 'translateX(-4px)' },
+        { transform: 'translateX(0)' },
+      ],
+      { duration: 380, easing: 'ease-out' },
+    );
   }, [lastClose]);
   const submit = (): void => {
     if (disabled) return;
-    const sent = mode === 'guess' || mode === 'found' ? model.actions.guess(text) : mode === 'drawer' ? model.actions.drawerChat(text) : model.actions.say(text);
+    const sent =
+      mode === 'guess' || mode === 'found'
+        ? model.actions.guess(text)
+        : mode === 'drawer'
+          ? model.actions.drawerChat(text)
+          : model.actions.say(text);
     if (sent) setText('');
   };
   return (
@@ -766,7 +990,13 @@ function ChatLog({ model }: { model: CroquisModel }): React.ReactElement {
     if (list) list.scrollTop = list.scrollHeight;
   }, [count]);
   return (
-    <div ref={listRef} role="log" aria-label="Guesses" className="cq-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 0' }}>
+    <div
+      ref={listRef}
+      role="log"
+      aria-label="Guesses"
+      className="cq-scroll"
+      style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 0' }}
+    >
       {model.chat.length === 0 ? (
         <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, padding: '2px 4px' }}>Guesses show up here.</span>
       ) : null}
@@ -784,8 +1014,20 @@ function JoinBar({ model }: { model: CroquisModel }): React.ReactElement | null 
   const asked = myMember?.j === game.id || (myMember?.was !== null && myMember?.was !== undefined);
   const full = game.players.length >= 12;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 14, border: `1px solid ${look.border}`, flex: 'none' }}>
-      <span style={{ flex: 1, fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{asked ? 'Joining the game…' : 'You’re watching this game.'}</span>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        padding: '8px 10px',
+        borderRadius: 14,
+        border: `1px solid ${look.border}`,
+        flex: 'none',
+      }}
+    >
+      <span style={{ flex: 1, fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>
+        {asked ? 'Joining the game…' : 'You’re watching this game.'}
+      </span>
       {asked || full ? null : <Button size="sm" variant="primary" pill label="Join the game" onPress={model.actions.joinGame} />}
     </div>
   );
@@ -851,7 +1093,16 @@ function StatusText({ model, narrow }: { model: CroquisModel; narrow: boolean })
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0, overflow: 'hidden' }}>
       <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.text, whiteSpace: 'nowrap' }}>{text}</span>
       {!narrow && drawer && turn.phase !== 'show' ? (
-        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <span
+          style={{
+            fontFamily: fontName.sans,
+            fontSize: 15,
+            color: look.sub,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
           {drawer === 'You' ? 'You’re drawing' : `${drawer} is drawing`}
         </span>
       ) : null}
@@ -859,20 +1110,76 @@ function StatusText({ model, narrow }: { model: CroquisModel; narrow: boolean })
   );
 }
 
-function RivalPreview({ model, id, size, row, pen, onDraw }: { model: CroquisModel; id: string; size: number; row: boolean; pen: Pen; onDraw: (ops: WireOp[]) => void }): React.ReactElement | null {
+function RivalPreview({
+  model,
+  id,
+  size,
+  row,
+  pen,
+  onDraw,
+}: {
+  model: CroquisModel;
+  id: string;
+  size: number;
+  row: boolean;
+  pen: Pen;
+  onDraw: (ops: WireOp[]) => void;
+}): React.ReactElement | null {
   const look = useLook();
   const { game } = model;
   if (!game) return null;
   const team: Team = teamOf(game, id) === 1 ? 1 : 0;
   return (
-    <div style={{ display: 'flex', flexDirection: row ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: 8, flex: 'none' }}>
-      <span style={{ padding: '2px 8px', borderRadius: 999, backgroundColor: look.team[team], fontFamily: fontName.head, fontSize: 12, color: '#ffffff', whiteSpace: 'nowrap' }}>{TEAM_NAMES[team]}</span>
-      <Paper store={model.stores.get(id) ?? null} drawing={false} pen={pen} label={`${nameOf(model, id)}’s drawing`} width={size} height={Math.round(size * 0.75)} onDraw={onDraw} frame={look.team[team]} />
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: row ? 'row' : 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        flex: 'none',
+      }}
+    >
+      <span
+        style={{
+          padding: '2px 8px',
+          borderRadius: 999,
+          backgroundColor: look.team[team],
+          fontFamily: fontName.head,
+          fontSize: 12,
+          color: '#ffffff',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {TEAM_NAMES[team]}
+      </span>
+      <Paper
+        store={model.stores.get(id) ?? null}
+        drawing={false}
+        pen={pen}
+        label={`${nameOf(model, id)}’s drawing`}
+        width={size}
+        height={Math.round(size * 0.75)}
+        onDraw={onDraw}
+        frame={look.team[team]}
+      />
     </div>
   );
 }
 
-export function Play({ model, width, height, onRules }: { model: CroquisModel; width: number; height: number; onRules: () => void }): React.ReactElement | null {
+export function Play({
+  model,
+  width,
+  height,
+  onRules,
+  onSettings,
+}: {
+  model: CroquisModel;
+  width: number;
+  height: number;
+  onRules: () => void;
+  onSettings: () => void;
+}): React.ReactElement | null {
   const look = useLook();
   const [penState, setPenState] = useState<{ key: string; pen: Pen }>({ key: '', pen: { tool: 'pen', color: 0, size: 1 } });
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -908,16 +1215,19 @@ export function Play({ model, width, height, onRules }: { model: CroquisModel; w
   const rivalSize = rival ? (narrow ? 64 : Math.round(Math.min(220, Math.max(96, mainWidth * 0.22)))) : 0;
   const railHeight = Math.max(0, height - 64 - pad);
   const rail = short && drawingNow;
-  const stageWidth = stage.width > 0 ? stage.width : mainWidth - (rail ? railWidth(railHeight) + 10 : 0) - (rival && !narrow ? rivalSize + 10 : 0);
+  const stageWidth =
+    stage.width > 0 ? stage.width : mainWidth - (rail ? railWidth(railHeight) + 10 : 0) - (rival && !narrow ? rivalSize + 10 : 0);
   const stageHeight = stage.height > 0 ? stage.height : height * 0.5;
-  const paperBox = narrow ? { width: stageWidth, height: Math.min(stageHeight, stageWidth * 0.75) } : { width: stageWidth, height: stageHeight };
+  const paperBox = narrow
+    ? { width: stageWidth, height: Math.min(stageHeight, stageWidth * 0.75) }
+    : { width: stageWidth, height: stageHeight };
   const menuItems = [
     { label: 'How to play', onPress: onRules },
+    ...(model.myMember ? [{ label: 'Next turn settings', onPress: onSettings }] : []),
     ...(model.isPlayer ? [{ label: 'End the game for everyone', danger: true, onPress: () => setConfirmEnd(true) }] : []),
   ];
   const cardWidth = Math.min(stageWidth, turn.phase === 'pick' ? 520 : 460);
-  const overlay =
-    turn.phase === 'pick' ? <PickOverlay model={model} width={cardWidth} dense={short} /> : turn.phase === 'show' ? <ShowOverlay model={model} width={cardWidth} dense={short} /> : null;
+  const overlay = turn.phase === 'pick' ? <PickOverlay model={model} width={cardWidth} dense={short} /> : null;
   const drawerCam = turn.phase === 'draw' && !model.amDrawer && primary ? primary : null;
   const stageNode = (
     <div
@@ -944,9 +1254,23 @@ export function Play({ model, width, height, onRules }: { model: CroquisModel; w
           onDraw={onDraw}
         />
       ) : (
-        <div style={{ width: Math.min(paperBox.width, paperBox.height / 0.75), height: Math.min(paperBox.height, paperBox.width * 0.75), borderRadius: 16, backgroundColor: look.panel }} />
+        <div
+          style={{
+            width: Math.min(paperBox.width, paperBox.height / 0.75),
+            height: Math.min(paperBox.height, paperBox.width * 0.75),
+            borderRadius: 16,
+            backgroundColor: look.panel,
+          }}
+        />
       )}
-      {turn.phase === 'draw' ? <Splash key={`go:${turnKey}`} at={turn.at} text={model.amDrawer ? 'Draw!' : model.canGuessNow ? 'Guess!' : 'Watch!'} color={look.accent} /> : null}
+      {turn.phase === 'draw' ? (
+        <Splash
+          key={`go:${turnKey}`}
+          at={turn.at}
+          text={model.amDrawer ? 'Draw!' : model.canGuessNow ? 'Guess!' : 'Watch!'}
+          color={look.accent}
+        />
+      ) : null}
       {model.foundAt > 0 ? <Splash key={`found:${turnKey}`} at={model.foundAt} text="You got it!" color={look.good} ms={1800} /> : null}
       {drawerCam ? (
         <div style={{ position: 'absolute', left: 10, bottom: 10, pointerEvents: 'none' }} className="cq-fade">
@@ -954,7 +1278,16 @@ export function Play({ model, width, height, onRules }: { model: CroquisModel; w
         </div>
       ) : null}
       {overlay ? (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: short ? 4 : 8, backgroundColor: turn.phase === 'show' ? withAlpha(look.bg, 0.35) : 'transparent' }}>
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: short ? 4 : 8,
+          }}
+        >
           {overlay}
         </div>
       ) : null}
@@ -963,26 +1296,67 @@ export function Play({ model, width, height, onRules }: { model: CroquisModel; w
   const rivalNode = rival ? <RivalPreview model={model} id={rival} size={rivalSize} row={narrow} pen={pen} onDraw={onDraw} /> : null;
   const chatPanel = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
-      <ChatLog model={model} />
+      {turn.phase === 'show' ? (
+        <div className="cq-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          <ShowOverlay model={model} width={narrow ? mainWidth : side - 24} dense />
+        </div>
+      ) : (
+        <ChatLog model={model} />
+      )}
       <JoinBar model={model} />
-      <ChatInput model={model} narrow={narrow || short} />
+      {turn.phase === 'show' ? (
+        model.myMember ? (
+          <Button size="sm" variant="soft" label="Next turn settings" onPress={onSettings} />
+        ) : null
+      ) : (
+        <ChatInput key={turnKey} model={model} narrow={narrow || short} />
+      )}
     </div>
   );
   const topWidth = width - pad - ACTIVITY_CLOSE_SPACE;
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <div style={{ position: 'absolute', top: 12, right: ACTIVITY_CLOSE_SPACE, left: pad, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, zIndex: 30 }}>
+      <div
+        style={{
+          position: 'absolute',
+          top: 12,
+          right: ACTIVITY_CLOSE_SPACE,
+          left: pad,
+          height: 48,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 8,
+          zIndex: 30,
+        }}
+      >
         {short ? (
           <WordBar model={model} narrow inline width={topWidth - (timed ? 170 : 56)} />
         ) : (
-          <div style={{ flex: 1, minWidth: 0, display: 'flex' }}>{topWidth > 300 ? <StatusText model={model} narrow={narrow} /> : null}</div>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex' }}>
+            {topWidth > 300 ? <StatusText model={model} narrow={narrow} /> : null}
+          </div>
         )}
         {timed ? <Timer key={turnKey} at={turn.at} ms={turn.ms} label="Drawing time" /> : null}
         <MoreMenu items={menuItems} />
       </div>
-      <div style={{ position: 'absolute', top: 64, left: 0, right: side, bottom: 0, display: 'flex', flexDirection: 'column', gap: narrow ? 6 : 10, padding: narrow || short ? `0 ${pad}px ${pad}px` : `0 ${pad}px 16px` }}>
+      <div
+        style={{
+          position: 'absolute',
+          top: 64,
+          left: 0,
+          right: side,
+          bottom: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: narrow ? 6 : 10,
+          padding: narrow || short ? `0 ${pad}px ${pad}px` : `0 ${pad}px 16px`,
+        }}
+      >
         {narrow && topWidth <= 300 ? <StatusText model={model} narrow /> : null}
-        {short ? null : <WordBar model={model} narrow={narrow} width={stageWidth - (narrow && rival ? 150 : 0)} extra={narrow ? rivalNode : null} />}
+        {short ? null : (
+          <WordBar model={model} narrow={narrow} width={stageWidth - (narrow && rival ? 150 : 0)} extra={narrow ? rivalNode : null} />
+        )}
         {narrow ? (
           <>
             {stageNode}
@@ -1006,7 +1380,21 @@ export function Play({ model, width, height, onRules }: { model: CroquisModel; w
         )}
       </div>
       {narrow ? null : (
-        <aside aria-label="Players and guesses" style={{ position: 'absolute', top: 64, right: 0, bottom: 0, width: side, display: 'flex', flexDirection: 'column', gap: short ? 6 : 10, padding: short ? '0 8px 8px 0' : '0 16px 16px 4px', boxSizing: 'border-box' }}>
+        <aside
+          aria-label="Players and guesses"
+          style={{
+            position: 'absolute',
+            top: 64,
+            right: 0,
+            bottom: 0,
+            width: side,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: short ? 6 : 10,
+            padding: short ? '0 8px 8px 0' : '0 16px 16px 4px',
+            boxSizing: 'border-box',
+          }}
+        >
           {short ? <StatusText model={model} narrow /> : null}
           <div className="cq-scroll" style={{ maxHeight: short ? '50%' : '46%', overflowY: 'auto', flex: 'none' }}>
             <PlayerList model={model} compact={height < 640} />

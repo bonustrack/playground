@@ -37,7 +37,6 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
   const playing = game !== null && turn !== null && turn.phase !== 'over';
   const results = game !== null && turn !== null && turn.phase === 'over' && lobbyFor !== game.id;
   const waitingTurn = game !== null && turn === null;
-  const inLobby = ready && !playing && !results && !waitingTurn;
   let screen: React.ReactNode;
   if (!ready || waitingTurn) screen = <LobbySkeleton narrow={narrow} short={short} />;
   else if (playing) {
@@ -46,6 +45,7 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
         model={model}
         width={size.width}
         height={size.height}
+        onSettings={() => setSheet('settings')}
         onRules={() => {
           setSheet('rules');
         }}
@@ -83,7 +83,7 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
               setSheet('rules');
             }}
           />
-          {inLobby && model.myMember ? (
+          {model.myMember ? (
             <RoundButton
               label="Game settings"
               icon={IconSettingsSliderThree}
@@ -101,8 +101,9 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
           }}
         />
       ) : null}
-      {sheet === 'settings' && inLobby && model.myMember ? (
+      {sheet === 'settings' && model.myMember ? (
         <SettingsSheet
+          playing={playing}
           settings={model.settings}
           onSetting={(key, value) => {
             model.actions.setSetting(key, value);

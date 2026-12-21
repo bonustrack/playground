@@ -1,9 +1,11 @@
+import { themedWords, type Theme } from './themes';
+
 export type Lang = 'fr' | 'en';
 export type Category = 'object' | 'action' | 'place' | 'person';
-export type Level = 0 | 1 | 2;
+export type Level = 0 | 1 | 2 | 3;
 
 export const CATEGORIES: readonly Category[] = ['object', 'action', 'place', 'person'];
-export const LEVELS: readonly Level[] = [0, 1, 2];
+export const LEVELS: readonly Level[] = [0, 1, 2, 3];
 
 type Lists = Record<Category, readonly [string, string, string]>;
 
@@ -20,8 +22,8 @@ const EN: Lists = {
   ],
   place: [
     'beach|park|school|farm|zoo|island|forest|desert|mountain|river|lake|garden|kitchen|bathroom|bedroom|city|village|street|bridge|cave|jungle|ocean|church|hospital|library|bakery|airport|playground|swimming pool|supermarket|restaurant|cinema|museum|castle|tent|prison',
-    'harbor|stadium|circus|theater|volcano|waterfall|lighthouse|garage|attic|basement|elevator|gym|post office|fire station|train station|bus stop|campfire|ski slope|treehouse|aquarium|bowling alley|car wash|haunted house|laundromat|greenhouse|farmers market|amusement park|parking lot|space station|subway|vineyard|dentist office|living room|classroom|ice rink|barbershop',
-    'oasis|igloo|pyramid|observatory|skyscraper|construction site|operating room|recording studio|art gallery|courtroom|control tower|launch pad|oil rig|coral reef|glacier|canyon|swamp|marina|drive-in|escape room|bamboo forest|rice field|catacombs|submarine base|ghost town|toll booth|hot spring|planetarium|log cabin|windmill farm|golf course|train tunnel|abandoned mine|mountain hut|night market|rooftop terrace',
+    'harbor|stadium|circus|theater|volcano|waterfall|lighthouse|garage|attic|basement|elevator|gym|post office|fire station|train station|bus stop|campfire|ski slope|treehouse|aquarium|bowling alley|car wash|haunted house|laundromat|greenhouse|farmers market|amusement park|parking lot|space station|subway|vineyard|dentist’s office|living room|classroom|ice rink|barbershop',
+    'oasis|igloo|pyramid|observatory|skyscraper|construction site|operating room|recording studio|art gallery|courtroom|control tower|launch pad|oil rig|coral reef|glacier|canyon|swamp|marina|drive-in|escape room|bamboo forest|rice field|catacombs|submarine base|ghost town|toll booth|hot spring|planetarium|log cabin|wind farm|golf course|train tunnel|abandoned mine|mountain hut|night market|rooftop terrace',
   ],
   person: [
     'cat|dog|fish|bird|cow|pig|horse|sheep|duck|rabbit|mouse|lion|tiger|bear|elephant|monkey|snake|frog|owl|bee|spider|snail|baby|king|queen|clown|pirate|robot|ghost|cowboy|doctor|teacher|chef|farmer|police officer|firefighter',
@@ -39,7 +41,7 @@ const FR: Lists = {
   action: [
     'courir|sauter|nager|dormir|manger|boire|lire|écrire|chanter|danser|pleurer|rire|sourire|marcher|voler|cuisiner|applaudir|frapper|lancer|pousser|tirer|grimper|creuser|pêcher|saluer|éternuer|bâiller|embrasser|câliner|s’asseoir|tomber|peindre|laver|crier|réfléchir|chuchoter',
     'jongler|patiner|skier|surfer|pâtisser|se brosser les dents|se coiffer|tricoter|repasser|balayer|siffler|grelotter|ronfler|cligner de l’œil|ramer|randonner|coudre|passer la serpillière|chatouiller|ramper|plonger|s’étirer|soulever des haltères|prendre une photo|faire des bulles|jouer de la guitare|monter à cheval|lacer ses chaussures|faire un bonhomme de neige|arroser les plantes|se cacher|bronzer|faire la vaisselle|se maquiller|faire du vélo|souffler',
-    'méditer|faire du stop|somnambuler|demander en mariage|rêvasser|saut à l’élastique|sauter en parachute|bras de fer|taper dans la main|moonwalk|jouer à cache-cache|marcher sur un fil|faire la roue|faire le poirier|changer une roue|mettre la table|faire un vœu|planter une tente|griller des chamallows|souffler les bougies|creuser une citrouille|tirer à la corde|pagayer|promener le chien|faire un selfie|héler un taxi|tondre la pelouse|battre les cartes|tailler un crayon|bercer un bébé|sonner la cloche|nourrir les canards|déneiger|emballer un cadeau|faire du cerf-volant|traire une vache',
+    'méditer|faire du stop|marcher en dormant|demander en mariage|rêvasser|sauter à l’élastique|sauter en parachute|faire un bras de fer|taper dans la main|faire le moonwalk|jouer à cache-cache|marcher sur un fil|faire la roue|faire le poirier|changer une roue|mettre la table|faire un vœu|planter une tente|griller des guimauves|souffler les bougies|creuser une citrouille|tirer à la corde|pagayer|promener le chien|faire un selfie|héler un taxi|tondre la pelouse|battre les cartes|tailler un crayon|bercer un bébé|sonner la cloche|nourrir les canards|déneiger|emballer un cadeau|faire du cerf-volant|traire une vache',
   ],
   place: [
     'plage|parc|école|ferme|zoo|île|forêt|désert|montagne|rivière|lac|jardin|cuisine|salle de bain|chambre|ville|village|rue|pont|grotte|jungle|océan|église|hôpital|bibliothèque|boulangerie|aéroport|aire de jeux|piscine|supermarché|restaurant|cinéma|musée|château|tente|prison',
@@ -54,13 +56,17 @@ const FR: Lists = {
 };
 
 const LISTS: Record<Lang, Lists> = { en: EN, fr: FR };
+const originals = (lang: Lang): Set<string> => new Set(Object.values(LISTS[lang]).flat().join('|').split('|'));
+const existing = { en: originals('en'), fr: originals('fr') };
 const cache = new Map<string, readonly string[]>();
 
-export function wordsFor(lang: Lang, category: Category, level: Level): readonly string[] {
-  const key = `${lang}:${category}:${level}`;
+export function wordsFor(lang: Lang, category: Category, level: Level, theme: Theme = 'Classic'): readonly string[] {
+  const key = `${theme}:${lang}:${category}:${level}`;
   const known = cache.get(key);
   if (known) return known;
-  const words = LISTS[lang][category][level].split('|');
+  const base = theme === 'Classic' && level !== 3 ? LISTS[lang][category][level].split('|') : [];
+  const additions = themedWords(theme, lang, category, level).filter((word) => theme !== 'Classic' || !existing[lang].has(word));
+  const words = [...new Set([...base, ...additions])];
   cache.set(key, words);
   return words;
 }

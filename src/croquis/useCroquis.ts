@@ -3,6 +3,7 @@ import { sameOwner } from '../identity';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import { callCache } from '../history';
+import { saveDrawing } from './archive';
 import { InkStore, readWire, type WireOp } from './ink';
 import {
   KEYS,
@@ -55,7 +56,7 @@ import {
   type Team,
 } from './rules';
 import { playOnce, playSound } from './sounds';
-import { allWords, wordsFor, type Category, type Lang, type Level } from './words';
+import { allWords, LEVELS, wordsFor, type Category, type Lang, type Level } from './words';
 
 export const ACTIVITY = 'croquis';
 const REFEREE_TICK_MS = 300;
@@ -228,12 +229,14 @@ function useWaited(ms: number): boolean {
 }
 
 function levelForTeams(random: number): Level {
-  return random < 0.4 ? 0 : random < 0.82 ? 1 : 2;
+  return random < 0.35 ? 0 : random < 0.7 ? 1 : random < 0.92 ? 2 : 3;
 }
 
 export function shownPattern(sheet: Sheet | null): string {
   if (!sheet) return '';
-  return Array.from(sheet.p).map((char, index) => (char === '_' ? (sheet.k[String(index)] ?? '_') : char)).join('');
+  return Array.from(sheet.p)
+    .map((char, index) => (char === '_' ? (sheet.k[String(index)] ?? '_') : char))
+    .join('');
 }
 
 export function useCroquis({ roomId, me, people, state, setState, send, subscribe }: ActivityProps) {
@@ -326,16 +329,27 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     const input = inputRef.current;
     if (!input.game) return;
     const now = Date.now();
-    const next = referee({ ...input, game: input.game, present, around, now });
+    const between = input.turn?.phase === 'show' && now >= input.turn.at + input.turn.ms;
+    const active = between ? { ...input.game, ...settings, mode: input.game.mode, lang: settings.lang ?? input.game.lang } : input.game;
+    const next = referee({ ...input, game: active, present, around, now });
     if (!next) return;
-    const key = JSON.stringify([next.turn ? [next.turn.n, next.turn.phase] : null, next.game ? next.game.players.map((player) => player.id) : null]);
+    const key = JSON.stringify([
+      next.turn ? [next.turn.n, next.turn.phase] : null,
+      next.game ? next.game.players.map((player) => player.id) : null,
+    ]);
     const last = lastWriteRef.current;
     if (last.key === key && now - last.at < REWRITE_MS) return;
     lastWriteRef.current = { key, at: now };
     if (next.game) put(KEYS.game, gameValue(next.game));
+    else if (
+      between &&
+      next.turn?.phase === 'pick' &&
+      Object.keys(SETTING_KEYS).some((key) => active[key as keyof Settings] !== input.game?.[key as keyof Settings])
+    )
+      put(KEYS.game, gameValue(active));
     if (next.score) put(KEYS.score, scoreValue(next.score));
     if (next.turn) put(KEYS.turn, turnValue(next.turn));
-  }, [around, present, put]);
+  }, [around, present, put, settings]);
   useEffect(() => {
     if (!warm || !settled) return;
     const tick = (): void => {
@@ -364,7 +378,15 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     rejoinedRef.current = game.id;
     put(
       memberKey(me.id),
-      memberValue({ n: me.name, c: me.color, a: me.avatar, at: myMember?.at ?? Date.now(), t: myMember?.t ?? null, j: null, was: previousSession }),
+      memberValue({
+        n: me.name,
+        c: me.color,
+        a: me.avatar,
+        at: myMember?.at ?? Date.now(),
+        t: myMember?.t ?? null,
+        j: null,
+        was: previousSession,
+      }),
     );
   }, [byId, game, isPlayer, me.avatar, me.color, me.id, me.name, myMember, present, previousSession, put, settled, turn?.phase]);
 
@@ -441,7 +463,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
   }, []);
 
   const turnKey = turn ? `${turn.g}:${turn.n}` : '';
-  const chat = useMemo(() => chatAll.filter((line) => line.turn === turnKey || (line.kind === 'say' && line.turn.startsWith(`${turn?.g ?? ''}:`))), [chatAll, turn?.g, turnKey]);
+  const chat = useMemo(() => chatAll.filter((line) => line.turn === turnKey), [chatAll, turnKey]);
   const [found, setFound] = useState<{ key: string; word: string | null; at: number } | null>(null);
   const mySolve = myDrawer ? sheets.get(myDrawer)?.ok[me.id] : undefined;
   const foundWord = found?.key === turnKey ? found.word : null;
@@ -454,36 +476,46 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     for (const drawer of turn.d) map.set(drawer, storeFor(roomId, turn.g, turn.n, drawer, drawer === me.id));
     return map;
   }, [inkPhase, me.id, roomId, turn]);
-  const storeOf = useCallback((g: string, n: number, drawer: string): InkStore => storeFor(roomId, g, n, drawer, drawer === me.id), [me.id, roomId]);
+  const storeOf = useCallback(
+    (g: string, n: number, drawer: string): InkStore => storeFor(roomId, g, n, drawer, drawer === me.id),
+    [me.id, roomId],
+  );
 
   const [revealedWords, setRevealedWords] = useState<ReadonlyMap<string, string>>(new Map());
   const [galleryAll, setGallery] = useState<GalleryItem[]>([]);
+  const [archiveError, setArchiveError] = useState(false);
   const gameId = game?.id ?? '';
   const gallery = useMemo(
-    () => galleryAll.filter((item) => item.key.startsWith(`${gameId}:`)).map((item) => (item.word ? item : { ...item, word: revealedWords.get(item.key) ?? null })),
+    () =>
+      galleryAll
+        .filter((item) => item.key.startsWith(`${gameId}:`))
+        .map((item) => (item.word ? item : { ...item, word: revealedWords.get(item.key) ?? null })),
     [galleryAll, gameId, revealedWords],
   );
   useEffect(() => {
-    if (!turn || turn.phase !== 'show') return;
+    if (!turn || (turn.phase !== 'show' && turn.phase !== 'over')) return;
     const capture = (): void => {
       const latest = inputRef.current.sheets;
       for (const drawer of turn.d) {
         const key = `${turn.g}:${turn.n}:${drawer}`;
         const store = STORES.get(`${roomId}:${key}`);
         if (!store || store.isBlank()) continue;
+        void saveDrawing(roomId, turn.g, turn.n, drawer, store.canvas).catch(() => setArchiveError(true));
         const word = latest.get(drawer)?.rv?.w ?? null;
         setGallery((current) => {
           const known = current.find((item) => item.key === key);
-          if (known) return known.word === word || word === null ? current : current.map((item) => (item.key === key ? { ...item, word } : item));
+          if (known)
+            return known.word === word || word === null ? current : current.map((item) => (item.key === key ? { ...item, word } : item));
           const thumb = store.thumb();
-          return thumb ? [...current.filter((item) => item.key.startsWith(`${turn.g}:`)), { key, n: turn.n, drawer, thumb, word }].slice(-40) : current;
+          return thumb
+            ? [...current.filter((item) => item.key.startsWith(`${turn.g}:`)), { key, n: turn.n, drawer, thumb, word }]
+            : current;
         });
       }
     };
-    const first = window.setTimeout(capture, 900);
+    capture();
     const second = window.setTimeout(capture, 3500);
     return () => {
-      window.clearTimeout(first);
       window.clearTimeout(second);
     };
   }, [roomId, turn]);
@@ -524,7 +556,20 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
       secretRef.current = value;
       setSecret(value);
       writeSecret(roomId, value);
-      publishSheet({ g: current.g, n: current.n, h, p: pattern(choice.w), c: choice.c, go, k: {}, ok: {}, dp: 0, x: 0, rv: null });
+      publishSheet({
+        g: current.g,
+        n: current.n,
+        h,
+        p: pattern(choice.w),
+        c: choice.c,
+        l: choice.l,
+        go,
+        k: {},
+        ok: {},
+        dp: 0,
+        x: 0,
+        rv: null,
+      });
     },
     [me.id, publishSheet, roomId],
   );
@@ -534,7 +579,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     const key = turnKey;
     if (pickSeenRef.current?.key !== key) pickSeenRef.current = { key, at: Date.now() };
     if (mySecret || (secretRef.current?.g === turn.g && secretRef.current.n === turn.n)) return;
-    const pool = (category: Category, level: Level): readonly string[] => wordsFor(game.lang as Lang, category, level);
+    const pool = (category: Category, level: Level): readonly string[] => wordsFor(game.lang, category, level, game.theme);
     if (choices?.key === key) return;
     const allPlay = turn.team === -1;
     if (game.mode === 'teams' && allPlay && turn.d[0] !== me.id) return;
@@ -542,11 +587,19 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     void Promise.resolve().then(() => {
       if (!live) return;
       if (game.mode === 'ffa') {
-        setChoices({ key, list: wordOptions({ lang: game.lang, used: usedRef.current, pool, levels: [0, 1, 2] }) });
+        setChoices({ key, list: wordOptions({ lang: game.lang, used: usedRef.current, pool, levels: LEVELS }) });
         return;
       }
-      const category = allPlay ? (shuffled(['object', 'action', 'place', 'person'] as Category[])[0] ?? 'object') : ((turn.sq as Category | null) ?? 'object');
-      const option = wordOptions({ lang: game.lang, used: usedRef.current, pool, categories: [category], levels: [levelForTeams(Math.random())] })[0];
+      const category = allPlay
+        ? (shuffled(['object', 'action', 'place', 'person'] as Category[])[0] ?? 'object')
+        : ((turn.sq as Category | null) ?? 'object');
+      const option = wordOptions({
+        lang: game.lang,
+        used: usedRef.current,
+        pool,
+        categories: [category],
+        levels: [levelForTeams(Math.random())],
+      })[0];
       if (!option) return;
       setChoices({ key, list: [option] });
       void lockWord(option, false);
@@ -608,7 +661,8 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
 
   useEffect(() => {
     if (!turn || turn.phase !== 'draw' || !turn.d.includes(me.id)) return;
-    if (drawStartRef.current?.key !== turnKey) drawStartRef.current = { key: turnKey, at: performance.now() - Math.max(0, Math.min(turn.ms, Date.now() - turn.at)) };
+    if (drawStartRef.current?.key !== turnKey)
+      drawStartRef.current = { key: turnKey, at: performance.now() - Math.max(0, Math.min(turn.ms, Date.now() - turn.at)) };
   }, [me.id, turn, turnKey]);
 
   const flushInk = useCallback((): void => {
@@ -685,7 +739,15 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
   useEffect(() => {
     if (!game || !turn || turn.phase !== 'draw' || !mySecret || !mySheet) return;
     const seated = (id: string): boolean => game.players.some((player) => player.id === id);
-    const moved = members.filter((member) => member.was !== null && sameOwner(member.id,member.was) && member.was in mySheet.ok && !(member.id in mySheet.ok) && seated(member.id) && !seated(member.was));
+    const moved = members.filter(
+      (member) =>
+        member.was !== null &&
+        sameOwner(member.id, member.was) &&
+        member.was in mySheet.ok &&
+        !(member.id in mySheet.ok) &&
+        seated(member.id) &&
+        !seated(member.was),
+    );
     if (moved.length === 0) return;
     const ok = { ...mySheet.ok };
     for (const member of moved) {
@@ -769,7 +831,8 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
         for (const drawer of waiting) {
           const sheet = readSheet(stateRef.current[sheetKey(drawer)], current);
           const secret = known.get(`${turn.g}:${turn.n}:${drawer}`);
-          if (sheet && !sheet.rv && secret && secret.h === sheet.h) put(sheetKey(drawer), sheetValue({ ...sheet, rv: { w: secret.w, s: secret.s } }));
+          if (sheet && !sheet.rv && secret && secret.h === sheet.h)
+            put(sheetKey(drawer), sheetValue({ ...sheet, rv: { w: secret.w, s: secret.s } }));
         }
       },
       amGm() ? PUBLISH_GM_MS : PUBLISH_BACKUP_MS + Math.floor(Math.random() * 1200),
@@ -792,7 +855,13 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     put(sheetKey(previousSession), sheetValue({ ...sheet, rv: { w: stored.w, s: stored.s } }));
   }, [previousSession, put, roomId, settled, turn]);
 
-  const escrowRef = useRef<{ key: string; e: string; shares: Map<string, { i: number; x: string }>; acked: Set<string>; tries: number } | null>(null);
+  const escrowRef = useRef<{
+    key: string;
+    e: string;
+    shares: Map<string, { i: number; x: string }>;
+    acked: Set<string>;
+    tries: number;
+  } | null>(null);
   const heldRef = useRef(new Map<string, { e: string; i: number; of: number; x: string }>());
   const openedRef = useRef(new Map<string, Map<number, string>>());
   useEffect(() => {
@@ -815,7 +884,9 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     const push = (): void => {
       if (escrow.tries >= ESCROW_TRIES) return;
       escrow.tries += 1;
-      for (const [id, share] of escrow.shares) if (!escrow.acked.has(id)) send({ t: 'esc', g: turn.g, n: turn.n, e: escrow.e, i: share.i, of: escrow.shares.size, x: share.x }, id);
+      for (const [id, share] of escrow.shares)
+        if (!escrow.acked.has(id))
+          send({ t: 'esc', g: turn.g, n: turn.n, e: escrow.e, i: share.i, of: escrow.shares.size, x: share.x }, id);
     };
     push();
     const timer = window.setInterval(push, ESCROW_RESEND_MS);
@@ -946,7 +1017,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
       if (text === '' || !game || !turn) return false;
       if (turn.phase === 'draw' && (turn.d.includes(me.id) || canGuess(game, turn, me.id))) return false;
       const key = randomId();
-      send({ t: 'say', g: turn.g, x: text, k: key });
+      send({ t: 'say', g: turn.g, n: turn.n, x: text, k: key });
       addLine({ key, kind: 'say', who: me.id, text, pending: false });
       return true;
     },
@@ -993,7 +1064,15 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
         case 'snap': {
           if (!sameTurn || typeof raw.d !== 'string' || !current.d.includes(raw.d) || raw.d === me.id || from === me.id) return;
           if (from !== raw.d && (needTriesRef.current.get(`${current.g}:${current.n}:${raw.d}`) ?? 0) < 2) return;
-          if (typeof raw.q !== 'number' || typeof raw.id !== 'string' || typeof raw.i !== 'number' || typeof raw.of !== 'number' || raw.of < 1 || raw.of > 64) return;
+          if (
+            typeof raw.q !== 'number' ||
+            typeof raw.id !== 'string' ||
+            typeof raw.i !== 'number' ||
+            typeof raw.of !== 'number' ||
+            raw.of < 1 ||
+            raw.of > 64
+          )
+            return;
           const ops = readWire(raw.o);
           if (!ops) return;
           const store = storeOf(current.g, current.n, raw.d);
@@ -1012,17 +1091,32 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           const chunks = store.snapshot();
           const id = randomId();
           chunks.forEach((ops, index) => {
-            send({ t: 'snap', g: current.g, n: current.n, d: target, q: mine ? store.sent : store.seq, id, i: index, of: chunks.length, o: ops }, from);
+            send(
+              {
+                t: 'snap',
+                g: current.g,
+                n: current.n,
+                d: target,
+                q: mine ? store.sent : store.seq,
+                id,
+                i: index,
+                of: chunks.length,
+                o: ops,
+              },
+              from,
+            );
           });
           return;
         }
         case 'guess': {
           if (!sameTurn || current.phase !== 'draw' || typeof raw.x !== 'string' || typeof raw.k !== 'string' || raw.k.length > 24) return;
-          if (!current.d.includes(me.id) || drawerFor(currentGame, current, from) !== me.id || !canGuess(currentGame, current, from)) return;
+          if (!current.d.includes(me.id) || drawerFor(currentGame, current, from) !== me.id || !canGuess(currentGame, current, from))
+            return;
           const value = secretRef.current;
           const start = drawStartRef.current;
           const sheet = readSheet(stateRef.current[sheetKey(me.id)], current);
-          if (!value || value.g !== current.g || value.n !== current.n || !sheet || !start || start.key !== `${current.g}:${current.n}`) return;
+          if (!value || value.g !== current.g || value.n !== current.n || !sheet || !start || start.key !== `${current.g}:${current.n}`)
+            return;
           if (from in sheet.ok) return;
           const now = performance.now();
           if (now - (judgeGapRef.current.get(from) ?? 0) < JUDGE_GAP_MS) return;
@@ -1032,7 +1126,11 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           if (verdict === 'ok') {
             const elapsed = Math.round(now - start.at);
             const ffa = currentGame.mode === 'ffa';
-            publishSheet({ ...sheet, ok: { ...sheet.ok, [from]: ffa ? guessPoints(elapsed, current.ms, value.l) : elapsed }, dp: ffa ? drawerPoints(1, value.l) : 0 });
+            publishSheet({
+              ...sheet,
+              ok: { ...sheet.ok, [from]: ffa ? guessPoints(elapsed, current.ms, value.l) : elapsed },
+              dp: ffa ? drawerPoints(1, value.l) : 0,
+            });
             send({ t: 'verdict', g: current.g, n: current.n, k: raw.k, v: 'ok', w: value.w, s: value.s }, from);
             send({ t: 'hit', g: current.g, n: current.n, id: from });
             addLine({ key: `hit:${current.n}:${from}`, kind: 'hit', who: from, text: '', pending: false });
@@ -1048,7 +1146,8 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
             send(line);
             return;
           }
-          for (const person of peopleRef.current) if (!person.isMe && teamOf(currentGame, person.id) !== (team === 0 ? 1 : 0)) send(line, person.id);
+          for (const person of peopleRef.current)
+            if (!person.isMe && teamOf(currentGame, person.id) !== (team === 0 ? 1 : 0)) send(line, person.id);
           return;
         }
         case 'verdict': {
@@ -1071,7 +1170,14 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           return;
         }
         case 'chat': {
-          if (!sameTurn || !current.d.includes(from) || typeof raw.id !== 'string' || typeof raw.x !== 'string' || typeof raw.k !== 'string') return;
+          if (
+            !sameTurn ||
+            !current.d.includes(from) ||
+            typeof raw.id !== 'string' ||
+            typeof raw.x !== 'string' ||
+            typeof raw.k !== 'string'
+          )
+            return;
           if (raw.id === me.id) {
             setChat((lines) => lines.map((line) => (line.key === raw.k ? { ...line, pending: false } : line)));
             return;
@@ -1095,7 +1201,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           return;
         }
         case 'say': {
-          if (typeof raw.x !== 'string' || typeof raw.k !== 'string') return;
+          if (!sameTurn || typeof raw.x !== 'string' || typeof raw.k !== 'string') return;
           if (current.phase === 'draw' && (current.d.includes(from) || canGuess(currentGame, current, from))) return;
           addLine({ key: raw.k.slice(0, 24), kind: 'say', who: from, text: raw.x.slice(0, MAX_GUESS_LENGTH), pending: false });
           return;
@@ -1106,7 +1212,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           send({ t: 'got', g: current.g, n: current.n }, from);
           if (secretRef.current?.g === current.g && secretRef.current.n === current.n) return;
           const category = (['object', 'action', 'place', 'person'] as const).find((item) => item === raw.c) ?? 'object';
-          const level: Level = raw.l === 0 || raw.l === 2 ? raw.l : 1;
+          const level: Level = raw.l === 0 || raw.l === 2 || raw.l === 3 ? raw.l : 1;
           void lockWord({ w: raw.w, c: category, l: level }, false);
           return;
         }
@@ -1116,9 +1222,18 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           return;
         }
         case 'esc': {
-          if (!sameTurn || (current.phase !== 'pick' && current.phase !== 'draw') || !current.d.includes(from) || from === me.id || current.d.includes(me.id)) return;
-          if (typeof raw.e !== 'string' || raw.e.length > 24 || typeof raw.i !== 'number' || typeof raw.of !== 'number' || !isShare(raw.x)) return;
-          if (!Number.isInteger(raw.i) || !Number.isInteger(raw.of) || raw.of < 2 || raw.of > MAX_PLAYERS || raw.i < 0 || raw.i >= raw.of) return;
+          if (
+            !sameTurn ||
+            (current.phase !== 'pick' && current.phase !== 'draw') ||
+            !current.d.includes(from) ||
+            from === me.id ||
+            current.d.includes(me.id)
+          )
+            return;
+          if (typeof raw.e !== 'string' || raw.e.length > 24 || typeof raw.i !== 'number' || typeof raw.of !== 'number' || !isShare(raw.x))
+            return;
+          if (!Number.isInteger(raw.i) || !Number.isInteger(raw.of) || raw.of < 2 || raw.of > MAX_PLAYERS || raw.i < 0 || raw.i >= raw.of)
+            return;
           heldRef.current.set(`${current.g}:${current.n}:${from}`, { e: raw.e, i: raw.i, of: raw.of, x: raw.x });
           send({ t: 'esc-ok', g: current.g, n: current.n, e: raw.e }, from);
           return;
@@ -1130,9 +1245,17 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           return;
         }
         case 'open': {
-          if (!sameTurn || (current.phase !== 'show' && current.phase !== 'over') || typeof raw.d !== 'string' || !current.d.includes(raw.d)) return;
-          if (typeof raw.e !== 'string' || raw.e.length > 24 || typeof raw.i !== 'number' || typeof raw.of !== 'number' || !isShare(raw.x)) return;
-          if (!Number.isInteger(raw.i) || !Number.isInteger(raw.of) || raw.of < 2 || raw.of > MAX_PLAYERS || raw.i < 0 || raw.i >= raw.of) return;
+          if (
+            !sameTurn ||
+            (current.phase !== 'show' && current.phase !== 'over') ||
+            typeof raw.d !== 'string' ||
+            !current.d.includes(raw.d)
+          )
+            return;
+          if (typeof raw.e !== 'string' || raw.e.length > 24 || typeof raw.i !== 'number' || typeof raw.of !== 'number' || !isShare(raw.x))
+            return;
+          if (!Number.isInteger(raw.i) || !Number.isInteger(raw.of) || raw.of < 2 || raw.of > MAX_PLAYERS || raw.i < 0 || raw.i >= raw.of)
+            return;
           openShares(current.g, current.n, raw.d, raw.e, raw.i, raw.of, raw.x);
           return;
         }
@@ -1182,7 +1305,11 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     const seen = `${turnKey}:${turn.phase}`;
     if (phaseSeenRef.current === seen) return;
     phaseSeenRef.current = seen;
-    if (import.meta.env.DEV) traceRef.current = [...traceRef.current, `${turn.n}:${turn.phase}:${turn.d.map((id) => id.slice(0, 4)).join('+')}@${String(Date.now() % 100000)}`].slice(-30);
+    if (import.meta.env.DEV)
+      traceRef.current = [
+        ...traceRef.current,
+        `${turn.n}:${turn.phase}:${turn.d.map((id) => id.slice(0, 4)).join('+')}@${String(Date.now() % 100000)}`,
+      ].slice(-30);
     if (turn.phase === 'pick') {
       if (turn.d.includes(me.id)) playOnce(`turn:${turnKey}`, 'myTurn', 60);
       else playOnce(`turn:${turnKey}`, game?.mode === 'teams' ? 'spin' : 'turn');
@@ -1252,6 +1379,8 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
 
   return {
     ready: settled,
+    roomId,
+    archiveError,
     me,
     byId,
     members,

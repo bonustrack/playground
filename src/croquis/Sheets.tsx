@@ -1,3 +1,4 @@
+import { themes } from './themes';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { fontName } from '@stage-labs/kit/tokens';
 import { ALL_PLAY_POINTS, ROUND_CHOICES, TIME_CHOICES, TURN_CHOICES, browserLang, type Settings } from './rules';
@@ -20,40 +21,72 @@ export function RulesSheet({ onClose }: { onClose: () => void }): React.ReactEle
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Heading>Free for all</Heading>
         <Paragraph>
-          Everyone draws in turn. The drawer picks one of three secret words (easy, medium or hard, harder words are worth more) and draws it. Everyone else types guesses. The faster you find it, the more points you get, and the drawer scores for every player who finds it. Letters show up as hints while time runs out.
+          Pick one of four words and draw it. Everyone sees the difficulty: Easy ×1, Medium ×1.25, Hard ×1.5 or Very hard ×2. Guess faster
+          for more points. The drawer scores for each correct guess.
         </Paragraph>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Heading>Teams</Heading>
-        <Paragraph>Red and Blue take turns. A category square is rolled, one teammate draws and only their team guesses. Each word found is a point.</Paragraph>
+        <Paragraph>
+          Red and Blue take turns. A category square is rolled, one teammate draws and only their team guesses. Each word found is a point.
+        </Paragraph>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {(['object', 'action', 'place', 'person', 'all'] as const).map((square) => (
             <SquareChip key={square} square={square} size="sm" />
           ))}
         </div>
-        <Paragraph>On Everyone plays, one drawer per team draws the same word at the same time. The first team to find it wins {ALL_PLAY_POINTS} points.</Paragraph>
+        <Paragraph>
+          On Everyone plays, one drawer per team draws the same word at the same time. The first team to find it wins {ALL_PLAY_POINTS}{' '}
+          points.
+        </Paragraph>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Heading>Guessing</Heading>
         <Paragraph>
-          Capitals, accents, plurals and words like “the” or “le” don’t matter, and a word or two around the answer is fine, like “castle please”. If you’re one or two letters off, or your guess holds the answer among too many other words, only you see “close!”. Correct guesses stay hidden from the others, and once you found it you can chat with the other players who did, without spoiling it.
+          Capitals, accents, plurals and words like “the” or “le” don’t matter, and a word or two around the answer is fine, like “castle
+          please”. If you’re one or two letters off, or your guess holds the answer among too many other words, only you see “close!”.
+          Correct guesses stay hidden from the others, and once you found it you can chat with the other players who did, without spoiling
+          it.
         </Paragraph>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 14, borderRadius: 14, backgroundColor: withAlpha(look.text, 0.04) }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+          padding: 14,
+          borderRadius: 14,
+          backgroundColor: withAlpha(look.text, 0.04),
+        }}
+      >
         <Heading>Who knows the word</Heading>
         <Paragraph>
-          Only the drawer’s browser knows the word. When the round starts it shares a fingerprint of the word mixed with a random secret, and at the end it reveals both, so everyone can check the word never changed. The drawer’s browser also judges every guess. If the drawer leaves mid-round, the round ends and the word is rebuilt from random pieces their browser handed to the other players at the start; one piece alone says nothing. The word list ships with the app, so someone who digs through its code can narrow the word down from the blanks and the category, and for some words pin it down. How hard the word is stays private until someone finds it. A player who scripts guesses through the list could also find the word, though wrong guesses show in the chat and guesses are rate limited. All the other players pooling their pieces could also rebuild the word early.
+          The drawer’s browser judges guesses and shares a fingerprint before drawing. At the reveal, everyone can check that the word
+          matches. If the drawer leaves, the other browsers can pool their pieces to recover the word. This is a casual game: the public
+          word list, theme, difficulty and blanks may narrow it down to a single answer.
         </Paragraph>
       </div>
     </Sheet>
   );
 }
 
-export function SettingsSheet({ settings, onSetting, onClose }: { settings: Settings; onSetting: (key: keyof Settings, value: string | number | boolean) => void; onClose: () => void }): React.ReactElement {
+export function SettingsSheet({
+  settings,
+  onSetting,
+  onClose,
+  playing = false,
+}: {
+  settings: Settings;
+  onSetting: (key: keyof Settings, value: string | number | boolean) => void;
+  onClose: () => void;
+  playing?: boolean;
+}): React.ReactElement {
   return (
     <Sheet title="Game settings" onClose={onClose}>
+      {playing ? <Paragraph>Changes apply to everyone on the next turn. Change mode after the game.</Paragraph> : null}
       <Field label="Mode">
         <Segmented
+          disabled={playing}
           label="Mode"
           options={[
             { value: 'ffa', label: 'Free for all' },
@@ -76,6 +109,14 @@ export function SettingsSheet({ settings, onSetting, onClose }: { settings: Sett
           onChange={(value) => {
             onSetting('lang', value);
           }}
+        />
+      </Field>
+      <Field label="Theme" hint="Classic mixes all themes with everyday words.">
+        <Segmented
+          label="Theme"
+          options={themes.map((value) => ({ value, label: value }))}
+          value={settings.theme}
+          onChange={(value) => onSetting('theme', value)}
         />
       </Field>
       <Field label="Time to draw">

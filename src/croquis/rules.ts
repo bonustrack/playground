@@ -1,3 +1,4 @@
+import { readTheme, type Theme } from './themes';
 import { sameOwner } from '../identity';
 import type { JsonValue } from '../activities/types';
 import { CATEGORIES, type Category, type Lang, type Level } from './words';
@@ -19,7 +20,7 @@ export const SPIN_MS = 2600;
 export const SHOW_MS = 7000;
 export const PICK_GRACE_MS = 4000;
 export const MAX_GUESS_LENGTH = 40;
-export const LEVEL_MULT: Record<Level, number> = { 0: 1, 1: 1.25, 2: 1.5 };
+export const LEVEL_MULT: Record<Level, number> = { 0: 1, 1: 1.25, 2: 1.5, 3: 2 };
 export const ALL_PLAY_POINTS = 2;
 const MAX_EXTRA_WORDS = 2;
 export const FRESH_GAME_MS = 15_000;
@@ -28,6 +29,7 @@ export const KEYS = { game: 'game', turn: 'turn', score: 'score' } as const;
 export const SETTING_KEYS = {
   mode: 's.mode',
   lang: 's.lang',
+  theme: 's.theme',
   time: 's.time',
   rounds: 's.rounds',
   turns: 's.turns',
@@ -40,6 +42,7 @@ export const sheetKey = (id: string): string => `w:${id}`;
 type Rec = Readonly<Record<string, JsonValue>>;
 
 export interface Settings {
+  theme: Theme;
   mode: Mode;
   lang: Lang | null;
   time: number;
@@ -68,6 +71,7 @@ export interface Player {
 }
 
 export interface Game {
+  theme: Theme;
   id: string;
   at: number;
   mode: Mode;
@@ -98,6 +102,7 @@ export interface Turn {
 }
 
 export interface Sheet {
+  l: Level;
   g: string;
   n: number;
   h: string;
@@ -120,7 +125,8 @@ export interface Score {
   w: Record<string, number>;
 }
 
-const isRecord = (value: unknown): value is Record<string, JsonValue> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown): value is Record<string, JsonValue> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const isTeam = (value: unknown): value is Team => value === 0 || value === 1;
@@ -134,7 +140,8 @@ const REASONS: readonly EndReason[] = ['time', 'all', 'found', 'left', 'idle', '
 function readNumbers(value: unknown, maxKeys = 64): Record<string, number> {
   if (!isRecord(value)) return {};
   const out: Record<string, number> = {};
-  for (const [key, item] of Object.entries(value).slice(0, maxKeys)) if (key.length <= 64 && typeof item === 'number' && Number.isFinite(item)) out[key] = item;
+  for (const [key, item] of Object.entries(value).slice(0, maxKeys))
+    if (key.length <= 64 && typeof item === 'number' && Number.isFinite(item)) out[key] = item;
   return out;
 }
 
@@ -155,6 +162,7 @@ export function readSettings(state: Rec): Settings {
   return {
     mode: isMode(state[SETTING_KEYS.mode]) ? (state[SETTING_KEYS.mode] as Mode) : 'ffa',
     lang: isLang(lang) ? lang : null,
+    theme: readTheme(state[SETTING_KEYS.theme]),
     time: pick(state[SETTING_KEYS.time], TIME_CHOICES as readonly number[], 80),
     rounds: pick(state[SETTING_KEYS.rounds], ROUND_CHOICES as readonly number[], 2),
     turns: pick(state[SETTING_KEYS.turns], TURN_CHOICES as readonly number[], 4),
@@ -201,6 +209,7 @@ export function readGame(value: unknown): Game | null {
     at: value.at,
     mode: value.mode,
     lang: value.lang,
+    theme: readTheme(value.theme),
     time: pick(value.time, TIME_CHOICES as readonly number[], 80),
     hints: value.hints !== false,
     rounds: pick(value.rounds, ROUND_CHOICES as readonly number[], 2),
@@ -237,15 +246,44 @@ export function readSheet(value: unknown, turn: Turn | null): Sheet | null {
   if (!turn || !isRecord(value) || value.g !== turn.g || value.n !== turn.n) return null;
   if (!isText(value.h, 64) || !isText(value.p, 80) || !isCategory(value.c)) return null;
   const hints: Record<string, string> = {};
-  if (isRecord(value.k)) for (const [index, letter] of Object.entries(value.k).slice(0, 8)) if (isText(letter, 2) && /^\d{1,2}$/.test(index)) hints[index] = letter;
+  if (isRecord(value.k))
+    for (const [index, letter] of Object.entries(value.k).slice(0, 8))
+      if (isText(letter, 2) && /^\d{1,2}$/.test(index)) hints[index] = letter;
   const rv = isRecord(value.rv) && isText(value.rv.w, 60) && isText(value.rv.s, 64) ? { w: value.rv.w, s: value.rv.s } : null;
-  const dp = isCount(value.dp) ? Math.min(MAX_DRAWER_POINTS, value.dp) : 0;
+  const level = pick<Level>(value.l, [0, 1, 2, 3], 1);
+  const dp = isCount(value.dp) ? Math.min(drawerPoints(1, level), value.dp) : 0;
   const x = isCount(value.x) ? Math.min(MAX_PLAYERS, Math.floor(value.x)) : 0;
-  return { g: turn.g, n: turn.n, h: value.h, p: value.p, c: value.c, go: value.go === true, k: hints, ok: readNumbers(value.ok), dp, x, rv };
+  return {
+    g: turn.g,
+    n: turn.n,
+    h: value.h,
+    p: value.p,
+    c: value.c,
+    l: level,
+    go: value.go === true,
+    k: hints,
+    ok: readNumbers(value.ok),
+    dp,
+    x,
+    rv,
+  };
 }
 
 export function sheetValue(sheet: Sheet): JsonValue {
-  return { g: sheet.g, n: sheet.n, h: sheet.h, p: sheet.p, c: sheet.c, go: sheet.go, k: sheet.k, ok: sheet.ok, dp: sheet.dp, x: sheet.x, rv: sheet.rv };
+  return {
+    g: sheet.g,
+    n: sheet.n,
+    h: sheet.h,
+    p: sheet.p,
+    c: sheet.c,
+    l: sheet.l,
+    go: sheet.go,
+    k: sheet.k,
+    ok: sheet.ok,
+    dp: sheet.dp,
+    x: sheet.x,
+    rv: sheet.rv,
+  };
 }
 
 export function readScore(value: unknown, game: Game | null): Score {
@@ -382,7 +420,8 @@ export function editDistance(a: string, b: string): number {
       const row = table[i] as number[];
       const above = table[i - 1] as number[];
       let best = Math.min((above[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (above[j - 1] ?? 0) + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) best = Math.min(best, ((table[i - 2] as number[])[j - 2] ?? 0) + 1);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        best = Math.min(best, ((table[i - 2] as number[])[j - 2] ?? 0) + 1);
       row[j] = best;
     }
   }
@@ -409,7 +448,9 @@ export function isClose(guess: string, word: string): boolean {
 }
 
 export function pattern(word: string): string {
-  return Array.from(word).map((char) => (/[\p{L}\p{N}]/u.test(char) ? '_' : char === ' ' ? ' ' : char)).join('');
+  return Array.from(word)
+    .map((char) => (/[\p{L}\p{N}]/u.test(char) ? '_' : char === ' ' ? ' ' : char))
+    .join('');
 }
 
 export function letterSlots(word: string): number[] {
@@ -436,9 +477,6 @@ export function guessPoints(elapsed: number, ms: number, level: Level): number {
 export function drawerPoints(solvers: number, level: Level): number {
   return Math.round((60 * solvers * LEVEL_MULT[level]) / 5) * 5;
 }
-
-const MAX_GUESS_POINTS = guessPoints(0, 1, 2);
-const MAX_DRAWER_POINTS = drawerPoints(1, 2);
 
 function hash32(text: string): number {
   let h = 2166136261;
@@ -505,7 +543,8 @@ export function nextTurn({ game, present }: PlanInput, previous: Turn | null, no
       if (round > game.rounds) return null;
       for (let index = from; index < game.players.length; index++) {
         const player = game.players[index];
-        if (player && present(player.id)) return { ...base, ms: PICK_MS, d: [player.id], r: round, i: index, team: -1, sq: null, k: [0, 0] };
+        if (player && present(player.id))
+          return { ...base, ms: PICK_MS, d: [player.id], r: round, i: index, team: -1, sq: null, k: [0, 0] };
       }
       round += 1;
       from = 0;
@@ -554,14 +593,22 @@ function renameKeys(map: Record<string, number>, from: string, to: string): Reco
 export function rosterUpdate(input: RefereeInput): RefereeWrite | null {
   const { game, members, present, score } = input;
   for (const member of members) {
-    if (!member.was || !sameOwner(member.id, member.was) || !present(member.id) || game.players.some((player) => player.id === member.id)) continue;
+    if (!member.was || !sameOwner(member.id, member.was) || !present(member.id) || game.players.some((player) => player.id === member.id))
+      continue;
     const index = game.players.findIndex((player) => player.id === member.was);
     if (index < 0 || present(member.was)) continue;
-    const players = game.players.map((player, at) => (at === index ? { ...player, id: member.id, n: member.n, c: member.c, a: member.a } : player));
+    const players = game.players.map((player, at) =>
+      at === index ? { ...player, id: member.id, n: member.n, c: member.c, a: member.a } : player,
+    );
     const from = member.was;
     return {
       game: { ...game, players },
-      score: { ...score, p: renameKeys(score.p, from, member.id), f: renameKeys(score.f, from, member.id), w: renameKeys(score.w, from, member.id) },
+      score: {
+        ...score,
+        p: renameKeys(score.p, from, member.id),
+        f: renameKeys(score.f, from, member.id),
+        w: renameKeys(score.w, from, member.id),
+      },
     };
   }
   if (game.players.length >= MAX_PLAYERS) return null;
@@ -588,7 +635,8 @@ function endTurn(input: RefereeInput, turn: Turn, why: EndReason): RefereeWrite 
     const sheet = sheets.get(drawer);
     if (sheet) {
       const solvers = Object.entries(sheet.ok).filter(([id]) => isPlayer(id) && id !== drawer);
-      for (const [id, points] of solvers) pts[id] = Math.max(0, Math.min(MAX_GUESS_POINTS, Math.round(points)));
+      const maxPoints = guessPoints(0, 1, sheet.l);
+      for (const [id, points] of solvers) pts[id] = Math.max(0, Math.min(maxPoints, Math.round(points)));
       if (solvers.length > 0) pts[drawer] = sheet.dp * solvers.length;
     }
   } else {
@@ -699,7 +747,7 @@ export function balanceTeams(members: readonly { id: string; t: Team | null }[],
   }
   const free = members.filter((member) => member.t === null);
   free.forEach((member, index) => {
-    const team: Team = (counts[0] ?? 0) < (counts[1] ?? 0) ? 0 : (counts[1] ?? 0) < (counts[0] ?? 0) ? 1 : ((seed + index) % 2 === 0 ? 0 : 1);
+    const team: Team = (counts[0] ?? 0) < (counts[1] ?? 0) ? 0 : (counts[1] ?? 0) < (counts[0] ?? 0) ? 1 : (seed + index) % 2 === 0 ? 0 : 1;
     result.set(member.id, team);
     counts[team] = (counts[team] ?? 0) + 1;
   });
@@ -747,6 +795,7 @@ export function newGame(input: {
     at: now,
     mode: settings.mode,
     lang,
+    theme: settings.theme,
     time: settings.time,
     hints: settings.hints,
     rounds: settings.rounds,
@@ -762,6 +811,7 @@ export function gameValue(game: Game): JsonValue {
     at: game.at,
     mode: game.mode,
     lang: game.lang,
+    theme: game.theme,
     time: game.time,
     hints: game.hints,
     rounds: game.rounds,
@@ -817,7 +867,11 @@ export function isShare(value: unknown): value is string {
   return typeof value === 'string' && value.length === SHARE_BYTES * 2 && /^[0-9a-f]+$/.test(value);
 }
 
-export function splitSecret(text: string, count: number, random: (size: number) => Uint8Array = (size) => crypto.getRandomValues(new Uint8Array(size))): string[] | null {
+export function splitSecret(
+  text: string,
+  count: number,
+  random: (size: number) => Uint8Array = (size) => crypto.getRandomValues(new Uint8Array(size)),
+): string[] | null {
   const data = new TextEncoder().encode(text);
   if (count < 2 || data.length > SHARE_BYTES) return null;
   const last = new Uint8Array(SHARE_BYTES).fill(32);
