@@ -1330,6 +1330,8 @@ export function Play({
   const rivalSize = rival ? (narrow ? 64 : Math.round(Math.min(220, Math.max(96, mainWidth * 0.22)))) : 0;
   const railHeight = Math.max(0, height - 64 - pad);
   const rail = short && drawingNow;
+  const compactChat = narrow && height < 460;
+  const chatHeight = !model.isPlayer ? 180 : compactChat ? 104 : 118;
   const stageWidth =
     stage.width > 0 ? stage.width : mainWidth - (rail ? railWidth(railHeight) + 10 : 0) - (rival && !narrow ? rivalSize + 10 : 0);
   const stageHeight = stage.height > 0 ? stage.height : height * 0.5;
@@ -1346,15 +1348,16 @@ export function Play({
   const cardWidth = Math.min(stageWidth, turn.phase === 'pick' ? 520 : 460);
   const overlay = turn.phase === 'pick' ? <PickOverlay model={model} width={cardWidth} dense={short} /> : null;
   const drawerCam = turn.phase === 'draw' && !model.amDrawer && primary ? primary : null;
+  const minimumStage = showPaper ? (drawingNow ? 152 : 88) : Math.min(Math.round(stageWidth * 0.75), Math.max(120, height - 290));
   const stageNode = (
     <div
       ref={stageRef}
       style={{
         position: 'relative',
-        flex: narrow && showPaper ? 'none' : 1,
+        flex: narrow && showPaper ? '0 1 auto' : 1,
         minWidth: 0,
         height: narrow && showPaper ? Math.round(stageWidth * 0.75) : undefined,
-        minHeight: narrow && !showPaper ? Math.round(stageWidth * 0.75) : 0,
+        minHeight: narrow ? minimumStage : 0,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -1414,7 +1417,7 @@ export function Play({
   );
   const rivalNode = rival ? <RivalPreview model={model} id={rival} size={rivalSize} row={narrow} pen={pen} onDraw={onDraw} /> : null;
   const chatPanel = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: compactChat ? 4 : 8, flex: 1, minHeight: narrow ? chatHeight : 0 }}>
       {turn.phase === 'show' ? (
         <div className="cq-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <ShowOverlay model={model} width={narrow ? mainWidth : side - 24} dense />
@@ -1477,18 +1480,19 @@ export function Play({
           display: 'flex',
           flexDirection: 'column',
           gap: narrow ? 6 : 10,
+          overflowY: narrow ? 'auto' : undefined,
           padding: narrow || short ? `0 ${pad}px ${pad}px` : `0 ${pad}px 16px`,
         }}
       >
-        {narrow && topWidth <= 300 ? <StatusText model={model} narrow /> : null}
+        {narrow && topWidth <= 300 && !compactChat ? <StatusText model={model} narrow /> : null}
         {short ? null : (
           <WordBar model={model} narrow={narrow} width={stageWidth - (narrow && rival ? 150 : 0)} extra={narrow ? rivalNode : null} />
         )}
         {narrow ? (
           <>
             {stageNode}
-            {drawingNow ? <Toolbar pen={pen} store={model.myStore} layout="stack" onPen={setPen} onDraw={onDraw} /> : null}
-            {drawingNow ? null : <PlayerStrip model={model} />}
+            {drawingNow ? <Toolbar pen={pen} store={model.myStore} layout="stack" width={mainWidth} onPen={setPen} onDraw={onDraw} /> : null}
+            {drawingNow || height < 540 ? null : <PlayerStrip model={model} />}
             {chatPanel}
           </>
         ) : (

@@ -224,7 +224,7 @@ export function Hud({
             gap: 8,
           }}
         >
-          <div style={zoomInCorner ? { position: 'absolute', left: 0, bottom: 0 } : undefined}>
+          <div style={width < 360 ? { position: 'absolute', left: 0, bottom: 'calc(100% + 8px)' } : zoomInCorner ? { position: 'absolute', left: 0, bottom: 0 } : undefined}>
             <ZoomControl
               zoom={zoom}
               compact={narrow}

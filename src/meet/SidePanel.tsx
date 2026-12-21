@@ -125,6 +125,7 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
     <div
       role="group"
       aria-label={name}
+      className="pg-activity-card"
       style={{
         opacity: short > 0 ? 0.5 : 1,
         display: 'flex',
@@ -150,16 +151,16 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
         <Glyph icon={icon} size={ICON_SIZE} color="#ffffff" />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <div className="pg-activity-title" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <div style={{ minWidth: 0, flexShrink: 1 }}>
-            <Text text={name} size="xs" fontWeight="semibold" color="link" truncate />
+            <Text text={name} size="xs" fontWeight="semibold" color="link" />
           </div>
           <div aria-label={playersLabel(players)} style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 3 }}>
             <Glyph icon={IconPeople} size={14} color={palette.sub} />
             <Text text={players} size="3xs" color="secondary" />
           </div>
         </div>
-        <Text text={short > 0 ? translate('Needs {0} more {1} in the call', short, short === 1 ? translate('person') : translate('people')) : detail} size="3xs" color="secondary" truncate />
+        <Text text={short > 0 ? translate('Needs {0} more {1} in the call', short, short === 1 ? translate('person') : translate('people')) : detail} size="3xs" color="secondary" />
       </div>
       {people.length > 0 ? (
         <div style={{ display: 'flex', alignItems: 'center', flex: 'none' }} aria-label={translate('{0} in {1}', people.length, name)}>
@@ -645,7 +646,7 @@ export const SidePanel = memo(function SidePanel({
         display: 'flex',
         flexDirection: 'column',
         gap: 14,
-        padding: 16,
+        padding: overlay ? 10 : 16,
         borderRadius: overlay ? 0 : 20,
         backgroundColor: palette.bg,
         border: overlay ? 'none' : `1px solid ${palette.border}`,

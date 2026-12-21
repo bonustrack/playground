@@ -19,6 +19,61 @@ svg {
   flex-shrink: 0;
 }
 
+.pg-left {
+  --edge: 16px;
+}
+
+.pg-left,
+.pg-meet,
+.pg-lobby {
+  padding: calc(var(--edge, 0px) + env(safe-area-inset-top, 0px))
+    calc(var(--edge, 0px) + env(safe-area-inset-right, 0px))
+    calc(var(--edge, 0px) + env(safe-area-inset-bottom, 0px))
+    calc(var(--edge, 0px) + env(safe-area-inset-left, 0px));
+}
+
+.pg-lobby {
+  --edge: 40px;
+}
+
+@media (max-width: 639px), (max-height: 520px) {
+  .pg-lobby {
+    --edge: 10px;
+  }
+}
+
+@media (pointer: coarse) {
+  .pg-select,
+  .pg-activity-card [role='button'] {
+    min-height: 44px;
+  }
+
+  .pg-activity-card {
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pg-activity-title {
+    flex-wrap: wrap;
+  }
+
+  button,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  input:not([type='range']):not([type='checkbox']),
+  textarea {
+    font-size: max(16px, 1em);
+    scroll-margin-block: 16px;
+  }
+
+  .pg-meet [role='dialog'],
+  .pg-meet [role='menu'] {
+    overscroll-behavior: contain;
+  }
+}
+
 .pg-canvas {
   position: relative;
   width: 100%;

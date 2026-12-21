@@ -231,11 +231,11 @@ function BeanRace({
     if (!canvas) return;
     let renderer: WebGLRenderer;
     try {
-      renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer = new WebGLRenderer({ canvas, antialias: POINTER_CAN_HOVER, powerPreference: 'high-performance' });
     } catch {
       return;
     }
-    let pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, POINTER_CAN_HOVER ? MAX_PIXEL_RATIO : 1.25);
     renderer.setPixelRatio(pixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFShadowMap;
@@ -684,8 +684,9 @@ function BeanRace({
     };
     const draw = (now: number): void => {
       frame = requestAnimationFrame(draw);
-      if (now - last < FRAME_BUDGET_MS) return;
-      adaptQuality(now, now - last);
+      const budget = !POINTER_CAN_HOVER && raceRef.current.phase === 'lobby' ? 1000 / 30 : FRAME_BUDGET_MS;
+      if (now - last < budget) return;
+      if (budget === FRAME_BUDGET_MS) adaptQuality(now, now - last);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const current = raceRef.current;
@@ -956,14 +957,16 @@ function BeanRace({
     flexDirection: 'column',
     gap: 12,
     width: 340,
-    maxWidth: 'calc(100vw - 32px)',
+    maxWidth: 'calc(100% - 24px)',
+    maxHeight: 'calc(100% - 84px)',
+    overflowY: 'auto',
   } as const;
 
   return (
     <div
       role="application"
       aria-label={translate('Obstacle race')}
-      style={{ position: 'fixed', inset: 0, zIndex: 27, userSelect: 'none', touchAction: 'none' }}
+      style={{ position: 'absolute', inset: 0, zIndex: 27, userSelect: 'none' }}
     >
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
 
@@ -1052,16 +1055,17 @@ function BeanRace({
             ...panel,
             position: 'absolute',
             left: '50%',
-            bottom: POINTER_CAN_HOVER ? 20 : 172,
+            bottom: 12,
             transform: 'translateX(-50%)',
             width: 600,
             padding: 14,
             flexDirection: 'row',
+            flexWrap: 'wrap',
             alignItems: 'center',
             gap: 16,
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 auto', minWidth: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>
             <Text
               text={translate('Obstacle race · {0}', lobbyPeople.map((person) => person.name).join(', '))}
               size="sm"
@@ -1121,7 +1125,7 @@ function BeanRace({
                 <Text text={translate('Did not finish')} size="sm" color="secondary" />
               </div>
             ))}
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
               <Button size="md" variant="outline" color="secondary" pill label={translate('Leave the race')} onPress={onLeave} />
               <Button size="md" variant="primary" pill label={translate('Race again')} onPress={onRaceAgain} />
             </div>
@@ -1129,7 +1133,7 @@ function BeanRace({
         </div>
       ) : null}
 
-      {POINTER_CAN_HOVER ? null : (
+      {POINTER_CAN_HOVER || !running || over ? null : (
         <>
           <div
             aria-label={translate('Move')}
@@ -1162,8 +1166,9 @@ function BeanRace({
             }}
             style={{
               position: 'absolute',
-              left: 24,
-              bottom: 24,
+              left: 10,
+              bottom: 16,
+              touchAction: 'none',
               width: 128,
               height: 128,
               borderRadius: 999,
@@ -1184,7 +1189,7 @@ function BeanRace({
               }}
             />
           </div>
-          <div style={{ position: 'absolute', right: 24, bottom: 24, display: 'flex', gap: 12, pointerEvents: 'auto' }}>
+          <div style={{ position: 'absolute', right: 10, bottom: 16, display: 'flex', gap: 8, pointerEvents: 'auto', touchAction: 'none' }}>
             {(['dive', 'jump'] as const).map((action) => (
               <button
                 key={action}

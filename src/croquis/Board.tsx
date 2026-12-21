@@ -324,6 +324,7 @@ export function Toolbar({
   store,
   layout,
   height = 0,
+  width = 360,
   onPen,
   onDraw,
 }: {
@@ -331,6 +332,7 @@ export function Toolbar({
   store: InkStore | null;
   layout: ToolbarLayout;
   height?: number;
+  width?: number;
   onPen: (pen: Pen) => void;
   onDraw: (ops: WireOp[]) => void;
 }): React.ReactElement {
@@ -370,7 +372,7 @@ export function Toolbar({
   const compact = layout === 'stack';
   const railSize = railSizes(height);
   const swatch = rail ? railSize.swatch : compact ? 28 : 24;
-  const button = rail ? railSize.button : compact ? 36 : 40;
+  const button = rail ? railSize.button : compact ? Math.max(30, Math.min(36, Math.floor((width - 24) / 9))) : 40;
   const colors = (
     <div role="radiogroup" aria-label={translate('Colors')} style={{ display: 'grid', gridTemplateColumns: `repeat(${rail ? 2 : 7}, ${swatch}px)`, gap: rail ? 4 : compact ? 6 : 5, flex: 'none' }}>
       {PALETTE.map((color, index) => {

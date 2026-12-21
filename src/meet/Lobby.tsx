@@ -18,7 +18,7 @@ import { checkSupport, INITIAL_CONNECTION_STATUS, type ConnectionStatus, type Su
 import type { UserProfile } from '../presence';
 import { ICON_SIZE } from '../ui';
 import { LobbyStatus } from './ConnectionStatus';
-import { StreamVideo, useAudioLevel, useMediaDevices, type DeviceChoice } from './media';
+import { StreamVideo, useAudioLevel, useMediaDevices, type useVisibleViewport, type DeviceChoice } from './media';
 import { tileColors } from './ParticipantTile';
 import { EffectsLoading } from './EffectsLoading';
 import type { LobbyPerson } from './Shell';
@@ -129,6 +129,7 @@ export interface LobbyProps {
   camOn: boolean;
   busy: boolean;
   compact: boolean;
+  viewport: ReturnType<typeof useVisibleViewport>;
   copied: boolean;
   chosenMicrophone: string | undefined;
   chosenCamera: string | undefined;
@@ -154,6 +155,7 @@ export const Lobby = memo(function Lobby({
   camOn,
   busy,
   compact,
+  viewport,
   copied,
   chosenMicrophone,
   chosenCamera,
@@ -221,8 +223,8 @@ export const Lobby = memo(function Lobby({
         style={{
           position: 'relative',
           width: '100%',
-          aspectRatio: compact ? '4 / 5' : '16 / 9',
-          maxHeight: compact ? '42vh' : 'calc(100vh - 260px)',
+          aspectRatio: compact ? '4 / 3' : '16 / 9',
+          maxHeight: compact ? 'clamp(156px, 31dvh, 320px)' : 'max(156px, calc(100dvh - 260px))',
           borderRadius: 24,
           overflow: 'hidden',
           backgroundColor: colors.tile,
@@ -339,7 +341,7 @@ export const Lobby = memo(function Lobby({
           }}
         />
       </div>
-      <div style={{ flex: 1, minHeight: 0, maxHeight: compact ? undefined : 'calc(100vh - 260px)', overflowY: 'auto' }}>{effectsPicker}</div>
+      <div style={{ flex: 1, minHeight: 0, maxHeight: compact ? undefined : 'max(180px, calc(100dvh - 260px))', overflowY: 'auto' }}>{effectsPicker}</div>
     </div>
   );
 
@@ -351,7 +353,7 @@ export const Lobby = memo(function Lobby({
         minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
-        gap: 18,
+        gap: compact ? 12 : 'clamp(8px, 2.2dvh, 18px)',
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -382,14 +384,17 @@ export const Lobby = memo(function Lobby({
 
   return (
     <div
+      className="pg-lobby"
       style={{
         position: 'fixed',
-        inset: 0,
+        top: viewport?.top ?? 0,
+        height: viewport?.height ?? '100%',
+        left: 0,
+        right: 0,
         overflowY: 'auto',
         display: 'flex',
         justifyContent: 'center',
-        alignItems: compact ? 'flex-start' : 'center',
-        padding: compact ? 16 : 40,
+        alignItems: 'flex-start',
         boxSizing: 'border-box',
         backgroundColor: scheme === 'dark' ? '#111113' : '#eef0f3',
       }}
@@ -398,15 +403,17 @@ export const Lobby = memo(function Lobby({
         style={{
           width: '100%',
           maxWidth: 960,
-          padding: compact ? 20 : 36,
+          marginBlock: 'auto',
+          minWidth: 0,
+          padding: compact ? 14 : 'clamp(12px, 4dvh, 36px)',
           boxSizing: 'border-box',
           borderRadius: 28,
           border: `1px solid ${palette.border}`,
           backgroundColor: palette.bg,
           display: 'flex',
           flexDirection: compact ? 'column' : 'row',
-          alignItems: 'center',
-          gap: compact ? 24 : 40,
+          alignItems: compact ? 'center' : 'flex-start',
+          gap: compact ? 14 : 24,
         }}
       >
         {preview}

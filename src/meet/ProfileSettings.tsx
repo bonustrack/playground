@@ -130,7 +130,7 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
     <div
       role="dialog"
       aria-label={translate('Your profile')}
-      style={{ width: 320, maxWidth: 'calc(100vw - 32px)', maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}
+      style={{ width: 320, maxWidth: '100%' }}
       onDragOver={(event) => {
         event.preventDefault();
         event.stopPropagation();

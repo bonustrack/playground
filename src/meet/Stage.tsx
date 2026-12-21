@@ -201,7 +201,7 @@ export const Filmstrip = memo(function Filmstrip({
         flexDirection: vertical ? 'column' : 'row',
         gap: GAP,
         width: vertical ? SIDE_STRIP_WIDTH : '100%',
-        height: vertical ? '100%' : STRIP_TILE_HEIGHT,
+        height: vertical ? '100%' : `clamp(64px, 9dvh, ${STRIP_TILE_HEIGHT}px)`,
         overflowX: vertical ? 'hidden' : 'auto',
         overflowY: vertical ? 'auto' : 'hidden',
       }}

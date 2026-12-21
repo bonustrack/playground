@@ -138,7 +138,8 @@ export const WatchTogether = memo(function WatchTogether({
         display: 'flex',
         flexDirection: besides ? 'row' : 'column',
         alignItems: item ? 'stretch' : 'center',
-        justifyContent: item ? 'flex-start' : 'center',
+        justifyContent: item ? 'flex-start' : 'safe center',
+        overflowY: item ? 'hidden' : 'auto',
         gap: EDGE,
         padding: `${TOP_CLEARANCE}px ${EDGE}px ${EDGE}px`,
       }}

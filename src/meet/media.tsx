@@ -193,12 +193,19 @@ export function useVisibleViewport(): { top: number; height: number } | null {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const update = (): void => {
-      const keyboardOpen = window.innerHeight - viewport.height > 80;
-      setBox(keyboardOpen ? { top: viewport.offsetTop, height: viewport.height } : null);
+      const keyboardOpen = viewport.scale === 1 && window.innerHeight - viewport.height > 80;
+      setBox((previous) => {
+        if (!keyboardOpen) return null;
+        if (previous?.top === viewport.offsetTop && previous.height === viewport.height) return previous;
+        return { top: viewport.offsetTop, height: viewport.height };
+      });
     };
+    update();
+    window.addEventListener('resize', update);
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
     return () => {
+      window.removeEventListener('resize', update);
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
     };

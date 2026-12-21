@@ -659,7 +659,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   );
 
   const filterChips = (
-    <div role="group" aria-label={translate('File type')} style={{ display: 'flex', gap: 4, overflowX: 'auto', flex: 'none', maxWidth: '100%' }}>
+    <div role="group" aria-label={translate('File type')} style={{ display: 'flex', flexWrap: narrow ? 'wrap' : 'nowrap', gap: 4, overflowX: 'auto', flex: 'none', maxWidth: '100%' }}>
       {FILTERS.map((option) => (
         <Button
           key={option.value}

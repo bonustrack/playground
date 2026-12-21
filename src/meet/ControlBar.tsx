@@ -400,7 +400,7 @@ export const ControlBar = memo(function ControlBar({
           justifyContent: 'center',
           alignItems: 'center',
           gap: tight ? 4 : 6,
-          padding: '8px 8px 12px',
+          padding: '6px 6px 8px',
         }}
       >
         <ControlButton

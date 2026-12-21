@@ -2229,12 +2229,14 @@ function Meet({
     [genericNs, mySessionId],
   );
 
-  const short = windowHeight < SHORT_BELOW_HEIGHT;
+  const availableHeight = visibleViewport?.height ?? windowHeight;
+  const short = availableHeight < SHORT_BELOW_HEIGHT;
   const narrow = windowWidth < NARROW_LAYOUT_BELOW_WIDTH;
   const compact = windowWidth < COMPACT_BELOW_WIDTH || short;
   const myParticipant = participants.find((person) => person.isMe) ?? null;
   const GenericActivityComponent = isGenericActivity(activity) ? ACTIVITY_COMPONENTS[activity] : null;
-  const showStrip = layout.stripWithActivities && !short;
+  const showStrip = layout.stripWithActivities && !short && !visibleViewport && (!narrow || availableHeight >= 660);
+  const showControls = !activity || !compact || panel !== null || (!short && !visibleViewport);
   const panelBeside = windowWidth >= SIDE_PANEL_BESIDE_FROM_WIDTH;
   const filmstripBeside = windowWidth - (panel && panelBeside ? 376 : 0) >= FILMSTRIP_BESIDE_FROM_WIDTH;
   const shellBackground = scheme === 'dark' ? '#111113' : '#eef0f3';
@@ -2556,6 +2558,7 @@ function Meet({
           camOn={localCamera?.active === true && localCamera.camEnabled}
           busy={cameraBusy}
           compact={windowWidth < 640}
+          viewport={visibleViewport}
           copied={copied}
           chosenMicrophone={chosenDevices.audio}
           chosenCamera={chosenDevices.video}
@@ -2589,8 +2592,8 @@ function Meet({
               flex: 1,
               minHeight: 0,
               display: 'flex',
-              gap: 16,
-              padding: compact ? '8px 8px 0' : '16px 16px 0',
+              gap: compact ? 6 : 16,
+              padding: compact && activity ? 0 : compact ? '8px 8px 0' : '16px 16px 0',
             }}
           >
             <main
@@ -2602,7 +2605,7 @@ function Meet({
                 minHeight: 0,
                 display: 'flex',
                 flexDirection: activity && filmstripBeside ? 'row' : 'column',
-                gap: 10,
+                gap: compact ? 4 : 10,
               }}
             >
               {activity ? (
@@ -2627,7 +2630,7 @@ function Meet({
                       flex: 1,
                       minWidth: 0,
                       minHeight: 0,
-                      borderRadius: 16,
+                      borderRadius: compact ? 0 : 16,
                       overflow: 'hidden',
                       backgroundColor: activity === 'playground' ? canvasColor : palette.bg,
                     }}
@@ -2914,6 +2917,9 @@ function Meet({
                   justifyContent: 'center',
                   padding: 8,
                   zIndex: 50,
+                  maxHeight: Math.max(120, availableHeight - 80),
+                  overflowY: 'auto',
+                  alignItems: 'flex-start',
                 }}
               >
                 {reactionsOpen ? (
@@ -3023,7 +3029,7 @@ function Meet({
               </div>
             ) : null}
             {notice ? <NoticeToast text={typeof notice === 'string' ? notice : notice.auto ? translate('{0} Turn it on with the camera button below.', cameraProblem(notice.camera)) : cameraProblem(notice.camera)} /> : null}
-            {compact && activity ? null : (
+            {!showControls ? null : (
             <ControlBar
               joinedAt={joinedAt}
               compact={compact}

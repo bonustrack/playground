@@ -32,7 +32,7 @@ function CharacterPicker({ session, narrow }: { session: Session; narrow: boolea
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{translate('Your character')}</span>
-      <div role="radiogroup" aria-label={translate('Character')} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 8 : 10 }}>
+      <div role="radiogroup" aria-label={translate('Character')} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: narrow ? 8 : 10 }}>
         {CHARACTERS.map((character) => {
           const selected = chosen === character.id;
           return (
@@ -47,12 +47,15 @@ function CharacterPicker({ session, narrow }: { session: Session; narrow: boolea
               }}
               style={{
                 display: 'flex',
+                flexDirection: narrow ? 'column' : 'row',
+                minWidth: 0,
+                overflowWrap: 'anywhere',
                 alignItems: 'center',
                 gap: narrow ? 10 : 16,
                 padding: narrow ? 10 : 12,
                 borderRadius: 16,
                 cursor: 'pointer',
-                textAlign: 'left',
+                textAlign: narrow ? 'center' : 'left',
                 backgroundColor: look.palette.inputBg,
                 border: `2px solid ${selected ? look.palette.link : 'transparent'}`,
               }}

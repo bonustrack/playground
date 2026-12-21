@@ -235,13 +235,14 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
   const stayed = minutes < 1 ? translate('less than a minute') : minutes === 1 ? translate('1 minute') : translate('{0} minutes', minutes);
   return (
     <div
+      className="pg-left"
       style={{
         position: 'fixed',
         inset: 0,
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'safe center',
         justifyContent: 'center',
-        padding: 16,
+        overflowY: 'auto',
         backgroundColor: scheme === 'dark' ? '#111113' : '#eef0f3',
       }}
     >
