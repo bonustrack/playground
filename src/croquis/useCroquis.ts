@@ -31,6 +31,7 @@ import {
   newSalt,
   nextTurn,
   pattern,
+  puzzleLetters,
   readGame,
   readMembers,
   readScore,
@@ -732,6 +733,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     const word = mySecret.w;
     const total = hintCount(word);
     if (total === 0) return;
+    const letters = puzzleLetters(word);
     if (hintOrderRef.current?.key !== turnKey) hintOrderRef.current = { key: turnKey, slots: shuffled(letterSlots(word)) };
     const tick = (): void => {
       const start = drawStartRef.current;
@@ -742,7 +744,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
       if (due <= shown) return;
       const slot = hintOrderRef.current?.slots.find((index) => !(String(index) in sheet.k));
       if (slot === undefined) return;
-      publishSheet({ ...sheet, k: { ...sheet.k, [String(slot)]: word[slot] ?? '' } });
+      publishSheet({ ...sheet, k: { ...sheet.k, [String(slot)]: letters[slot] ?? '' } });
     };
     const timer = window.setInterval(tick, 400);
     return () => {

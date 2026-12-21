@@ -450,14 +450,18 @@ export function isClose(guess: string, word: string): boolean {
   return said.map(primary).some((part) => answerParts.includes(part));
 }
 
+export function puzzleLetters(word: string): string[] {
+  return Array.from(word.normalize('NFC').replaceAll('œ', 'oe').replaceAll('Œ', 'OE').replaceAll('æ', 'ae').replaceAll('Æ', 'AE'));
+}
+
 export function pattern(word: string): string {
-  return Array.from(word)
+  return puzzleLetters(word)
     .map((char) => (/[\p{L}\p{N}]/u.test(char) ? '_' : char === ' ' ? ' ' : char))
     .join('');
 }
 
 export function letterSlots(word: string): number[] {
-  return Array.from(word).flatMap((char, index) => (/[\p{L}\p{N}]/u.test(char) ? [index] : []));
+  return puzzleLetters(word).flatMap((char, index) => (/[\p{L}\p{N}]/u.test(char) ? [index] : []));
 }
 
 export function hintCount(word: string): number {

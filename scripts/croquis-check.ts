@@ -1,4 +1,15 @@
-import { drawerPoints, guessPoints, judge, readSheet, sheetValue, teamReward, type Turn } from '../src/croquis/rules';
+import {
+  drawerPoints,
+  guessPoints,
+  judge,
+  letterSlots,
+  pattern,
+  puzzleLetters,
+  readSheet,
+  sheetValue,
+  teamReward,
+  type Turn,
+} from '../src/croquis/rules';
 import { allWords } from '../src/croquis/words';
 
 function check(condition: unknown, message: string): asserts condition {
@@ -12,6 +23,15 @@ for (const word of allWords('fr')) {
 check(judge('ECRIRE', 'écrire') === 'ok', 'Uppercase unaccented guess');
 check(judge('ecrire', 'écrire') === 'ok', 'Unaccented guess');
 check(judge('coeur', 'cœur') === 'ok', 'Ligature');
+check(pattern('cœur') === '_____', 'Five blanks for cœur');
+check(pattern('Œuf à la coque') === '____ _ __ _____', 'Uppercase ligature and accents');
+const letters = puzzleLetters('cœur');
+check(
+  letterSlots('cœur')
+    .map((index) => letters[index])
+    .join('') === 'coeur',
+  'Hint positions for cœur',
+);
 check(judge('voiture', 'écrire') !== 'ok', 'Unrelated word accepted');
 
 const turn: Turn = {
