@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { JsonValue } from '../activities/types';
 import { isDeckKey, isDeckValue, PLAIN_DECK } from '../poker/crypto';
 import type { BotLevel } from './bots';
@@ -15,7 +16,7 @@ export const PLAIN: readonly string[] = DECK.map((card) => PLAIN_DECK[card] ?? '
 
 export type Level = 'easy' | 'normal' | 'hard';
 export const LEVELS: readonly Level[] = ['easy', 'normal', 'hard'];
-export const LEVEL_NAMES: Record<Level, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+export const LEVEL_NAMES: Record<Level, string> = { get easy() { return translate('Easy'); }, get normal() { return translate('Normal'); }, get hard() { return translate('Hard'); } };
 export const BOT_LEVEL: Record<Level, BotLevel> = { easy: 1, normal: 2, hard: 3 };
 export const TIMER_CHOICES = [20, 30, 45, 60] as const;
 

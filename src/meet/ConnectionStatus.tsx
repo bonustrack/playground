@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowRotateClockwise } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateClockwise';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
@@ -56,7 +57,7 @@ function plural(count: number, one: string, many: string): string {
 }
 
 function isAre(people: readonly StatusPerson[]): string {
-  return people.length === 1 ? 'is' : 'are';
+  return people.length === 1 ? translate('is') : translate('are');
 }
 
 function clockSkewed(status: ConnectionStatus): boolean {
@@ -72,19 +73,19 @@ function cannotCall(status: ConnectionStatus, support: SupportResult): boolean {
 }
 
 function connectHint(status: ConnectionStatus, details: SupportDetails): string {
-  if (details.brave) return `Turn off your VPN, or ${BRAVE_SETTING}. You can also try another network.`;
-  if (status.localBlock) return 'Your browser or network is blocking it. Turn off your VPN or privacy extensions, or try another network.';
-  return `Try turning off your VPN or switching networks. If the other person uses Brave, they can ${BRAVE_SETTING}.`;
+  if (details.brave) return translate('Turn off your VPN, or {0}. You can also try another network.', BRAVE_SETTING);
+  if (status.localBlock) return translate('Your browser or network is blocking it. Turn off your VPN or privacy extensions, or try another network.');
+  return translate('Try turning off your VPN or switching networks. If the other person uses Brave, they can {0}.', BRAVE_SETTING);
 }
 
 function blockedWindowNotice(details: SupportDetails): Notice {
   return {
     tone: 'danger',
     icon: IconExclamationTriangle,
-    title: "This window can't make calls",
+    title: translate("This window can't make calls"),
     body: details.brave
-      ? "Private windows with Tor can't make calls. Open the link in a normal Brave window."
-      : 'Calls are turned off in this window, for example in a private window with Tor or by an extension. Open the link in a normal window or another browser.',
+      ? translate("Private windows with Tor can't make calls. Open the link in a normal Brave window.")
+      : translate('Calls are turned off in this window, for example in a private window with Tor or by an extension. Open the link in a normal window or another browser.'),
     actions: ['copy-link'],
   };
 }
@@ -95,18 +96,18 @@ function supportNotice(support: SupportResult): Notice | null {
     return {
       tone: 'danger',
       icon: IconExclamationTriangle,
-      title: 'Open the secure link',
-      body: 'Calls only work on pages whose address starts with https://. Open the link that way and try again.',
+      title: translate('Open the secure link'),
+      body: translate('Calls only work on pages whose address starts with https://. Open the link that way and try again.'),
       actions: [],
     };
   }
   if (problem === 'in-app') {
-    const target = details.platform === 'ios' ? 'Safari' : details.platform === 'android' ? 'Chrome' : 'your browser';
+    const target = details.platform === 'ios' ? 'Safari' : details.platform === 'android' ? 'Chrome' : translate('your browser');
     return {
       tone: 'warning',
       icon: IconGlobe,
-      title: `Open this link in ${target}`,
-      body: `Calls ${details.webrtc === 'ok' ? 'often ' : ''}don't work inside ${details.inApp ?? 'this app'}. Copy the link, then paste it in ${target}.`,
+      title: translate('Open this link in {0}', target),
+      body: translate("Calls {0}don't work inside {1}. Copy the link, then paste it in {2}.", details.webrtc === 'ok' ? translate('often ') : '', details.inApp ?? translate('this app'), target),
       actions: ['copy-link'],
     };
   }
@@ -114,11 +115,11 @@ function supportNotice(support: SupportResult): Notice | null {
     return {
       tone: 'danger',
       icon: IconExclamationTriangle,
-      title: 'Your browser needs an update',
+      title: translate('Your browser needs an update'),
       body:
         details.platform === 'ios'
-          ? 'Calls need a newer version of iOS. Update your iPhone or iPad in Settings, then open the link again.'
-          : `This version of ${details.browser === 'unknown' ? 'your browser' : details.browser} is too old for calls. Update it, or open the link in another browser.`,
+          ? translate('Calls need a newer version of iOS. Update your iPhone or iPad in Settings, then open the link again.')
+          : translate('This version of {0} is too old for calls. Update it, or open the link in another browser.', details.browser === 'unknown' ? translate('your browser') : details.browser),
       actions: ['copy-link'],
     };
   }
@@ -128,37 +129,37 @@ function supportNotice(support: SupportResult): Notice | null {
 const OFFLINE_NOTICE: Notice = {
   tone: 'danger',
   icon: IconCloudOff,
-  title: "Can't reach the meeting network",
-  body: 'Check your internet connection. A VPN or a work or school network can also block it, so try turning off the VPN or switching networks.',
+  get title() { return translate("Can't reach the meeting network"); },
+  get body() { return translate('Check your internet connection. A VPN or a work or school network can also block it, so try turning off the VPN or switching networks.'); },
   actions: ['retry'],
 };
 
 const CLOCK_NOTICE: Notice = {
   tone: 'warning',
   icon: IconClockAlert,
-  title: 'Your device clock looks wrong',
-  body: "Calls can't connect until it's right. Turn on automatic date and time in your settings, then try again.",
+  get title() { return translate('Your device clock looks wrong'); },
+  get body() { return translate("Calls can't connect until it's right. Turn on automatic date and time in your settings, then try again."); },
   actions: ['retry', 'copy-details'],
 };
 
 const UPDATED_NOTICE: Notice = {
   tone: 'warning',
   icon: IconArrowRotateClockwise,
-  title: 'Playground was updated',
-  body: 'Reload the page to get the new version.',
+  get title() { return translate('Playground was updated'); },
+  get body() { return translate('Reload the page to get the new version.'); },
   actions: ['reload'],
 };
 
 const JOIN_FAILED_NOTICE: Notice = {
   tone: 'danger',
   icon: IconExclamationTriangle,
-  title: 'Something went wrong joining the call',
-  body: 'Try again. If it keeps happening, copy the connection details and send them to the person who invited you.',
+  get title() { return translate('Something went wrong joining the call'); },
+  get body() { return translate('Try again. If it keeps happening, copy the connection details and send them to the person who invited you.'); },
   actions: ['retry', 'copy-details'],
 };
 
 function connectingText(count: number): string {
-  return count <= 1 ? 'Connecting to someone…' : `Connecting to ${count} people…`;
+  return count <= 1 ? translate('Connecting to someone…') : translate('Connecting to {0} people…', count);
 }
 
 function failedNotice(status: ConnectionStatus, details: SupportDetails, title: string): Notice {
@@ -170,7 +171,7 @@ function localBlockNotice(status: ConnectionStatus, details: SupportDetails): No
   return failedNotice(
     status,
     details,
-    status.localBlock === 'no-candidates' ? 'Your browser is blocking calls' : 'Your network may block calls',
+    status.localBlock === 'no-candidates' ? translate('Your browser is blocking calls') : translate('Your network may block calls'),
   );
 }
 
@@ -183,8 +184,8 @@ function lobbyNotice(status: ConnectionStatus, support: SupportResult, known: bo
   if (status.updated) return UPDATED_NOTICE;
   if (status.peersFailed > 0) {
     const title = known
-      ? `Can't connect to ${plural(status.peersFailed, '1 more person', 'more people')}`
-      : "Someone is here, but your networks can't connect";
+      ? translate("Can't connect to {0}", plural(status.peersFailed, translate('1 more person'), translate('more people')))
+      : translate("Someone is here, but your networks can't connect");
     return failedNotice(status, support.details, title);
   }
   return localBlockNotice(status, support.details);
@@ -196,44 +197,44 @@ function lobbyRow(status: ConnectionStatus, support: SupportResult, people: read
   if (people.length > 0 || waiting.length > 0) {
     const extra =
       people.length > 0 && waiting.length > 0
-        ? `${listNames(waiting)} ${isAre(waiting)} waiting too`
+        ? translate('{0} {1} waiting too', listNames(waiting), isAre(waiting))
         : status.phase === 'offline'
-          ? 'Reconnecting to the meeting network…'
+          ? translate('Reconnecting to the meeting network…')
           : status.peersConnecting > 0
-            ? 'Connecting to someone else…'
+            ? translate('Connecting to someone else…')
             : null;
     return people.length > 0
-      ? { kind: 'people', people, text: `${listNames(people)} ${isAre(people)} in the call`, extra }
-      : { kind: 'people', people: waiting, text: `${listNames(waiting)} ${isAre(waiting)} waiting too`, extra };
+      ? { kind: 'people', people, text: translate('{0} {1} in the call', listNames(people), isAre(people)), extra }
+      : { kind: 'people', people: waiting, text: translate('{0} {1} waiting too', listNames(waiting), isAre(waiting)), extra };
   }
   if (status.phase === 'offline' || status.phase === 'failed' || status.peersFailed > 0) return null;
-  if (status.phase === 'connected') return { kind: 'placeholder', text: 'Someone is here. Connecting…', connecting: true };
+  if (status.phase === 'connected') return { kind: 'placeholder', text: translate('Someone is here. Connecting…'), connecting: true };
   if (status.peersConnecting > 0) {
     return browserBlocked(status)
-      ? { kind: 'note', text: 'Someone is here', dashed: false }
-      : { kind: 'placeholder', text: 'Someone is here. Connecting…', connecting: true };
+      ? { kind: 'note', text: translate('Someone is here'), dashed: false }
+      : { kind: 'placeholder', text: translate('Someone is here. Connecting…'), connecting: true };
   }
-  if (status.phase === 'alone') return clockSkewed(status) ? null : { kind: 'note', text: 'No one else is here yet', dashed: true };
-  return { kind: 'placeholder', text: 'Looking for people…' };
+  if (status.phase === 'alone') return clockSkewed(status) ? null : { kind: 'note', text: translate('No one else is here yet'), dashed: true };
+  return { kind: 'placeholder', text: translate('Looking for people…') };
 }
 
 function pillView(status: ConnectionStatus, support: SupportResult, others: number): PillView | null {
   if (cannotCall(status, support)) return noticePill(supportNotice(support) ?? blockedWindowNotice(support.details));
   if (status.phase === 'offline')
-    return others > 0 ? { tone: 'progress', text: 'Reconnecting…', short: 'Reconnecting…', notice: null } : noticePill(OFFLINE_NOTICE);
+    return others > 0 ? { tone: 'progress', text: translate('Reconnecting…'), short: translate('Reconnecting…'), notice: null } : noticePill(OFFLINE_NOTICE);
   if (status.phase === 'failed') return noticePill(JOIN_FAILED_NOTICE);
   if (clockSkewed(status)) return noticePill(CLOCK_NOTICE);
   if (status.reconnecting.length > 0) {
-    return { tone: 'progress', text: `Reconnecting to ${listNames(status.reconnecting)}…`, short: 'Reconnecting…', notice: null };
+    return { tone: 'progress', text: translate('Reconnecting to {0}…', listNames(status.reconnecting)), short: translate('Reconnecting…'), notice: null };
   }
   if (status.peersFailed > 0) {
-    return noticePill(failedNotice(status, support.details, `Can't connect to ${plural(status.peersFailed, 'someone', 'people')}`));
+    return noticePill(failedNotice(status, support.details, translate("Can't connect to {0}", plural(status.peersFailed, 'someone', 'people'))));
   }
   if (others === 0 && status.updated) return noticePill(UPDATED_NOTICE);
   const blocked = others === 0 ? localBlockNotice(status, support.details) : null;
   if (blocked) return noticePill(blocked);
   if (status.peersConnecting > 0)
-    return { tone: 'progress', text: connectingText(status.peersConnecting), short: 'Connecting…', notice: null };
+    return { tone: 'progress', text: connectingText(status.peersConnecting), short: translate('Connecting…'), notice: null };
   return null;
 }
 
@@ -283,6 +284,7 @@ function NoticeCard({
   onRetry = reload,
   showTitle = !inPill,
 }: NoticeActionsProps & { notice: Notice; inPill: boolean; showTitle?: boolean }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const color = useToneColor(notice.tone);
   const details = useCopied(onCopyDetails);
@@ -302,7 +304,7 @@ function NoticeCard({
               color={linkCopied ? palette.success : palette.link}
             />
           }
-          label={linkCopied ? 'Invite link copied' : 'Copy the invite link'}
+          label={linkCopied ? translate('Invite link copied') : translate('Copy the invite link')}
           onPress={onCopyLink}
         />,
       ];
@@ -322,14 +324,14 @@ function NoticeCard({
               color={details.copied ? palette.success : palette.link}
             />
           }
-          label={details.copied ? 'Connection details copied' : 'Copy connection details'}
+          label={details.copied ? translate('Connection details copied') : translate('Copy connection details')}
           onPress={details.onCopy}
         />,
       ];
     }
     if (action === 'retry')
-      return [<Button key={action} size="sm" variant="outline" color="secondary" pill label="Try again" onPress={onRetry} />];
-    if (action === 'reload') return [<Button key={action} size="sm" variant="primary" pill label="Reload" onPress={reload} />];
+      return [<Button key={action} size="sm" variant="outline" color="secondary" pill label={translate('Try again')} onPress={onRetry} />];
+    if (action === 'reload') return [<Button key={action} size="sm" variant="primary" pill label={translate('Reload')} onPress={reload} />];
     return [];
   });
   return (
@@ -363,6 +365,7 @@ function NoticeCard({
 }
 
 function RowView({ row }: { row: LobbyRow }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const line = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 36 } as const;
   const text = (value: string, color: string): React.ReactElement => (
@@ -370,7 +373,7 @@ function RowView({ row }: { row: LobbyRow }): React.ReactElement {
   );
   if (row.kind === 'placeholder') {
     return (
-      <div role="status" aria-label="Checking who is in the call" style={line}>
+      <div role="status" aria-label={translate('Checking who is in the call')} style={line}>
         <div className="pg-skeleton" style={{ width: 32, height: 32, flex: 'none', borderRadius: 999, backgroundColor: palette.border }} />
         {text(row.text, palette.sub)}
       </div>
@@ -378,7 +381,7 @@ function RowView({ row }: { row: LobbyRow }): React.ReactElement {
   }
   if (row.kind === 'note') {
     return (
-      <div role="status" aria-label="Who is in the call" style={line}>
+      <div role="status" aria-label={translate('Who is in the call')} style={line}>
         <div
           style={{
             width: 32,
@@ -395,7 +398,7 @@ function RowView({ row }: { row: LobbyRow }): React.ReactElement {
     );
   }
   return (
-    <div role="status" aria-label="Who is in the call" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <div role="status" aria-label={translate('Who is in the call')} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <div style={line}>
         <AvatarStack people={row.people} size={32} />
         {text(row.text, palette.link)}
@@ -461,7 +464,7 @@ export function LobbyStatus({ status, support, people, ...actions }: LobbyStatus
                 color={linkCopied ? palette.success : palette.sub}
               />
             }
-            label={linkCopied ? 'Invite link copied' : 'Copy the invite link'}
+            label={linkCopied ? translate('Invite link copied') : translate('Copy the invite link')}
             onPress={onCopyLink}
             style={{ paddingHorizontal: 0 }}
           />
@@ -485,6 +488,7 @@ function PillIndicator({ view }: { view: PillView }): React.ReactElement {
 }
 
 function PillBody({ view, compact, ...actions }: NoticeActionsProps & { view: PillView; compact: boolean }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [open, setOpen] = useState(false);
   const { notice } = view;
@@ -528,7 +532,7 @@ function PillBody({ view, compact, ...actions }: NoticeActionsProps & { view: Pi
         <button
           type="button"
           aria-expanded={open}
-          aria-label={`${view.text}. ${open ? 'Hide' : 'Show'} what to do`}
+          aria-label={translate('{0}. {1} what to do', view.text, open ? translate('Hide') : translate('Show'))}
           onClick={() => {
             setOpen((value) => !value);
           }}
@@ -569,6 +573,7 @@ export const ConnectionPill = memo(function ConnectionPill({
   placement = 'float',
   ...actions
 }: ConnectionPillProps): React.ReactElement | null {
+  useLanguage();
   const view = pillView(status, support, others);
   if (!view) return null;
   if (placement !== 'float') {
@@ -576,7 +581,7 @@ export const ConnectionPill = memo(function ConnectionPill({
       <div
         role="status"
         aria-live="polite"
-        aria-label="Connection"
+        aria-label={translate('Connection')}
         style={placement === 'row' ? { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 } : { display: 'contents' }}
       >
         <PillBody key={view.text} view={view} compact={placement === 'contents'} {...actions} />
@@ -587,7 +592,7 @@ export const ConnectionPill = memo(function ConnectionPill({
     <div
       role="status"
       aria-live="polite"
-      aria-label="Connection"
+      aria-label={translate('Connection')}
       style={{
         position: 'absolute',
         top,

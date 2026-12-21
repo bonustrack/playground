@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowUndoUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUndoUp';
 import { IconChevronDoubleLeft } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronDoubleLeft';
 import { IconChevronDoubleRight } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronDoubleRight';
@@ -93,13 +94,14 @@ export interface GamePanelProps {
 
 export function rematchLabel(game: Game, role: Role | null): string {
   if (!role) return '';
-  if (role.bot) return 'Play again';
-  if (game.rematch && game.rematch.by !== role.side) return 'Accept rematch';
-  if (game.rematch?.by === role.side) return 'Rematch offered';
-  return 'Rematch';
+  if (role.bot) return translate('Play again');
+  if (game.rematch && game.rematch.by !== role.side) return translate('Accept rematch');
+  if (game.rematch?.by === role.side) return translate('Rematch offered');
+  return translate('Rematch');
 }
 
 export function GameActions({ game, controller, meId, compact, onHint, hint, hintLoading, onToast }: GamePanelProps): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   const role = roleIn(game, meId);
   const [confirming, setConfirming] = useState<'resign' | null>(null);
@@ -115,13 +117,13 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
   const hintsOn = role.bot && (record?.hints ?? false);
   if (confirming === 'resign') {
     return (
-      <Banner text="Resign this game?" tone="warn">
+      <Banner text={translate('Resign this game?')} tone="warn">
         <Button
           size="sm"
           variant="ghost"
           color="secondary"
           pill
-          label="Keep playing"
+          label={translate('Keep playing')}
           onPress={() => {
             setConfirming(null);
           }}
@@ -131,7 +133,7 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
           variant="solid"
           color="danger"
           pill
-          label="Resign"
+          label={translate('Resign')}
           onPress={() => {
             setConfirming(null);
             controller.resign(game);
@@ -144,8 +146,8 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
   if (length < 2)
     actions.push({
       key: 'abort',
-      label: 'Abort',
-      a11y: 'Abort the game',
+      label: translate('Abort'),
+      a11y: translate('Abort the game'),
       icon: IconCrossSmall,
       disabled: false,
       onPress: () => {
@@ -155,20 +157,20 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
   if (!role.bot)
     actions.push({
       key: 'draw',
-      label: drawDeclined ? 'Declined' : drawUsed ? 'Offered' : 'Draw',
-      a11y: drawDeclined ? 'Draw declined' : drawUsed ? 'Draw offered' : 'Offer a draw',
+      label: drawDeclined ? translate('Declined') : drawUsed ? translate('Offered') : translate('Draw'),
+      a11y: drawDeclined ? translate('Draw declined') : drawUsed ? translate('Draw offered') : translate('Offer a draw'),
       icon: IconHandshake,
       disabled: drawUsed || length < 2,
       onPress: () => {
         controller.offerDraw(game);
-        onToast('Draw offered');
+        onToast(translate('Draw offered'));
       },
     });
   if (!role.bot || hintsOn)
     actions.push({
       key: 'takeback',
-      label: takebackDeclined ? 'Declined' : takebackUsed && !role.bot ? 'Asked' : 'Undo',
-      a11y: takebackDeclined ? 'Takeback declined' : takebackUsed && !role.bot ? 'Takeback requested' : 'Ask to take back your last move',
+      label: takebackDeclined ? translate('Declined') : takebackUsed && !role.bot ? translate('Asked') : translate('Undo'),
+      a11y: takebackDeclined ? translate('Takeback declined') : takebackUsed && !role.bot ? translate('Takeback requested') : translate('Ask to take back your last move'),
       icon: IconArrowUndoUp,
       disabled: myMoves === 0 || (takebackUsed && !role.bot),
       onPress: () => {
@@ -178,8 +180,8 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
   if (hintsOn)
     actions.push({
       key: 'hint',
-      label: 'Hint',
-      a11y: 'Show a hint',
+      label: translate('Hint'),
+      a11y: translate('Show a hint'),
       icon: IconLightBulb,
       disabled: !myTurn || hintLoading,
       active: hint !== null,
@@ -187,8 +189,8 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
     });
   actions.push({
     key: 'resign',
-    label: 'Resign',
-    a11y: 'Resign',
+    label: translate('Resign'),
+    a11y: translate('Resign'),
     icon: IconFlag1,
     disabled: length < 2 && !role.bot,
     onPress: () => {
@@ -231,18 +233,19 @@ export function GameActions({ game, controller, meId, compact, onHint, hint, hin
 }
 
 export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelProps): React.ReactElement | null {
+  useLanguage();
   const role = roleIn(game, meId);
   const banners: React.ReactElement[] = [];
   const opponentSide = role ? other(role.side) : null;
   const opponentName = opponentSide ? playerName(game, opponentSide) : '';
   if (controller.reclaimable.some((item) => item.gid === game.gid)) {
     banners.push(
-      <Banner key="reclaim" text="You are playing this game in another tab." tone="warn">
+      <Banner key="reclaim" text={translate('You are playing this game in another tab.')} tone="warn">
         <Button
           size="sm"
           variant="primary"
           pill
-          label="Play here"
+          label={translate('Play here')}
           onPress={() => {
             controller.reclaim(game);
           }}
@@ -252,20 +255,20 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
   }
   if (game.status === 'live' && role?.bot && controller.engineError) {
     banners.push(
-      <Banner key="engine" text="The computer could not start on this device." tone="warn">
-        <Button size="sm" variant="primary" pill label="Try again" onPress={controller.retryBot} />
+      <Banner key="engine" text={translate('The computer could not start on this device.')} tone="warn">
+        <Button size="sm" variant="primary" pill label={translate('Try again')} onPress={controller.retryBot} />
       </Banner>,
     );
   }
   if (game.status === 'pending' && role) {
     banners.push(
-      <Banner key="pending" text={`Waiting for ${game.creator.vsName || 'your opponent'} to join`}>
+      <Banner key="pending" text={translate('Waiting for {0} to join', game.creator.vsName || translate('your opponent'))}>
         <Button
           size="sm"
           variant="ghost"
           color="secondary"
           pill
-          label="Cancel"
+          label={translate('Cancel')}
           onPress={() => {
             controller.abort(game);
           }}
@@ -277,21 +280,21 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
   if (deadline !== null) {
     banners.push(
       <Countdown key="first" since={deadline - FIRST_MOVE_MS} grace={FIRST_MOVE_MS}>
-        {(left) => (left > 0 && left <= FIRST_MOVE_MS - FIRST_MOVE_WARN_MS ? <Banner text={`Make your first move. The game aborts in ${Math.ceil(left / 1000)}s`} tone="warn" /> : null)}
+        {(left) => (left > 0 && left <= FIRST_MOVE_MS - FIRST_MOVE_WARN_MS ? <Banner text={translate('Make your first move. The game aborts in {0}s', Math.ceil(left / 1000))} tone="warn" /> : null)}
       </Countdown>,
     );
   }
   if (game.status === 'live' && role && game.drawOffer) {
-    if (game.drawOffer.by === role.side) banners.push(<Banner key="draw" text={`You offered a draw. Waiting for ${opponentName}`} />);
+    if (game.drawOffer.by === role.side) banners.push(<Banner key="draw" text={translate('You offered a draw. Waiting for {0}', opponentName)} />);
     else
       banners.push(
-        <Banner key="draw" text={`${opponentName} offers a draw`} tone="good">
+        <Banner key="draw" text={translate('{0} offers a draw', opponentName)} tone="good">
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             pill
-            label="Decline"
+            label={translate('Decline')}
             onPress={() => {
               controller.answerDraw(game, false);
             }}
@@ -300,8 +303,8 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
             size="sm"
             variant="primary"
             pill
-            label="Accept"
-            accessibility={{ label: 'Accept the draw' }}
+            label={translate('Accept')}
+            accessibility={{ label: translate('Accept the draw') }}
             onPress={() => {
               controller.answerDraw(game, true);
             }}
@@ -309,18 +312,18 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
         </Banner>,
       );
   }
-  if (role && game.drawDeclined?.by === opponentSide) banners.push(<Banner key="draw-no" text={`${opponentName} declined the draw`} />);
+  if (role && game.drawDeclined?.by === opponentSide) banners.push(<Banner key="draw-no" text={translate('{0} declined the draw', opponentName)} />);
   if (game.status === 'live' && role && game.takeback) {
-    if (game.takeback.by === role.side) banners.push(<Banner key="takeback" text={`You asked to take back. Waiting for ${opponentName}`} />);
+    if (game.takeback.by === role.side) banners.push(<Banner key="takeback" text={translate('You asked to take back. Waiting for {0}', opponentName)} />);
     else
       banners.push(
-        <Banner key="takeback" text={`${opponentName} asks to take back their last move`} tone="good">
+        <Banner key="takeback" text={translate('{0} asks to take back their last move', opponentName)} tone="good">
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             pill
-            label="Decline"
+            label={translate('Decline')}
             onPress={() => {
               controller.answerTakeback(game, false);
             }}
@@ -329,8 +332,8 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
             size="sm"
             variant="primary"
             pill
-            label="Accept"
-            accessibility={{ label: 'Accept the takeback' }}
+            label={translate('Accept')}
+            accessibility={{ label: translate('Accept the takeback') }}
             onPress={() => {
               controller.answerTakeback(game, true);
             }}
@@ -338,15 +341,15 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
         </Banner>,
       );
   }
-  if (role && game.takebackDeclined?.by === opponentSide) banners.push(<Banner key="takeback-no" text={`${opponentName} declined the takeback`} />);
+  if (role && game.takebackDeclined?.by === opponentSide) banners.push(<Banner key="takeback-no" text={translate('{0} declined the takeback', opponentName)} />);
   const away = role && game.status === 'live' ? controller.away(game) : null;
   if (away) {
-    const what = away.left ? `${opponentName} left the call` : `${opponentName} closed Chess`;
+    const what = away.left ? translate('{0} left the call', opponentName) : translate('{0} closed Chess', opponentName);
     banners.push(
       <Countdown key="gone" since={away.since} grace={GONE_GRACE_MS}>
         {(left) =>
           left > 0 ? (
-            <Banner text={`${what}. You can claim the win in ${Math.ceil(left / 1000)}s if they do not come back`} tone="warn" />
+            <Banner text={translate('{0}. You can claim the win in {1}s if they do not come back', what, Math.ceil(left / 1000))} tone="warn" />
           ) : (
             <Banner text={what} tone="warn">
               <Button
@@ -354,8 +357,8 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
                 variant="ghost"
                 color="secondary"
                 pill
-                label="Draw"
-                accessibility={{ label: 'Call it a draw' }}
+                label={translate('Draw')}
+                accessibility={{ label: translate('Call it a draw') }}
                 onPress={() => {
                   controller.claim(game, 'gonedraw');
                 }}
@@ -364,7 +367,7 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
                 size="sm"
                 variant="primary"
                 pill
-                label="Claim win"
+                label={translate('Claim win')}
                 onPress={() => {
                   controller.claim(game, 'gone');
                 }}
@@ -376,16 +379,16 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
     );
   }
   if (game.status === 'over' && role && !role.bot && game.rematch) {
-    if (game.rematch.by === role.side) banners.push(<Banner key="rematch" text={`Rematch offered. Waiting for ${opponentName}`} />);
+    if (game.rematch.by === role.side) banners.push(<Banner key="rematch" text={translate('Rematch offered. Waiting for {0}', opponentName)} />);
     else
       banners.push(
-        <Banner key="rematch" text={`${opponentName} wants a rematch`} tone="good">
+        <Banner key="rematch" text={translate('{0} wants a rematch', opponentName)} tone="good">
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             pill
-            label="Decline"
+            label={translate('Decline')}
             onPress={() => {
               controller.answerRematch(game, false);
             }}
@@ -394,8 +397,8 @@ export function GameBanners({ game, controller, meId, onOpenGame }: GamePanelPro
             size="sm"
             variant="primary"
             pill
-            label="Accept"
-            accessibility={{ label: 'Accept the rematch' }}
+            label={translate('Accept')}
+            accessibility={{ label: translate('Accept the rematch') }}
             onPress={() => {
               const gid = controller.answerRematch(game, true);
               if (gid) onOpenGame(gid);
@@ -413,11 +416,12 @@ function rematchHandler(game: Game, controller: ChessController, onOpenGame: (gi
     const accepting = game.rematch !== null;
     const gid = controller.offerRematch(game);
     if (gid) onOpenGame(gid);
-    else if (!accepting) onToast('Rematch offered');
+    else if (!accepting) onToast(translate('Rematch offered'));
   };
 }
 
 export function ResultCard(props: GamePanelProps & { role: Role | null }): React.ReactElement | null {
+  useLanguage();
   const { game, controller, role, onReview, onNewGame, onOpenGame, onToast } = props;
   const palette = useKitPalette();
   const rematch = rematchHandler(game, controller, onOpenGame, onToast);
@@ -436,7 +440,7 @@ export function ResultCard(props: GamePanelProps & { role: Role | null }): React
           variant="primary"
           pill
           block
-          label="Game review"
+          label={translate('Game review')}
           iconStart={<Glyph icon={IconTelescope} size={ICON_SIZE} color={palette.bg} />}
           onPress={onReview}
         />
@@ -457,7 +461,7 @@ export function ResultCard(props: GamePanelProps & { role: Role | null }): React
           </div>
         ) : null}
         <div style={{ flex: 1, display: 'flex' }}>
-          <Button size="md" variant="outline" color="secondary" pill block label="New game" onPress={onNewGame} />
+          <Button size="md" variant="outline" color="secondary" pill block label={translate('New game')} onPress={onNewGame} />
         </div>
       </div>
     </div>
@@ -465,21 +469,22 @@ export function ResultCard(props: GamePanelProps & { role: Role | null }): React
 }
 
 export function PgnTools({ game, fen, onToast }: { game: Game; fen: string; onToast: (text: string) => void }): React.ReactElement {
+  useLanguage();
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       <IconButton
         icon={IconSquareBehindSquare1}
-        label="Copy PGN"
+        label={translate('Copy PGN')}
         size="sm"
         onPress={() => {
           void copyText(gamePgn(game)).then((ok) => {
-            onToast(ok ? 'PGN copied' : 'Could not copy');
+            onToast(ok ? translate('PGN copied') : translate('Could not copy'));
           });
         }}
       />
       <IconButton
         icon={IconFileDownload}
-        label="Download PGN"
+        label={translate('Download PGN')}
         size="sm"
         onPress={() => {
           downloadText(fileName(game), gamePgn(game));
@@ -488,10 +493,10 @@ export function PgnTools({ game, fen, onToast }: { game: Game; fen: string; onTo
       <button
         type="button"
         className="pg-chess-row"
-        aria-label="Copy FEN of this position"
+        aria-label={translate('Copy FEN of this position')}
         onClick={() => {
           void copyText(fen).then((ok) => {
-            onToast(ok ? 'FEN copied' : 'Could not copy');
+            onToast(ok ? translate('FEN copied') : translate('Could not copy'));
           });
         }}
         style={{ height: 32, padding: '0 10px', border: 'none', borderRadius: 999, backgroundColor: 'transparent', cursor: 'pointer' }}
@@ -518,12 +523,13 @@ export function NavButtons({
   onSelect: (ply: number) => void;
   extra?: React.ReactNode;
 }): React.ReactElement {
+  useLanguage();
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         <IconButton
           icon={IconChevronDoubleLeft}
-          label="First move"
+          label={translate('First move')}
           disabled={viewPly === 0}
           onPress={() => {
             onSelect(0);
@@ -531,7 +537,7 @@ export function NavButtons({
         />
         <IconButton
           icon={IconChevronLeft}
-          label="Previous move"
+          label={translate('Previous move')}
           disabled={viewPly === 0}
           onPress={() => {
             onSelect(Math.max(0, viewPly - 1));
@@ -539,7 +545,7 @@ export function NavButtons({
         />
         <IconButton
           icon={IconChevronRight}
-          label="Next move"
+          label={translate('Next move')}
           disabled={viewPly >= total}
           onPress={() => {
             onSelect(Math.min(total, viewPly + 1));
@@ -547,7 +553,7 @@ export function NavButtons({
         />
         <IconButton
           icon={IconChevronDoubleRight}
-          label="Last move"
+          label={translate('Last move')}
           disabled={viewPly >= total}
           onPress={() => {
             onSelect(total);
@@ -560,16 +566,17 @@ export function NavButtons({
 }
 
 export function GameHeader({ game, watchers }: { game: Game; watchers: number }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
-  const category = game.bot ? 'Computer' : tcCategory(game.tc) === 'Unlimited' ? 'Casual' : tcCategory(game.tc);
+  const category = game.bot ? translate('Computer') : tcCategory(game.tc) === 'Unlimited' ? translate('Casual') : translate(tcCategory(game.tc));
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 28 }}>
       <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {game.bot ? `${category} · Level ${game.bot.level}` : `${category} · ${tcLabel(game.tc)}`}
+        {game.bot ? translate('{0} · Level {1}', category, game.bot.level) : `${category} · ${tcLabel(game.tc)}`}
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {watchers > 0 ? <Pill text={`${watchers} watching`} /> : null}
-        {game.status === 'live' ? <Pill text="Live" tone="live" /> : game.status === 'pending' ? <Pill text="Starting" tone="warn" /> : <Pill text="Finished" />}
+        {watchers > 0 ? <Pill text={translate('{0} watching', watchers)} /> : null}
+        {game.status === 'live' ? <Pill text={translate('Live')} tone="live" /> : game.status === 'pending' ? <Pill text={translate('Starting')} tone="warn" /> : <Pill text={translate('Finished')} />}
       </div>
     </div>
   );
@@ -590,6 +597,7 @@ export function GameOverModal({
   onRematch: () => void;
   onNewGame: () => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const role = roleIn(game, meId);
   const result = game.result;
@@ -667,7 +675,7 @@ export function GameOverModal({
         }}
       >
         <div style={{ position: 'absolute', top: 8, right: 8 }}>
-          <IconButton icon={IconCrossSmall} label="Close" size="sm" onPress={onClose} tip={false} />
+          <IconButton icon={IconCrossSmall} label={translate('Close')} size="sm" onPress={onClose} tip={false} />
         </div>
         <div style={{ fontFamily: fontName.head, fontSize: 24, color: palette.link, padding: '0 28px' }}>{resultTitle(game, role?.side ?? null)}</div>
         <div style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub, marginTop: 2 }}>{resultReason(game, role?.side ?? null)}</div>
@@ -676,7 +684,7 @@ export function GameOverModal({
             const record = game[side];
             return (
               <div key={side} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                {index === 1 ? <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.sub }}>vs</span> : null}
+                {index === 1 ? <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.sub }}>{translate('vs')}</span> : null}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, width: 88 }}>
                   <div style={{ borderRadius: 999, outline: result?.winner === side ? '3px solid #7fa650' : 'none', outlineOffset: 2 }}>
                     <PersonAvatar
@@ -705,7 +713,7 @@ export function GameOverModal({
               variant="primary"
               pill
               block
-              label="Game review"
+              label={translate('Game review')}
               iconStart={<Glyph icon={IconTelescope} size={ICON_SIZE} color={palette.bg} />}
               onPress={onReview}
             />
@@ -727,7 +735,7 @@ export function GameOverModal({
             </div>
           ) : null}
           <div data-autofocus={showReview || role ? undefined : true} style={{ flex: 1, display: 'flex' }}>
-            <Button size="md" variant="outline" color="secondary" pill block label="New game" onPress={onNewGame} />
+            <Button size="md" variant="outline" color="secondary" pill block label={translate('New game')} onPress={onNewGame} />
           </div>
         </div>
       </div>
@@ -736,6 +744,7 @@ export function GameOverModal({
 }
 
 export function GamePanel(props: GamePanelProps & { fen: string }): React.ReactElement {
+  useLanguage();
   const { game, viewPly, compact, classes, onSelectPly, onToast, fen } = props;
   const palette = useKitPalette();
   const role = roleIn(game, props.meId);
@@ -753,7 +762,7 @@ export function GamePanel(props: GamePanelProps & { fen: string }): React.ReactE
       <GameActions key={`${game.gid}:${game.status}`} {...props} />
       {game.status === 'live' && !role ? (
         <div style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub, lineHeight: '20px' }}>
-          You are watching {playerName(game, 'w')} (white) against {playerName(game, 'b')} (black).
+          {translate('You are watching')} {playerName(game, 'w')} {translate('(white) against')} {playerName(game, 'b')} {translate('(black).')}
         </div>
       ) : null}
     </div>

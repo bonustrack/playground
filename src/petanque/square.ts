@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import {
   BackSide,
   BufferAttribute,
@@ -40,7 +41,7 @@ export type Textures = Record<keyof typeof paths, Texture> & { geometry: ArrayBu
 
 export async function load(name: string, data = false, repeat = false): Promise<Texture> {
   const response = await fetch('./petanque/court/' + name + '.webp?v=place2');
-  if (!response.ok) throw new Error('Missing court texture');
+  if (!response.ok) throw new Error(translate('Missing court texture'));
   const bitmap = await createImageBitmap(await response.blob(), {
     imageOrientation: 'flipY',
     premultiplyAlpha: 'none',
@@ -85,9 +86,9 @@ export async function loadTextures(phone: boolean, progress: (done: number, tota
   const update = (): void => progress(++done, keys.length + 2);
   const model = async (): Promise<void> => {
     const response = await fetch('./petanque/court/place.bin?v=place2');
-    if (!response.ok || !response.body) throw new Error('Square unavailable');
+    if (!response.ok || !response.body) throw new Error(translate('Square unavailable'));
     textures.geometry = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    if (!textures.geometry.byteLength || textures.geometry.byteLength % 80) throw new Error('Invalid square');
+    if (!textures.geometry.byteLength || textures.geometry.byteLength % 80) throw new Error(translate('Invalid square'));
     update();
   };
   const results = await Promise.allSettled([
@@ -99,7 +100,7 @@ export async function loadTextures(phone: boolean, progress: (done: number, tota
   ]);
   if (results.some((r) => r.status === 'rejected')) {
     releaseTextures(textures);
-    throw new Error('Court assets unavailable');
+    throw new Error(translate('Court assets unavailable'));
   }
   textures.canopy.generateMipmaps = false;
   textures.canopy.minFilter = LinearFilter;

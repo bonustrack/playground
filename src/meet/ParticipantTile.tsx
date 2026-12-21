@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconPin } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPin';
 import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
@@ -80,22 +81,23 @@ export const ParticipantTile = memo(function ParticipantTile({
   onTogglePin,
   effects,
 }: ParticipantTileProps): React.ReactElement {
+  useLanguage();
   const scheme = useKitScheme();
   const colors = tileColors(scheme);
   const { name, isMe, stream, camOn, micOn, hand, color, avatar, activity } = participant;
   const showVideo = camOn && stream !== null && stream.getVideoTracks().length > 0;
-  const title = isMe ? `${name} (You)` : name;
+  const title = isMe ? translate('{0} (You)', name) : name;
   const fx = isMe ? effects : undefined;
   const fxLit = fx !== undefined && (fx.on || fx.open);
-  const fxLabel = fx?.open ? 'Close visual effects' : 'Apply visual effects';
-  const pinLabel = pinned ? `Unpin ${isMe ? 'yourself' : name}` : `Pin ${isMe ? 'yourself' : name}`;
+  const fxLabel = fx?.open ? translate('Close visual effects') : translate('Apply visual effects');
+  const pinLabel = pinned ? translate('Unpin {0}', isMe ? 'yourself' : name) : translate('Pin {0}', isMe ? 'yourself' : name);
   const actions = (fx ? 1 : 0) + (onTogglePin ? 1 : 0);
 
   return (
     <div
       role="group"
       className="pg-tile"
-      aria-label={isMe ? 'Your tile' : `${name}'s tile`}
+      aria-label={isMe ? translate('Your tile') : translate("{0}'s tile", name)}
       data-participant={participant.id}
       data-speaking={speaking ? 'true' : 'false'}
       style={{
@@ -111,7 +113,7 @@ export const ParticipantTile = memo(function ParticipantTile({
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Avatar address={avatar} name={name} color={color} size={compact ? 48 : 128} />
       </div>
-      {showVideo ? <StreamVideo stream={stream} mirrored={isMe} label={isMe ? 'Your camera' : `${name}'s camera`} /> : null}
+      {showVideo ? <StreamVideo stream={stream} mirrored={isMe} label={isMe ? translate('Your camera') : translate("{0}'s camera", name)} /> : null}
       <div
         style={{
           position: 'absolute',
@@ -125,7 +127,7 @@ export const ParticipantTile = memo(function ParticipantTile({
       {hand ? (
         <span
           role="img"
-          aria-label={`${name} raised a hand`}
+          aria-label={translate('{0} raised a hand', name)}
           style={{
             position: 'absolute',
             top: 8,
@@ -146,7 +148,7 @@ export const ParticipantTile = memo(function ParticipantTile({
       {!micOn ? (
         <span
           role="img"
-          aria-label={isMe ? 'Your microphone is off' : `${name}'s microphone is off`}
+          aria-label={isMe ? translate('Your microphone is off') : translate("{0}'s microphone is off", name)}
           style={{
             position: 'absolute',
             top: 8,
@@ -218,20 +220,21 @@ export const ParticipantTile = memo(function ParticipantTile({
         }}
       >
         <Label text={title} colors={colors} />
-        {activity && !compact ? <Label text={`In ${ACTIVITY_NAMES[activity]}`} colors={colors} /> : null}
+        {activity && !compact ? <Label text={translate('In {0}', ACTIVITY_NAMES[activity])} colors={colors} /> : null}
       </div>
     </div>
   );
 });
 
 export const ScreenTile = memo(function ScreenTile({ screen, compact = false }: { screen: ScreenShare; compact?: boolean }): React.ReactElement {
+  useLanguage();
   const scheme = useKitScheme();
   const colors = tileColors(scheme);
-  const title = screen.isMe ? 'You are presenting' : `${screen.ownerName} is presenting`;
+  const title = screen.isMe ? translate('You are presenting') : translate('{0} is presenting', screen.ownerName);
   return (
     <div
       role="group"
-      aria-label={screen.isMe ? 'Your screen' : `${screen.ownerName}'s screen`}
+      aria-label={screen.isMe ? translate('Your screen') : translate("{0}'s screen", screen.ownerName)}
       style={{
         position: 'relative',
         width: '100%',

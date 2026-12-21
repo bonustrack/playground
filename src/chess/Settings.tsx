@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -22,6 +23,7 @@ function Swatch({ theme }: { theme: BoardTheme }): React.ReactElement {
 }
 
 export function SettingsSheet({ onClose, compact, left }: { onClose: () => void; compact: boolean; left: number | null }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const settings = useChessSettings();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -64,7 +66,7 @@ export function SettingsSheet({ onClose, compact, left }: { onClose: () => void;
     <div
       ref={rootRef}
       role="dialog"
-      aria-label="Board settings"
+      aria-label={translate('Board settings')}
       className="pg-chess-rise"
       style={{
         position: 'absolute',
@@ -85,19 +87,19 @@ export function SettingsSheet({ onClose, compact, left }: { onClose: () => void;
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 17, color: palette.link }}>Board settings</span>
-        <IconButton icon={IconCrossSmall} label="Close the settings" size="sm" onPress={onClose} />
+        <span style={{ fontFamily: fontName.head, fontSize: 17, color: palette.link }}>{translate('Board settings')}</span>
+        <IconButton icon={IconCrossSmall} label={translate('Close the settings')} size="sm" onPress={onClose} />
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>Board</span>
-        <div role="radiogroup" aria-label="Board" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{translate('Board')}</span>
+        <div role="radiogroup" aria-label={translate('Board')} style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
           {BOARD_THEMES.map((theme) => (
             <button
               key={theme.id}
               type="button"
               role="radio"
               aria-checked={settings.board === theme.id}
-              aria-label={`${theme.name} board`}
+              aria-label={translate('{0} board', theme.name)}
               className="pg-chess-press"
               onClick={() => {
                 updateSettings({ board: theme.id });
@@ -111,15 +113,15 @@ export function SettingsSheet({ onClose, compact, left }: { onClose: () => void;
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>Pieces</span>
-        <div role="radiogroup" aria-label="Pieces" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{translate('Pieces')}</span>
+        <div role="radiogroup" aria-label={translate('Pieces')} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
           {PIECE_SETS.map((set) => (
             <button
               key={set.id}
               type="button"
               role="radio"
               aria-checked={settings.pieces === set.id}
-              aria-label={`${set.name} pieces`}
+              aria-label={translate('{0} pieces', set.name)}
               className="pg-chess-press"
               onClick={() => {
                 updateSettings({ pieces: set.id });
@@ -150,35 +152,35 @@ export function SettingsSheet({ onClose, compact, left }: { onClose: () => void;
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', margin: '0 -12px' }}>
         <Toggle
-          label="Sounds"
+          label={translate('Sounds')}
           on={settings.sound}
           onChange={(on) => {
             updateSettings({ sound: on });
           }}
         />
         <Toggle
-          label="Coordinates"
+          label={translate('Coordinates')}
           on={settings.coords}
           onChange={(on) => {
             updateSettings({ coords: on });
           }}
         />
         <Toggle
-          label="Show legal moves"
+          label={translate('Show legal moves')}
           on={settings.legal}
           onChange={(on) => {
             updateSettings({ legal: on });
           }}
         />
         <Toggle
-          label="Premoves"
+          label={translate('Premoves')}
           on={settings.premoves}
           onChange={(on) => {
             updateSettings({ premoves: on });
           }}
         />
         <Toggle
-          label="Always promote to a queen"
+          label={translate('Always promote to a queen')}
           on={settings.autoQueen}
           onChange={(on) => {
             updateSettings({ autoQueen: on });

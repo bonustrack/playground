@@ -1,3 +1,4 @@
+import { useText } from './language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -25,6 +26,7 @@ function PodiumStep({
   narrow: boolean;
   delay: number;
 }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const heights = narrow ? [104, 76, 56] : [140, 104, 78];
   const winner = place === 0;
@@ -45,9 +47,11 @@ function PodiumStep({
             whiteSpace: 'nowrap',
           }}
         >
-          {player.id === model.me.id ? 'You' : player.n}
+          {player.id === model.me.id ? translate('You') : player.n}
         </span>
-        <span style={{ fontFamily: fontName.head, fontSize: 15, color: medal }}>{points} pts</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 15, color: medal }}>
+          {points} {translate('pts')}
+        </span>
       </div>
       <div
         className="cq-grow"
@@ -75,14 +79,15 @@ function PodiumStep({
 }
 
 function Gallery({ model }: { model: CroquisModel }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   if (model.gallery.length === 0) return null;
   return (
-    <section aria-label="Drawings" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Drawings</span>
+    <section aria-label={translate('Drawings')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Drawings')}</span>
       <div role="list" className="cq-scroll" style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 6 }}>
         {model.gallery.map((item) => {
-          const artist = model.game?.players.find((player) => player.id === item.drawer)?.n ?? 'Someone';
+          const artist = model.game?.players.find((player) => player.id === item.drawer)?.n ?? translate('Someone');
           return (
             <figure
               key={item.key}
@@ -91,7 +96,7 @@ function Gallery({ model }: { model: CroquisModel }): React.ReactElement | null 
             >
               <img
                 src={item.thumb}
-                alt={item.word ? `${artist} drew ${item.word}` : `${artist}’s drawing`}
+                alt={item.word ? translate('{0} drew {1}', artist, item.word) : translate('{0}’s drawing', artist)}
                 style={{
                   width: 176,
                   height: 132,
@@ -112,10 +117,10 @@ function Gallery({ model }: { model: CroquisModel }): React.ReactElement | null 
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {item.word ?? 'Word kept secret'}
+                  {item.word ?? translate('Word kept secret')}
                 </span>
                 <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}>
-                  by {item.drawer === model.me.id ? 'you' : artist}
+                  {item.drawer === model.me.id ? translate('by you') : `${translate('by')} ${artist}`}
                 </span>
               </figcaption>
             </figure>
@@ -127,6 +132,7 @@ function Gallery({ model }: { model: CroquisModel }): React.ReactElement | null 
 }
 
 function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game, score } = model;
   if (!game) return null;
@@ -153,7 +159,7 @@ function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }
           textAlign: 'center',
         }}
       >
-        {winner === -1 ? 'It’s a tie!' : `${TEAM_NAMES[winner]} wins!`}
+        {winner === -1 ? translate('It’s a tie!') : `${translate('{0} wins', translate(TEAM_NAMES[winner]))}!`}
       </span>
       <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, width: '100%', maxWidth: 640 }}>
         {([0, 1] as const).map((team) => (
@@ -176,7 +182,7 @@ function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }
             }}
           >
             {winner === team ? <span className="cq-shine" /> : null}
-            <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.team[team] }}>{TEAM_NAMES[team]}</span>
+            <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.team[team] }}>{translate(TEAM_NAMES[team])}</span>
             <span style={{ fontFamily: fontName.head, fontSize: 48, lineHeight: 1, color: look.text }}>{score.t[team]}</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 4 }}>
               {game.players
@@ -190,15 +196,9 @@ function TeamsResult({ model, narrow }: { model: CroquisModel; narrow: boolean }
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
         {artist ? (
-          <Award
-            label="Best artist"
-            player={artist.player}
-            detail={`${artist.value} ${artist.value === 1 ? 'drawing' : 'drawings'} found`}
-          />
+          <Award label={translate('Best artist')} player={artist.player} detail={`${translate('Drawings guessed')}: ${artist.value}`} />
         ) : null}
-        {eye ? (
-          <Award label="Sharpest eye" player={eye.player} detail={`${eye.value} ${eye.value === 1 ? 'word' : 'words'} found`} />
-        ) : null}
+        {eye ? <Award label={translate('Sharpest eye')} player={eye.player} detail={`${translate('Words found')}: ${eye.value}`} /> : null}
       </div>
     </div>
   );
@@ -229,6 +229,7 @@ function Award({ label, player, detail }: { label: string; player: Player; detai
 }
 
 export function Results({ model, width, onLobby }: { model: CroquisModel; width: number; onLobby: () => void }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game, score, turn } = model;
   if (!game) return null;
@@ -237,7 +238,12 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
   const podium = rows.slice(0, 3);
   const rest = rows.slice(3);
   const order = podium.length >= 3 ? [1, 0, 2] : podium.length === 2 ? [1, 0] : [0];
-  const note = turn?.why === 'user' ? 'The game was ended early.' : turn?.why === 'few' ? 'Not enough players were left to go on.' : null;
+  const note =
+    turn?.why === 'user'
+      ? translate('The game was ended early.')
+      : turn?.why === 'few'
+        ? translate('Not enough players were left to go on.')
+        : null;
   const canReplay = model.myMember !== null && model.lobbyPlayers.length >= (model.settings.mode === 'teams' ? 4 : 2);
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
@@ -248,14 +254,14 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
           {game.mode === 'teams' ? (
             <TeamsResult model={model} narrow={narrow} />
           ) : (
-            <section aria-label="Podium" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <section aria-label={translate('Podium')} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <span
                 className="cq-pop"
                 style={{ fontFamily: fontName.head, fontSize: narrow ? 28 : 36, color: look.text, textAlign: 'center' }}
               >
                 {rows[0] && rows[0].points > 0
-                  ? `${rows[0].player.id === model.me.id ? 'You win' : `${rows[0].player.n} wins`}!`
-                  : 'Game over'}
+                  ? `${rows[0].player.id === model.me.id ? translate('You win') : translate('{0} wins', rows[0].player.n)}!`
+                  : translate('Game over')}
               </span>
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: narrow ? 8 : 14 }}>
                 {order.map((index) => {
@@ -298,7 +304,9 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
                       >
                         {row.player.n}
                       </span>
-                      <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.text }}>{row.points} pts</span>
+                      <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.text }}>
+                        {row.points} {translate('pts')}
+                      </span>
                     </li>
                   ))}
                 </ol>
@@ -322,13 +330,13 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
           backgroundColor: look.bg,
         }}
       >
-        <Button size="lg" variant="ghost" color="secondary" pill label="Back to lobby" onPress={onLobby} />
+        <Button size="lg" variant="ghost" color="secondary" pill label={translate('Back to lobby')} onPress={onLobby} />
         {model.myMember ? (
           <Button
             size="lg"
             variant="primary"
             pill
-            label={model.starting ? 'Starting…' : 'Play again'}
+            label={model.starting ? translate('Starting…') : translate('Play again')}
             disabled={!canReplay || model.starting}
             onPress={model.actions.start}
           />

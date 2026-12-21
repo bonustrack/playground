@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { memo, useEffect, useRef, useState } from 'react';
 import { ParticipantTile, ScreenTile, type TileEffects } from './ParticipantTile';
 import type { Participant, ScreenShare } from './types';
@@ -85,6 +86,7 @@ export const ConferenceGrid = memo(function ConferenceGrid({
   onTogglePin,
   effects,
 }: ConferenceGridProps): React.ReactElement {
+  useLanguage();
   const [ref, size] = useElementSize<HTMLDivElement>();
   const shown = layout.hideNoVideo ? participants.filter((person) => person.isMe || person.camOn) : participants;
   const [firstScreen] = screens;
@@ -110,7 +112,7 @@ export const ConferenceGrid = memo(function ConferenceGrid({
     const cellStyle = { width: grid.tileWidth, height: grid.tileHeight, flex: 'none' } as const;
     content = (
       <div
-        aria-label="Everyone in the room"
+        aria-label={translate('Everyone in the room')}
         style={{
           position: 'absolute',
           inset: 0,
@@ -143,7 +145,7 @@ export const ConferenceGrid = memo(function ConferenceGrid({
     const restScreens = firstScreen ? screens.slice(1) : [];
     content = (
       <div
-        aria-label="Everyone in the room"
+        aria-label={translate('Everyone in the room')}
         style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: wide ? 'row' : 'column', gap: GAP }}
       >
         <div style={{ position: 'relative', flex: '1 1 0', minWidth: 0, minHeight: 0 }}>{main}</div>
@@ -186,12 +188,13 @@ export const Filmstrip = memo(function Filmstrip({
   onTogglePin,
   effects,
 }: FilmstripProps): React.ReactElement {
+  useLanguage();
   const tileStyle = vertical
     ? { width: '100%', aspectRatio: '16 / 9', flex: 'none' }
     : { height: '100%', aspectRatio: '16 / 9', flex: 'none' };
   return (
     <div
-      aria-label="People in the call"
+      aria-label={translate('People in the call')}
       style={{
         flex: 'none',
         display: 'flex',
@@ -207,7 +210,7 @@ export const Filmstrip = memo(function Filmstrip({
         <button
           key={screen.id}
           type="button"
-          aria-label={`Show ${screen.isMe ? 'your' : `${screen.ownerName}'s`} screen`}
+          aria-label={translate('Show {0} screen', screen.isMe ? 'your' : `${screen.ownerName}'s`)}
           onClick={onPickScreen}
           style={{ ...tileStyle, padding: 0, border: 'none', background: 'transparent', cursor: onPickScreen ? 'pointer' : 'default' }}
         >

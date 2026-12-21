@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useState } from 'react';
@@ -59,6 +60,7 @@ function Action({ label, tone, disabled, height, onPress, children }: { label: s
 }
 
 export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const options = t.options;
   const cfg = t.game?.cfg;
@@ -81,21 +83,21 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
     <div style={{ position: 'absolute', ...place, width, zIndex: 32 }}>
       <section
         role="dialog"
-        aria-label="Your bid"
+        aria-label={translate('Your bid')}
         className="pr-rise"
         style={{ width, boxSizing: 'border-box', padding: compact ? 10 : 14, borderRadius: 18, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: compact ? 8 : 10 }}
       >
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: compact ? 15 : 17, color: look.text }}>Your bid</span>
-          <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, whiteSpace: 'nowrap' }}>{coinched ? 'Bidding is closed' : t.g.contract ? `Beat ${bidLabel(t.g.contract.points)}` : 'Open the bidding'}</span>
+          <span style={{ fontFamily: fontName.head, fontSize: compact ? 15 : 17, color: look.text }}>{translate('Your bid')}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, whiteSpace: 'nowrap' }}>{coinched ? translate('Bidding is closed') : t.g.contract ? translate('Beat {0}', bidLabel(t.g.contract.points)) : translate('Open the bidding')}</span>
         </div>
-        <div role="radiogroup" aria-label="Points" style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 5 }}>
+        <div role="radiogroup" aria-label={translate('Points')} style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, 1fr)`, gap: 5 }}>
           {values.map((value) => {
             const legal = options.bids.includes(value);
             return (
                 <Chip
                   key={value}
-                  label={value === 250 || value === 500 ? `${bidLabel(value)}, all the tricks${value === 500 ? ' by the bidder alone' : ''}` : `${value} points`}
+                  label={value === 250 || value === 500 ? translate('{0}, all the tricks{1}', bidLabel(value), value === 500 ? translate(' by the bidder alone') : '') : translate('{0} points', value)}
                   selected={points === value && legal}
                   disabled={!legal}
                   height={chip}
@@ -108,7 +110,7 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
             );
           })}
         </div>
-        <div role="radiogroup" aria-label="Trump" style={{ display: 'grid', gridTemplateColumns: `repeat(${trumps.length}, 1fr)`, gap: 5 }}>
+        <div role="radiogroup" aria-label={translate('Trump')} style={{ display: 'grid', gridTemplateColumns: `repeat(${trumps.length}, 1fr)`, gap: 5 }}>
           {trumps.map((item) => (
             <Chip
               key={item}
@@ -128,7 +130,7 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
           <Action
-            label="Pass"
+            label={translate('Pass')}
             tone="plain"
             disabled={!options.pass}
             height={chip}
@@ -138,7 +140,7 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
           />
           {coinched ? (
             <Action
-              label="Surcoinche"
+              label={translate('Surcoinche')}
               tone="red"
               disabled={!options.surcoinche}
               height={chip}
@@ -148,7 +150,7 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
             />
           ) : (
             <Action
-              label="Coinche"
+              label={translate('Coinche')}
               tone="red"
               disabled={!options.coinche}
               height={chip}
@@ -159,7 +161,7 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
           )}
           <div style={{ flex: 1.4, minWidth: 0, display: 'flex' }}>
             <Action
-              label={canBid && points !== null && trump !== null ? `Bid ${bidLabel(points)} ${TRUMP_NAMES[trump].toLowerCase()}` : 'Bid'}
+              label={canBid && points !== null && trump !== null ? translate('Bid {0} {1}', bidLabel(points), TRUMP_NAMES[trump].toLowerCase()) : translate('Bid')}
               tone="gold"
               disabled={!canBid}
               height={chip}
@@ -169,11 +171,11 @@ export function BidBox({ t, layout }: { t: CoincheTable; layout: Layout }): Reac
             >
               {canBid && points !== null && trump !== null ? (
                 <>
-                  {`Bid ${bidLabel(points)}`}
+                  {translate('Bid {0}', bidLabel(points))}
                   <TrumpMark trump={trump} size={16} />
                 </>
               ) : (
-                side ? 'Bid' : trump === null ? 'Pick a trump' : 'Pick points'
+                side ? translate('Bid') : trump === null ? translate('Pick a trump') : translate('Pick points')
               )}
             </Action>
           </div>

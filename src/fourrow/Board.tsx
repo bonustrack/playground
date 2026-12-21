@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Disc } from './parts';
 import { cellOf, colOf, COLS, rowOf, ROWS, type Ply, type Side } from './rules';
@@ -163,6 +164,7 @@ export function Board({
   onDrop,
   onLand,
 }: BoardProps): React.ReactElement {
+  useLanguage();
   const g = useMemo(() => geometry(width), [width]);
   const [hover, setHover] = useState<number | null>(null);
   const [armed, setArmed] = useState<{ key: string; col: number } | null>(null);
@@ -238,7 +240,7 @@ export function Board({
     <div
       role="group"
       aria-label={label}
-      aria-roledescription="game board"
+      aria-roledescription={translate('game board')}
       style={{
         position: 'relative',
         width: g.width,
@@ -359,7 +361,7 @@ export function Board({
           <button
             key={col}
             type="button"
-            aria-label={`Drop a disc in column ${col + 1}`}
+            aria-label={translate('Drop a disc in column {0}', col + 1)}
             disabled={!interactive || full}
             tabIndex={interactive && !full ? 0 : -1}
             onPointerDown={(event) => {

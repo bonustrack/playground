@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -89,6 +90,7 @@ function TimeBar({ clock, now }: { clock: Clock; now: number }): React.ReactElem
 }
 
 export function ActionPanel({ options, currentBet, bigBlind, compact, column, secondsLeft, clock, now, onAct }: ActionPanelProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [amount, setAmount] = useState(options.minTo);
   const [preset, setPreset] = useState<string | null>('Min');
@@ -96,9 +98,9 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
   const [confirmFold, setConfirmFold] = useState(false);
   const clamped = Math.max(options.minTo, Math.min(options.maxTo, amount));
   const allIn = clamped >= options.maxTo;
-  const raiseLabel = allIn ? `All-in ${formatChips(options.maxTo)}` : currentBet === 0 ? `Bet ${formatChips(clamped)}` : `Raise to ${formatChips(clamped)}`;
-  const callLabel = options.callAllIn ? `All-in ${formatChips(options.toCall)}` : options.canCheck ? 'Check' : `Call ${formatChips(options.toCall)}`;
-  const foldLabel = confirmFold ? 'Fold anyway?' : 'Fold';
+  const raiseLabel = allIn ? translate('All-in {0}', formatChips(options.maxTo)) : currentBet === 0 ? translate('Bet {0}', formatChips(clamped)) : translate('Raise to {0}', formatChips(clamped));
+  const callLabel = options.callAllIn ? translate('All-in {0}', formatChips(options.toCall)) : options.canCheck ? translate('Check') : translate('Call {0}', formatChips(options.toCall));
+  const foldLabel = confirmFold ? translate('Fold anyway?') : translate('Fold');
   const step = Math.max(1, bigBlind);
   const size = compact || column ? 'md' : 'lg';
 
@@ -161,7 +163,7 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
 
   const presets = PRESETS.map((choice) => {
     const value = presetAmount(options, currentBet, choice.fraction);
-    return chipButton(choice.label, preset === choice.label && value === clamped, () => {
+    return chipButton(translate(choice.label), preset === choice.label && value === clamped, () => {
       setDraft(null);
       setPreset(choice.label);
       setAmount(value);
@@ -211,7 +213,7 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
   return (
     <div
       role="group"
-      aria-label="Your action"
+      aria-label={translate('Your action')}
       style={{
         position: 'relative',
         width: '100%',
@@ -241,7 +243,7 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
             <input
               type="range"
               className="pk-range"
-              aria-label="Bet amount"
+              aria-label={translate('Bet amount')}
               min={options.minTo}
               max={options.maxTo}
               step={1}
@@ -263,7 +265,7 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
               type="text"
               inputMode="numeric"
               data-poker-amount="1"
-              aria-label="Exact amount"
+              aria-label={translate('Exact amount')}
               value={draft ?? String(clamped)}
               onChange={(event) => {
                 const digits = event.target.value.replace(/[^0-9]/g, '');
@@ -317,7 +319,7 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
       {secondsLeft !== null && secondsLeft <= 10 ? (
         <div
           role="timer"
-          aria-label={`${secondsLeft} seconds left`}
+          aria-label={translate('{0} seconds left', secondsLeft)}
           style={{
             position: 'absolute',
             top: 0,
@@ -334,7 +336,7 @@ export function ActionPanel({ options, currentBet, bigBlind, compact, column, se
             color: secondsLeft <= 5 ? '#e5484d' : palette.sub,
           }}
         >
-          {`${secondsLeft}s left`}
+          {translate('{0}s left', secondsLeft)}
         </div>
       ) : null}
     </div>
@@ -351,11 +353,12 @@ export interface PreActionsProps {
 }
 
 export function PreActions({ toCall, value, amount, compact, column, onChange }: PreActionsProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const choices: { action: Exclude<PreAction, null>; label: string; amount?: number }[] = [
-    { action: 'checkFold', label: toCall > 0 ? 'Fold' : 'Check/Fold' },
-    toCall > 0 ? { action: 'call', label: `Call ${formatChips(toCall)}`, amount: toCall } : { action: 'check', label: 'Check' },
-    { action: 'callAny', label: 'Call any' },
+    { action: 'checkFold', label: toCall > 0 ? translate('Fold') : translate('Check/Fold') },
+    toCall > 0 ? { action: 'call', label: translate('Call {0}', formatChips(toCall)), amount: toCall } : { action: 'check', label: translate('Check') },
+    { action: 'callAny', label: translate('Call any') },
   ];
   const isOn = (choice: (typeof choices)[number]): boolean => value === choice.action && (choice.action !== 'call' || amount === choice.amount);
   const toggle = (choice: (typeof choices)[number] | undefined): void => {
@@ -372,7 +375,7 @@ export function PreActions({ toCall, value, amount, compact, column, onChange }:
   return (
     <div
       role="group"
-      aria-label="Act in advance"
+      aria-label={translate('Act in advance')}
       style={{
         width: '100%',
         boxSizing: 'border-box',

@@ -11,9 +11,24 @@ import {
   type Turn,
 } from '../src/croquis/rules';
 import { allWords } from '../src/croquis/words';
+import { browserLanguage, translator } from '../src/croquis/language';
+import { messages } from '../src/croquis/messages';
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
+}
+
+check(browserLanguage(['es-MX', 'de-CH', 'it']) === 'de', 'First supported browser language');
+check(browserLanguage(['fr-CA']) === 'fr' && browserLanguage(['it-IT']) === 'it', 'Regional language tags');
+check(browserLanguage(['ja-JP']) === 'en' && browserLanguage([]) === 'en', 'English fallback');
+check(translator('fr')('{0} guessed it!', 'Red') === 'Red a trouvé !', 'Keep player names unchanged');
+for (const key of Object.keys(messages) as (keyof typeof messages)[]) {
+  const slots = (text: string) => (text.match(/\{\d+\}/g) ?? []).sort().join();
+  const english = translator('en')(key);
+  for (const language of ['fr', 'it', 'de'] as const) {
+    const text = translator(language)(key);
+    check(Boolean(text.trim()) && slots(text) === slots(english), `Incomplete ${language} message: ${key}`);
+  }
 }
 
 for (const word of allWords('fr')) {

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from './language';
 import { inCall } from './callScope';
 import { createIdentity } from './identity';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
@@ -181,8 +182,7 @@ const STACK_OFFSET = 24;
 const REACTION_SPREAD = 12;
 const CURSOR_NOTE_LIFETIME_MS = 6000;
 const NOTICE_LIFETIME_MS = 5000;
-const POPOVER_TOGGLES =
-  '[aria-label="More options"], [aria-label="Close more options"], [aria-label="Send a reaction"], [aria-label="Close reactions"]';
+const popoverToggles = () => ['More options', 'Close more options', 'Send a reaction', 'Close reactions'].map((key) => '[aria-label="' + CSS.escape(translate(key)) + '"]').join(', ');
 const NO_APP_STATE: Readonly<Record<string, JsonValue>> = {};
 const NO_REMOTE_CAMERAS: RemoteCameraTile[] = [];
 const SPINNER_LANDING_MS = 2700;
@@ -291,10 +291,10 @@ function readInitialScheme(): Scheme {
 
 function cameraProblem(error: unknown): string {
   const name = error instanceof DOMException ? error.name : '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'The browser blocked your camera.';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera was found on this device.';
-  if (name === 'NotReadableError') return 'Your camera is busy in another app.';
-  if (error instanceof DOMException || !(error instanceof Error)) return 'Your camera could not start.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return translate('The browser blocked your camera.');
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return translate('No camera was found on this device.');
+  if (name === 'NotReadableError') return translate('Your camera is busy in another app.');
+  if (error instanceof DOMException || !(error instanceof Error)) return translate('Your camera could not start.');
   return error.message;
 }
 
@@ -322,7 +322,7 @@ async function acquireCameraStream(wants: {
   mic: boolean;
 }): Promise<{ stream: MediaStream; hasAudio: boolean; hasVideo: boolean }> {
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-    throw new Error('Camera access requires HTTPS or localhost.');
+    throw new Error(translate('Camera access requires HTTPS or localhost.'));
   }
   const describe = (stream: MediaStream): { stream: MediaStream; hasAudio: boolean; hasVideo: boolean } => ({
     stream,
@@ -411,6 +411,7 @@ function Meet({
   palette: KitPalette;
   setScheme: Dispatch<SetStateAction<Scheme>>;
 }): React.ReactElement {
+  useLanguage();
   const [roomId, setRoomId] = useState<string>(readRoomFromUrl);
   const [profile, setProfile] = useState<UserProfile>(loadOrCreateProfile);
   const [peers, setPeers] = useState<RemotePeer[]>([]);
@@ -442,7 +443,7 @@ function Meet({
   const [reactions, setReactions] = useState<ActiveReaction[]>([]);
   const [cursorNote, setCursorNote] = useState('');
   const [cursorNoteEditing, setCursorNoteEditing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | { camera: unknown; auto: boolean } | null>(null);
   const [effects, setEffects] = useState<EffectSettings>(readEffects);
   const [peerAvatarImages, setPeerAvatarImages] = useState<Record<string, string>>({});
   const [rollViews, setRollViews] = useState<Record<string, RollView>>({});
@@ -534,7 +535,7 @@ function Meet({
       saveEffects(next);
       return next;
     });
-    setNotice('Visual effects do not work in this browser.');
+    setNotice(translate('Visual effects do not work in this browser.'));
   }, []);
   const shownStream = useCameraEffects(localStream, effects, handleEffectsUnavailable);
   const shownStreamRef = useRef(shownStream);
@@ -679,7 +680,7 @@ function Meet({
 
   const nameOf = useCallback((sessionId: string): string => {
     if (sessionId === sessionRef.current?.sessionId) return profileRef.current.name;
-    return peersRef.current.find((peer) => peer.id === sessionId)?.name ?? 'Someone';
+    return peersRef.current.find((peer) => peer.id === sessionId)?.name ?? translate('Someone');
   }, []);
 
   const handlePeersChange = useCallback(
@@ -687,7 +688,7 @@ function Meet({
       const members = next.filter((peer) => !peer.lobby);
       const handsBefore = new Map(peersRef.current.map((peer) => [peer.id, peer.hand]));
       for (const peer of members) {
-        if (peer.hand && handsBefore.get(peer.id) === false) announce(`${peer.name} raised a hand`);
+        if (peer.hand && handsBefore.get(peer.id) === false) announce(translate('{0} raised a hand', peer.name));
       }
       peersRef.current = members;
       live.setPeers(members);
@@ -707,11 +708,11 @@ function Meet({
         if (!sawItRolling || roll.value === null || !item) continue;
         const text =
           item.kind === 'die'
-            ? `${nameOf(roll.by)} rolled a ${roll.value + 1}`
+            ? translate('{0} rolled a {1}', nameOf(roll.by), roll.value + 1)
             : item.kind === 'coin'
-              ? `${nameOf(roll.by)} flipped ${roll.value === 0 ? 'heads' : 'tails'}`
+              ? translate('{0} flipped {1}', nameOf(roll.by), roll.value === 0 ? 'heads' : 'tails')
               : item.kind === 'spinner'
-                ? `${nameOf(roll.by)} spun ${item.entries[roll.value] ?? ''}`
+                ? translate('{0} spun {1}', nameOf(roll.by), item.entries[roll.value] ?? '')
                 : null;
         if (text) setTimeout(announce, item.kind === 'spinner' ? SPINNER_LANDING_MS : ROLL_3D_MS, text);
       }
@@ -735,7 +736,7 @@ function Meet({
       setTranscriptLines(lines);
       setTranscriptState(state);
       if (state?.on && !before?.on && state.editorId !== sessionRef.current?.sessionId)
-        announce(`${state.startedBy} started the transcript`);
+        announce(translate('{0} started the transcript', state.startedBy));
     },
     [announce],
   );
@@ -1026,7 +1027,7 @@ function Meet({
           handleUpdateProfile({ ...profileRef.current, avatar: `img-${createId()}`, avatarImage });
         },
         (error: unknown) => {
-          setNotice(error instanceof Error ? error.message : 'That image could not be used.');
+          setNotice(error instanceof Error ? error.message : translate('That image could not be used.'));
         },
       );
     },
@@ -1074,9 +1075,8 @@ function Meet({
         sessionRef.current?.updateCameraTile(tile);
       })
       .catch((error: unknown) => {
-        const problem = cameraProblem(error);
         cameraDismissedRef.current = true;
-        setNotice(reason === 'auto' ? `${problem} Turn it on with the camera button below.` : problem);
+        setNotice({ camera: error, auto: reason === 'auto' });
       })
       .finally(() => {
         cameraRequestRef.current = false;
@@ -1200,7 +1200,7 @@ function Meet({
       const current = [...itemsRef.current].reverse().find((item) => item.kind === 'video' && item.stage === true);
       if (current) {
         session.queueVideo(current.id, video.videoId);
-        announce('Added to Watch together');
+        announce(translate('Added to Watch together'));
         return true;
       }
       session.addItem(
@@ -1285,7 +1285,7 @@ function Meet({
             setTool('move');
             setSelectedItemId(itemId);
           } catch (error) {
-            setNotice(error instanceof Error ? error.message : 'That image could not be added.');
+            setNotice(error instanceof Error ? error.message : translate('That image could not be added.'));
           }
         }
       })();
@@ -1312,11 +1312,11 @@ function Meet({
           return;
         }
         const text = (await navigator.clipboard.readText()).trim();
-        if (!text) setNotice('There is nothing to paste.');
+        if (!text) setNotice(translate('There is nothing to paste.'));
         else if (!handleAddVideo(text)) handleAddText(text, at);
       };
       readClipboard().catch(() => {
-        setNotice('Your browser did not allow reading the clipboard. Press Ctrl or Cmd + V instead.');
+        setNotice(translate('Your browser did not allow reading the clipboard. Press Ctrl or Cmd + V instead.'));
       });
     },
     [handleAddImages, handleAddText, handleAddVideo],
@@ -1529,7 +1529,7 @@ function Meet({
       })
       .catch((error: unknown) => {
         const cancelled = error instanceof DOMException && error.name === 'NotAllowedError';
-        if (!cancelled) setNotice('This browser could not share the screen.');
+        if (!cancelled) setNotice(translate('This browser could not share the screen.'));
       });
   }, [handleStopScreenShare, viewCenterWorld]);
 
@@ -1693,16 +1693,16 @@ function Meet({
       const at = screenToWorld(event.clientX - (origin?.left ?? 0), event.clientY - (origin?.top ?? 0), effectiveCameraRef.current);
       const images = files.filter((file) => file.type.startsWith('image/'));
       if (images.length > 0) handleAddImages(images, at);
-      else if (files.length > 0) setNotice('Only images can be dropped on the playground.');
+      else if (files.length > 0) setNotice(translate('Only images can be dropped on the playground.'));
       else if (!handleAddVideo(link)) {
         void fetch(link)
           .then((response) => response.blob())
           .then((blob) => {
-            if (!blob.type.startsWith('image/')) throw new Error('not an image');
+            if (!blob.type.startsWith('image/')) throw new Error(translate('not an image'));
             handleAddImages([blob], at);
           })
           .catch(() => {
-            setNotice('That image cannot be taken from its website. Copy it and paste it here instead.');
+            setNotice(translate('That image cannot be taken from its website. Copy it and paste it here instead.'));
           });
       }
     };
@@ -1882,7 +1882,7 @@ function Meet({
     setReactionsOpen(false);
     setMoreView(null);
   }, []);
-  useDismiss(popoverRef, reactionsOpen || moreView === 'menu' || moreView === 'layout' || moreView === 'devices', closePopover, POPOVER_TOGGLES);
+  useDismiss(popoverRef, reactionsOpen || moreView === 'menu' || moreView === 'layout' || moreView === 'devices', closePopover, popoverToggles());
 
   const support = checkSupport();
   const connection = useConnectionStatus({ session: status, roomId, lobbyPeople: lobbyPeers });
@@ -2109,7 +2109,7 @@ function Meet({
   );
 
   const handleFloatingFailed = useCallback((): void => {
-    setNotice('The floating window could not open. Try again from More.');
+    setNotice(translate('The floating window could not open. Try again from More.'));
   }, []);
   const floatingFeatured = pinned ?? lastSpeaker;
   const floatingActivity = activity ? ACTIVITY_NAMES[activity] : null;
@@ -2184,32 +2184,24 @@ function Meet({
 
   const raceHostName = race
     ? race.hostId === mySessionId
-      ? 'You'
-      : (peers.find((peer) => peer.id === race.hostId)?.name ?? 'Someone')
+      ? translate('You')
+      : (peers.find((peer) => peer.id === race.hostId)?.name ?? translate('Someone'))
     : '';
   const watchItem = useMemo(
     () => [...items].reverse().find((item): item is VideoItem => item.kind === 'video' && item.stage === true) ?? null,
     [items],
   );
   const watchQueued = watchItem ? watchItem.queue.length : null;
-  const watchSummary = useMemo<RaceSummary>(
-    () =>
-      watchQueued !== null
-        ? { detail: watchQueued > 0 ? `Playing now, ${watchQueued} up next` : 'Playing now', action: 'Join' }
-        : { detail: 'YouTube in sync for everyone', action: 'Open' },
-    [watchQueued],
-  );
+  const watchSummary: RaceSummary = watchQueued !== null
+    ? { detail: watchQueued > 0 ? translate('Playing now, {0} up next', watchQueued) : translate('Playing now'), action: translate('Join') }
+    : { detail: translate('YouTube in sync for everyone'), action: translate('Open') };
 
   const raceLobby = race?.phase === 'lobby';
-  const raceSummary = useMemo<RaceSummary>(
-    () =>
-      !raceIsLive
-        ? { detail: 'A new 3D course every time', action: 'Start' }
-        : raceLobby
-          ? { detail: `${raceHostName} opened a lobby`, action: 'Join' }
-          : { detail: 'A race is going on', action: 'Join' },
-    [raceHostName, raceIsLive, raceLobby],
-  );
+  const raceSummary: RaceSummary = !raceIsLive
+    ? { detail: translate('A new 3D course every time'), action: translate('Start') }
+    : raceLobby
+      ? { detail: translate('{0} opened a lobby', raceHostName), action: translate('Join') }
+      : { detail: translate('A race is going on'), action: translate('Join') };
 
   const genericNs = isGenericActivity(activity) ? activity : null;
   const setGenericState = useCallback(
@@ -2253,7 +2245,7 @@ function Meet({
       const at = target.world;
       const entries: MenuEntry[] = [
         {
-          label: 'Add text here',
+          label: translate('Add text here'),
           icon: IconText1,
 
           onPress: () => {
@@ -2261,7 +2253,7 @@ function Meet({
           },
         },
         {
-          label: 'Add a photo here',
+          label: translate('Add a photo here'),
           icon: IconImages1,
 
           onPress: () => {
@@ -2269,7 +2261,7 @@ function Meet({
           },
         },
         {
-          label: 'Paste here',
+          label: translate('Paste here'),
           icon: IconClipboard,
           shortcut: `${MOD_KEY} V`,
           onPress: () => {
@@ -2279,12 +2271,12 @@ function Meet({
         'separator',
       ];
       if (strokes.some((stroke) => stroke.authorId === mySessionId)) {
-        entries.push({ label: 'Undo my last drawing', icon: IconArrowUndoUp, shortcut: `${MOD_KEY} Z`, onPress: handleUndoStroke });
+        entries.push({ label: translate('Undo my last drawing'), icon: IconArrowUndoUp, shortcut: `${MOD_KEY} Z`, onPress: handleUndoStroke });
       }
       const dice = items.filter((item) => item.kind === 'die');
       if (dice.length >= 2) {
         entries.push({
-          label: 'Roll all the dice',
+          label: translate('Roll all the dice'),
           icon: IconShuffle,
           onPress: () => {
             for (const die of dice) handleRollItem(die.id);
@@ -2292,10 +2284,10 @@ function Meet({
         });
       }
       entries.push(
-        { label: 'Zoom to 100%', icon: IconZoomOut, onPress: handleResetZoom },
-        { label: 'Back to the centre', icon: IconTarget2, shortcut: '0', onPress: handleCenterOrigin },
+        { label: translate('Zoom to 100%'), icon: IconZoomOut, onPress: handleResetZoom },
+        { label: translate('Back to the centre'), icon: IconTarget2, shortcut: '0', onPress: handleCenterOrigin },
         {
-          label: 'Copy the invite link',
+          label: translate('Copy the invite link'),
           icon: IconArrowShareRight,
           shortcut: 'K',
           onPress: () => {
@@ -2311,7 +2303,7 @@ function Meet({
     const { id } = placed;
     const layering: MenuEntry[] = [
       {
-        label: 'Bring to front',
+        label: translate('Bring to front'),
         icon: IconLayersTwo,
         shortcut: ']',
         onPress: () => {
@@ -2319,7 +2311,7 @@ function Meet({
         },
       },
       {
-        label: 'Send to back',
+        label: translate('Send to back'),
         icon: IconLayersBehind,
         shortcut: '[',
         onPress: () => {
@@ -2330,7 +2322,7 @@ function Meet({
     if (placed.kind === 'timer') {
       return [
         {
-          label: placed.running ? 'Pause the timer' : 'Start the timer',
+          label: placed.running ? translate('Pause the timer') : translate('Start the timer'),
           icon: IconArrowRotateLeftRight,
           onPress: () => {
             const left = timerRemainingNow(placed);
@@ -2338,7 +2330,7 @@ function Meet({
           },
         },
         {
-          label: 'Reset the timer',
+          label: translate('Reset the timer'),
           icon: IconArrowUndoUp,
           onPress: () => {
             handleSetTimer(id, { running: false, remaining: placed.duration });
@@ -2348,7 +2340,7 @@ function Meet({
         ...layering,
         'separator',
         {
-          label: 'Delete',
+          label: translate('Delete'),
           icon: IconTrashCan,
           shortcut: 'Del',
           danger: true,
@@ -2361,7 +2353,7 @@ function Meet({
     const entries: MenuEntry[] = [];
     if (placed.kind === 'die' || placed.kind === 'coin' || placed.kind === 'spinner') {
       entries.push({
-        label: placed.kind === 'coin' ? 'Flip the coin' : placed.kind === 'spinner' ? 'Spin the wheel' : 'Roll the die',
+        label: placed.kind === 'coin' ? translate('Flip the coin') : placed.kind === 'spinner' ? translate('Spin the wheel') : translate('Roll the die'),
         icon: IconShuffle,
         onPress: () => {
           handleRollItem(id);
@@ -2370,7 +2362,7 @@ function Meet({
     }
     if (placed.kind === 'spinner') {
       entries.push({
-        label: 'Edit the choices',
+        label: translate('Edit the choices'),
         icon: IconPencil,
         onPress: () => {
           handleEditItem(id);
@@ -2380,14 +2372,14 @@ function Meet({
     if (placed.kind === 'text') {
       entries.push(
         {
-          label: 'Edit text',
+          label: translate('Edit text'),
           icon: IconPencil,
           onPress: () => {
             handleEditItem(id);
           },
         },
         {
-          label: 'Copy text',
+          label: translate('Copy text'),
           icon: IconClipboard,
           onPress: () => {
             void navigator.clipboard.writeText(placed.text).catch(() => undefined);
@@ -2397,7 +2389,7 @@ function Meet({
     }
     if (placed.kind === 'video') {
       entries.push({
-        label: 'Copy the video link',
+        label: translate('Copy the video link'),
         icon: IconChainLink3,
         onPress: () => {
           void navigator.clipboard.writeText(`https://youtu.be/${placed.videoId}`).catch(() => undefined);
@@ -2407,7 +2399,7 @@ function Meet({
     const imageUrl = placed.kind === 'image' ? assetUrls[placed.assetId] : undefined;
     if (imageUrl) {
       entries.push({
-        label: 'Download image',
+        label: translate('Download image'),
         icon: IconArrowDown,
         onPress: () => {
           const link = document.createElement('a');
@@ -2418,7 +2410,7 @@ function Meet({
       });
     }
     entries.push({
-      label: 'Duplicate',
+      label: translate('Duplicate'),
       icon: IconSquareBehindSquare1,
       shortcut: `${MOD_KEY} D`,
       onPress: () => {
@@ -2430,7 +2422,7 @@ function Meet({
       ...layering,
       'separator',
       {
-        label: 'Delete',
+        label: translate('Delete'),
         icon: IconTrashCan,
         shortcut: 'Del',
         danger: true,
@@ -2501,7 +2493,7 @@ function Meet({
   const effectsPanel = useMemo(
     () => (
       <div className="pg-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        <Guard label="Visual effects" look="inline">
+        <Guard label={translate('Visual effects')} look="inline">
           <Suspense fallback={<TilesLoading panel />}>
             <EffectsPicker settings={effects} onChange={handleChangeEffects} />
           </Suspense>
@@ -2512,7 +2504,7 @@ function Meet({
   );
   const lobbyEffects = useMemo(
     () => (
-      <Guard label="Visual effects" look="inline">
+      <Guard label={translate('Visual effects')} look="inline">
         <Suspense fallback={<TilesLoading />}>
           <EffectsPicker settings={effects} onChange={handleChangeEffects} />
         </Suspense>
@@ -2602,7 +2594,7 @@ function Meet({
             }}
           >
             <main
-              aria-label="Call"
+              aria-label={translate('Call')}
               style={{
                 position: 'relative',
                 flex: 1,
@@ -2642,7 +2634,7 @@ function Meet({
                   >
                     <Guard key={activity} label={ACTIVITY_NAMES[activity]} look="fill">
                     {activity === 'playground' ? (
-                      <Suspense fallback={<ActivityLoading label="Loading the playground" task={PLAYGROUND.task} />}>
+                      <Suspense fallback={<ActivityLoading label={translate('Loading the playground')} task={PLAYGROUND.task} />}>
                         <PlaygroundCanvas
                           live={live}
                           camera={effectiveCamera}
@@ -2727,7 +2719,7 @@ function Meet({
                         />
                       </Suspense>
                     ) : activity === 'city' && mySessionId ? (
-                      <Suspense fallback={<ActivityLoading label="Loading Sunset City" task="city/CityGame" />}>
+                      <Suspense fallback={<ActivityLoading label={translate('Loading Sunset City')} task="city/CityGame" />}>
                         <CityGame
                           roomId={roomId}
                           me={raceMe}
@@ -2738,7 +2730,7 @@ function Meet({
                         />
                       </Suspense>
                     ) : activity === 'watch' ? (
-                      <Suspense fallback={<ActivityLoading label="Loading Watch together" task="meet/Watch" />}>
+                      <Suspense fallback={<ActivityLoading label={translate('Loading Watch together')} task="meet/Watch" />}>
                         <WatchTogether
                           item={watchItem}
                           onStart={handleAddVideo}
@@ -2753,7 +2745,7 @@ function Meet({
                       <Suspense
                         fallback={
                           <ActivityLoading
-                            label={`Loading ${GENERIC_ACTIVITIES[genericNs].name}`}
+                            label={translate('Loading {0}', GENERIC_ACTIVITIES[genericNs].name)}
                             task={GENERIC_ACTIVITIES[genericNs].chunk}
                           />
                         }
@@ -2774,7 +2766,7 @@ function Meet({
                         />
                       </Suspense>
                     ) : activity === 'race' && race && mySessionId ? (
-                      <Suspense fallback={<ActivityLoading label="Loading the race" task="race/BeanRace" />}>
+                      <Suspense fallback={<ActivityLoading label={translate('Loading the race')} task="race/BeanRace" />}>
                         <BeanRace
                           race={race}
                           finishes={raceFinishes}
@@ -2789,7 +2781,7 @@ function Meet({
                         />
                       </Suspense>
                     ) : (
-                      <ActivityLoading label="Loading the race" />
+                      <ActivityLoading label={translate('Loading the race')} />
                     )}
                     </Guard>
                     <ActivityHeader
@@ -3030,7 +3022,7 @@ function Meet({
                 )}
               </div>
             ) : null}
-            {notice ? <NoticeToast text={notice} /> : null}
+            {notice ? <NoticeToast text={typeof notice === 'string' ? notice : notice.auto ? translate('{0} Turn it on with the camera button below.', cameraProblem(notice.camera)) : cameraProblem(notice.camera)} /> : null}
             {compact && activity ? null : (
             <ControlBar
               joinedAt={joinedAt}
@@ -3074,7 +3066,7 @@ function Meet({
         accept="image/*"
         multiple
         hidden
-        aria-label="Choose photos to add"
+        aria-label={translate('Choose photos to add')}
         onChange={(event) => {
           handleAddImages([...(event.target.files ?? [])], imagePickPointRef.current);
           event.target.value = '';

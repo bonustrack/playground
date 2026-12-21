@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { JsonValue } from '../activities/types';
 import { callCache } from '../history';
 import { CELLS, isColumn, other, replay, sideAt, sideName, type Replay, type Side } from './rules';
@@ -341,33 +342,33 @@ export function playerName(game: Game, side: Side): string {
 export function resultTitle(game: Game, mySide: Side | null): string {
   const result = game.result;
   if (!result) return '';
-  if (result.reason === 'abort') return 'Game cancelled';
-  if (!result.winner) return 'Draw';
-  if (mySide) return result.winner === mySide ? 'You won' : 'You lost';
-  return `${playerName(game, result.winner)} won`;
+  if (result.reason === 'abort') return translate('Game cancelled');
+  if (!result.winner) return translate('Draw');
+  if (mySide) return result.winner === mySide ? translate('You won') : translate('You lost');
+  return translate('{0} won', playerName(game, result.winner));
 }
 
 export function resultReason(game: Game, mySide: Side | null): string {
   const result = game.result;
   if (!result) return '';
-  const who = (side: Side | null): string => (side === null ? 'Someone' : side === mySide ? 'You' : playerName(game, side));
+  const who = (side: Side | null): string => (side === null ? translate('Someone') : side === mySide ? translate('You') : playerName(game, side));
   switch (result.reason) {
     case 'four':
-      return 'Four in a row';
+      return translate('Four in a row');
     case 'full':
-      return 'The board is full';
+      return translate('The board is full');
     case 'resign':
-      return result.side === mySide ? 'You gave up' : `${who(result.side)} gave up`;
+      return result.side === mySide ? translate('You gave up') : translate('{0} gave up', who(result.side));
     case 'timeout':
-      return result.side === mySide ? 'You ran out of time' : `${who(result.side)} ran out of time`;
+      return result.side === mySide ? translate('You ran out of time') : translate('{0} ran out of time', who(result.side));
     case 'abandon':
     case 'abandon-draw':
-      return `${who(result.side)} left the game`;
+      return translate('{0} left the game', who(result.side));
     case 'abort':
-      return game.a && game.b ? `${who(result.side)} cancelled the game` : 'The game never started';
+      return game.a && game.b ? translate('{0} cancelled the game', who(result.side)) : translate('The game never started');
   }
 }
 
 export function timerLabel(seconds: number): string {
-  return seconds === 0 ? 'No timer' : `${seconds} s per move`;
+  return seconds === 0 ? translate('No timer') : translate('{0} s per move', seconds);
 }

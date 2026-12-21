@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -330,7 +331,7 @@ export function RoleChip({ role, count, size = 'md' }: { role: Role; count?: num
 }
 
 export function pluralRole(role: Role): string {
-  return role === 'civ' ? 'Civilians' : role === 'uc' ? 'Undercovers' : 'Mister Whites';
+  return role === 'civ' ? translate('Civilians') : role === 'uc' ? translate('Undercovers') : translate('Mister Whites');
 }
 
 export function TimerRing({
@@ -398,13 +399,14 @@ function SecondsLeft({ at, ms, color }: { at: number; ms: number; color: string 
 }
 
 export function TimerChip({ at, ms }: { at: number; ms: number }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const now = useClock(500);
   const urgent = remainingMs(at, ms, now) <= 5000;
   return (
     <div
       role="timer"
-      aria-label="Time left"
+      aria-label={translate('Time left')}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -433,6 +435,7 @@ export function Sheet({
   children: React.ReactNode;
   wide?: boolean;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const palette = useKitPalette();
   useEffect(() => {
@@ -471,7 +474,7 @@ export function Sheet({
       >
         <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 12px 10px 20px', flex: 'none' }}>
           <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 20, color: look.text }}>{title}</span>
-          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Close' }} onPress={onClose}>
+          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Close') }} onPress={onClose}>
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
           </Button>
         </header>
@@ -647,7 +650,7 @@ export function SecretCard({
   secret,
   width,
   peekWidth = 0,
-  label = 'Your card',
+  label = translate('Your card'),
 }: {
   secret: Secret | null | undefined;
   width: number;
@@ -665,7 +668,7 @@ export function SecretCard({
       <div
         role="button"
         tabIndex={0}
-        aria-label={`${label}. Press and hold to see your secret word`}
+        aria-label={translate('{0}. Press and hold to see your secret word', label)}
         aria-pressed={holding}
         {...handlers}
         style={{
@@ -755,6 +758,7 @@ function CardFace({
 }
 
 function CardFront({ secret, width, small }: { secret: Secret | null | undefined; width: number; small: boolean }): React.ReactElement {
+  useLanguage();
   if (secret === undefined) {
     return (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -786,7 +790,7 @@ function CardFront({ secret, width, small }: { secret: Secret | null | undefined
             textAlign: 'center',
           }}
         >
-          Waiting for your card…
+          {translate('Waiting for your card…')}
         </span>
       </div>
     );
@@ -809,7 +813,7 @@ function CardFront({ secret, width, small }: { secret: Secret | null | undefined
             color: '#ffffff',
           }}
         >
-          <div style={{ fontFamily: fontName.head, fontSize: Math.max(13, width * 0.105), lineHeight: 1.1 }}>You are Mister White</div>
+          <div style={{ fontFamily: fontName.head, fontSize: Math.max(13, width * 0.105), lineHeight: 1.1 }}>{translate('You are Mister White')}</div>
           {small ? null : (
             <div
               style={{
@@ -820,7 +824,7 @@ function CardFront({ secret, width, small }: { secret: Secret | null | undefined
                 color: 'rgba(255,255,255,0.78)',
               }}
             >
-              No word for you. Listen, blend in, and guess theirs.
+              {translate('No word for you. Listen, blend in, and guess theirs.')}
             </div>
           )}
         </div>
@@ -852,7 +856,7 @@ function CardFront({ secret, width, small }: { secret: Secret | null | undefined
           color: '#8a6a2c',
         }}
       >
-        Your word
+        {translate('Your word')}
       </span>
       <span
         style={{

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconClipboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClipboard';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -19,7 +20,7 @@ const escapeMarkdown = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, 
 
 export function transcriptText(lines: readonly TranscriptLine[], markdown: boolean): string {
   const day = lines[0] ? new Date(lines[0].at).toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-  const header = markdown ? ['# Transcript', '', day, ''] : ['Transcript', day, ''];
+  const header = markdown ? ['# Transcript', '', day, ''] : [translate('Transcript'), day, ''];
   const body = lines.map((line) =>
     markdown
       ? `**${clock(line.at)} ${escapeMarkdown(line.name)}:** ${escapeMarkdown(line.text)}`
@@ -41,14 +42,14 @@ export function downloadTranscript(lines: readonly TranscriptLine[], markdown: b
 }
 
 function deviceLine(status: DeviceTranscription, consent: boolean, helped: boolean): string {
-  if (!consent) return 'Your voice is not transcribed.';
-  if (status === 'available') return 'Your voice is transcribed on this device. Audio never leaves it.';
-  if (status === 'checking') return 'Checking what this device can do...';
-  if (status === 'installing' || status === 'downloading') return 'Downloading the speech model for this device...';
-  if (status === 'downloadable') return 'This device can transcribe you after a one-time download.';
+  if (!consent) return translate('Your voice is not transcribed.');
+  if (status === 'available') return translate('Your voice is transcribed on this device. Audio never leaves it.');
+  if (status === 'checking') return translate('Checking what this device can do...');
+  if (status === 'installing' || status === 'downloading') return translate('Downloading the speech model for this device...');
+  if (status === 'downloadable') return translate('This device can transcribe you after a one-time download.');
   return helped
-    ? 'This browser cannot transcribe, so someone on a laptop transcribes you.'
-    : 'This browser cannot transcribe. A laptop with Chrome or Firefox in the call can do it for you.';
+    ? translate('This browser cannot transcribe, so someone on a laptop transcribes you.')
+    : translate('This browser cannot transcribe. A laptop with Chrome or Firefox in the call can do it for you.');
 }
 
 export interface TranscriptViewProps {
@@ -76,6 +77,7 @@ export function TranscriptView({
   onToggleConsent,
   onChangeLang,
 }: TranscriptViewProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const listRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
@@ -95,7 +97,7 @@ export function TranscriptView({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
             <span style={{ width: 10, height: 10, flex: 'none', borderRadius: 999, backgroundColor: on ? '#e5484d' : palette.border }} />
             <Text
-              text={on ? `On, started by ${state?.startedBy ?? 'someone'}` : 'Transcript is off'}
+              text={on ? translate('On, started by {0}', state?.startedBy ?? 'someone') : translate('Transcript is off')}
               size="2xs"
               fontWeight="semibold"
               color="link"
@@ -107,26 +109,26 @@ export function TranscriptView({
             variant={on ? 'outline' : 'primary'}
             color={on ? 'secondary' : undefined}
             pill
-            label={on ? 'Stop' : 'Start'}
-            accessibility={{ label: on ? 'Stop the transcript' : 'Start the transcript' }}
+            label={on ? translate('Stop') : translate('Start')}
+            accessibility={{ label: on ? translate('Stop the transcript') : translate('Start the transcript') }}
             onPress={onToggle}
           />
         </div>
         <Text text={deviceLine(device, consent, helped)} size="3xs" color="secondary" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {device === 'downloadable' && consent ? (
-            <Button size="sm" variant="primary" pill label="Allow on this device" onPress={onAllowDevice} />
+            <Button size="sm" variant="primary" pill label={translate('Allow on this device')} onPress={onAllowDevice} />
           ) : null}
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             pill
-            label={consent ? 'Do not transcribe me' : 'Transcribe me'}
+            label={consent ? translate('Do not transcribe me') : translate('Transcribe me')}
             onPress={onToggleConsent}
           />
           <Select
-            label="Language I speak"
+            label={translate('Language I speak')}
             compact
             options={TRANSCRIPT_LANGUAGES.map((language) => ({ value: language.code, label: language.name }))}
             value={lang}
@@ -138,13 +140,13 @@ export function TranscriptView({
       <div
         ref={listRef}
         role="log"
-        aria-label="Transcript"
+        aria-label={translate('Transcript')}
         className="pg-scroll"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}
       >
         {lines.length === 0 ? (
           <Text
-            text={on ? 'Waiting for someone to speak...' : 'Start the transcript to write down what everyone says.'}
+            text={on ? translate('Waiting for someone to speak...') : translate('Start the transcript to write down what everyone says.')}
             size="2xs"
             color="secondary"
           />
@@ -170,8 +172,8 @@ export function TranscriptView({
           pill
           disabled={lines.length === 0}
           iconStart={<Glyph icon={IconArrowDown} size={ICON_SIZE} color={palette.link} />}
-          label="Markdown"
-          accessibility={{ label: 'Download the transcript as Markdown' }}
+          label={translate('Markdown')}
+          accessibility={{ label: translate('Download the transcript as Markdown') }}
           onPress={() => {
             downloadTranscript(lines, true);
           }}
@@ -183,8 +185,8 @@ export function TranscriptView({
           pill
           disabled={lines.length === 0}
           iconStart={<Glyph icon={IconArrowDown} size={ICON_SIZE} color={palette.link} />}
-          label="Text"
-          accessibility={{ label: 'Download the transcript as text' }}
+          label={translate('Text')}
+          accessibility={{ label: translate('Download the transcript as text') }}
           onPress={() => {
             downloadTranscript(lines, false);
           }}
@@ -196,8 +198,8 @@ export function TranscriptView({
           pill
           disabled={lines.length === 0}
           iconStart={<Glyph icon={IconClipboard} size={ICON_SIZE} color={palette.link} />}
-          label={copied ? 'Copied' : 'Copy'}
-          accessibility={{ label: 'Copy the transcript' }}
+          label={copied ? translate('Copied') : translate('Copy')}
+          accessibility={{ label: translate('Copy the transcript') }}
           onPress={() => {
             void navigator.clipboard?.writeText(transcriptText(lines, true)).then(() => {
               setCopied(true);
@@ -220,11 +222,12 @@ export interface LiveCaption {
 }
 
 export function Captions({ captions, lift }: { captions: readonly LiveCaption[]; lift: number }): React.ReactElement | null {
+  useLanguage();
   if (captions.length === 0) return null;
   return (
     <div
       role="status"
-      aria-label="Live captions"
+      aria-label={translate('Live captions')}
       style={{
         position: 'absolute',
         left: '50%',

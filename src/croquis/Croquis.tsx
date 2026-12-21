@@ -2,10 +2,11 @@ import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlin
 import { IconSettingsSliderThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsSliderThree';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useState } from 'react';
+import { LanguageContext, languages, translator, useLanguage, type Language } from './language';
 import type { ActivityProps } from '../activities/types';
 import { ACTIVITY_CLOSE_SPACE } from '../ui';
 import { Lobby, LobbySkeleton } from './Lobby';
-import { HERO, RoundButton, STYLES, useLook, useSize } from './parts';
+import { HERO, RoundButton, Sheet, STYLES, useLook, useSize } from './parts';
 import { Play } from './Play';
 import { Results } from './Results';
 import { RulesSheet, SettingsSheet } from './Sheets';
@@ -25,10 +26,20 @@ ${tiles('::after')} { content: 'Drawing'; position: absolute; top: 8px; left: 50
 }
 
 export default function Croquis(props: ActivityProps): React.ReactElement {
+  const locale = useLanguage();
+  return (
+    <LanguageContext.Provider value={locale.language}>
+      <Game {...props} locale={locale} />
+    </LanguageContext.Provider>
+  );
+}
+
+function Game({ locale, ...props }: ActivityProps & { locale: ReturnType<typeof useLanguage> }): React.ReactElement {
+  const text = translator(locale.language);
   const look = useLook();
   const model = useCroquis(props);
   const [rootRef, size] = useSize();
-  const [sheet, setSheet] = useState<'rules' | 'settings' | null>(null);
+  const [sheet, setSheet] = useState<'rules' | 'settings' | 'language' | null>(null);
   const [lobbyFor, setLobbyFor] = useState<string | null>(null);
   const { game, turn } = model;
   const narrow = size.width < 600;
@@ -46,6 +57,7 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
         width={size.width}
         height={size.height}
         onSettings={() => setSheet('settings')}
+        onLanguage={() => setSheet('language')}
         onRules={() => {
           setSheet('rules');
         }}
@@ -67,6 +79,7 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
     <div
       ref={rootRef}
       role="application"
+      lang={locale.language}
       aria-label="Croquis"
       style={{ position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: look.bg, color: look.text, fontFamily: fontName.sans }}
     >
@@ -76,8 +89,26 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
       {screen}
       {ready && !playing ? (
         <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 30 }}>
+          <button
+            type="button"
+            aria-label={text('Interface language')}
+            title={text('Interface language')}
+            className="cq-press"
+            style={{
+              border: `1px solid ${look.border}`,
+              background: look.panel,
+              color: look.text,
+              borderRadius: 24,
+              padding: '0 13px',
+              font: 'inherit',
+              cursor: 'pointer',
+            }}
+            onClick={() => setSheet('language')}
+          >
+            {locale.language.toUpperCase()}
+          </button>
           <RoundButton
-            label="How to play"
+            label={text('How to play')}
             icon={IconQuestionmarkCircle}
             onPress={() => {
               setSheet('rules');
@@ -85,7 +116,7 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
           />
           {model.myMember ? (
             <RoundButton
-              label="Game settings"
+              label={text('Game settings')}
               icon={IconSettingsSliderThree}
               onPress={() => {
                 setSheet('settings');
@@ -93,6 +124,36 @@ export default function Croquis(props: ActivityProps): React.ReactElement {
             />
           ) : null}
         </div>
+      ) : null}
+      {sheet === 'language' ? (
+        <Sheet title={text('Interface language')} onClose={() => setSheet(null)}>
+          {(['auto', ...Object.keys(languages)] as ('auto' | Language)[]).map((value) => (
+            <button
+              key={value}
+              type="button"
+              lang={value === 'auto' ? locale.language : value}
+              aria-pressed={locale.preference === value}
+              className="cq-press"
+              style={{
+                font: 'inherit',
+                cursor: 'pointer',
+                padding: 12,
+                borderRadius: 14,
+                textAlign: 'left',
+                color: look.text,
+                background: look.panel,
+                border: `1px solid ${locale.preference === value ? look.accent : look.border}`,
+              }}
+              onClick={() => {
+                locale.choose(value);
+                setSheet(null);
+              }}
+            >
+              {value === 'auto' ? `${text('Browser default')} · ${languages[locale.browser]}` : languages[value]}
+              {locale.preference === value ? ' ✓' : ''}
+            </button>
+          ))}
+        </Sheet>
       ) : null}
       {sheet === 'rules' ? (
         <RulesSheet

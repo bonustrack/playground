@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { BotLevel } from './engine';
 import type { Board, Cube, MatchInfo, Side, Step, Variant } from './rules';
 
@@ -7,13 +8,13 @@ interface Pending {
 }
 
 export const BOT_LEVELS: readonly { level: BotLevel; name: string; detail: string; long: string }[] = [
-  { level: 1, name: 'Easy', detail: 'Plays loosely and never doubles', long: 'Plays loosely' },
-  { level: 2, name: 'Normal', detail: 'Solid moves and sensible with the cube', long: 'Solid moves that block your way' },
-  { level: 3, name: 'Hard', detail: 'Weighs every reply you could roll', long: 'Weighs every reply you could roll' },
+  { level: 1, get name() { return translate('Easy'); }, get detail() { return translate('Plays loosely and never doubles'); }, get long() { return translate('Plays loosely'); } },
+  { level: 2, get name() { return translate('Normal'); }, get detail() { return translate('Solid moves and sensible with the cube'); }, get long() { return translate('Solid moves that block your way'); } },
+  { level: 3, get name() { return translate('Hard'); }, get detail() { return translate('Weighs every reply you could roll'); }, get long() { return translate('Weighs every reply you could roll'); } },
 ];
 
 export function botName(level: number): string {
-  return `Computer · ${BOT_LEVELS.find((item) => item.level === level)?.name ?? 'Easy'}`;
+  return translate('Computer · {0}', BOT_LEVELS.find((item) => item.level === level)?.name ?? translate('Easy'));
 }
 
 export const isBotLevel = (value: unknown): value is BotLevel => value === 1 || value === 2 || value === 3;
@@ -47,7 +48,7 @@ function start(): Worker | null {
     broken = true;
     worker?.terminate();
     worker = null;
-    fail(new Error('The computer stopped'));
+    fail(new Error(translate('The computer stopped')));
   };
   return worker;
 }

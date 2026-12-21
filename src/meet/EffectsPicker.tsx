@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
 import { IconCircleBanSign } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCircleBanSign';
 import { IconExclamationCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconExclamationCircle';
@@ -229,10 +230,11 @@ function Tile({
   onPress: () => void;
   children: React.ReactNode;
 }): React.ReactElement {
+  useLanguage();
   const broken = selected && failed;
-  const name = broken ? `${label} did not load. Tap to try again` : label;
+  const name = broken ? translate('{0} did not load. Tap to try again', label) : label;
   return (
-    <HoverTip label={broken ? `${label} did not load. Tap to try again.` : label}>
+    <HoverTip label={broken ? translate('{0} did not load. Tap to try again.', label) : label}>
       <button
         type="button"
         aria-label={name}
@@ -415,8 +417,9 @@ const FilterTile = memo(function FilterTile({
 });
 
 function PendingBadge({ label, color }: { label: string; color: string }): React.ReactElement {
+  useLanguage();
   const fraction = useLoading(EFFECTS_TASK)?.fraction ?? null;
-  return fraction === null ? <Spinner size={16} color={color} /> : <LoadRing fraction={fraction} size={16} color={color} label={`Loading ${label}`} />;
+  return fraction === null ? <Spinner size={16} color={color} /> : <LoadRing fraction={fraction} size={16} color={color} label={translate('Loading {0}', label)} />;
 }
 
 const Swatches = memo(function Swatches({
@@ -432,8 +435,9 @@ const Swatches = memo(function Swatches({
   edge: string;
   onChange: (color: HairColor) => void;
 }): React.ReactElement {
+  useLanguage();
   return (
-    <div role="group" aria-label={`${label} color`} style={{ display: 'flex', gap: 2 }}>
+    <div role="group" aria-label={translate('{0} color', label)} style={{ display: 'flex', gap: 2 }}>
       {HAIR_COLORS.map((color) => {
         const selected = color.id === value;
         return (
@@ -513,6 +517,7 @@ function Section({
 }
 
 function SelfView(): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const camera = useSyncExternalStore(shownCamera.subscribe, shownCamera.get);
   const [place, setPlace] = useState<{ panel: boolean; away: boolean } | null>(null);
@@ -549,7 +554,7 @@ function SelfView(): React.ReactElement {
   const body =
     video && stream ? (
       <>
-        <StreamVideo stream={stream} mirrored label="Effects preview" />
+        <StreamVideo stream={stream} mirrored label={translate('Effects preview')} />
         {place.panel ? <EffectsLoading over={{ top: 12 }} /> : null}
       </>
     ) : (
@@ -557,7 +562,7 @@ function SelfView(): React.ReactElement {
         style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 8, textAlign: 'center' }}
       >
         <span style={{ fontFamily: fontName.sans, fontSize: place.panel ? 15 : 13, lineHeight: '18px', color: palette.sub }}>
-          {camera.on ? 'Applying effects...' : 'Your camera is off'}
+          {camera.on ? translate('Applying effects...') : translate('Your camera is off')}
         </span>
         {camera.on && place.panel ? <EffectsLoading /> : null}
       </div>
@@ -578,7 +583,7 @@ function SelfView(): React.ReactElement {
         />
         <div
           role="img"
-          aria-label="Your camera with effects"
+          aria-label={translate('Your camera with effects')}
           style={{
             position: 'relative',
             width: '100%',
@@ -599,7 +604,7 @@ function SelfView(): React.ReactElement {
     <div ref={sentinel} style={{ height: 0, marginBottom: -GAP_BETWEEN }}>
       <div
         role="img"
-        aria-label="Your camera with effects"
+        aria-label={translate('Your camera with effects')}
         style={{
           position: 'fixed',
           right: 12,
@@ -626,6 +631,7 @@ export interface EffectsPickerProps {
 }
 
 export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }: EffectsPickerProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -687,9 +693,9 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
     [onChange, settings],
   );
   const swatches: Partial<Record<FilterSlot, React.ReactNode>> = {
-    hair: <Swatches label="Hair" value={settings.hairColor} link={tone.link} edge={edge} onChange={pickHairColor} />,
-    beard: <Swatches label="Beard" value={settings.beardColor} link={tone.link} edge={edge} onChange={pickBeardColor} />,
-    mustache: <Swatches label="Mustache" value={settings.beardColor} link={tone.link} edge={edge} onChange={pickBeardColor} />,
+    hair: <Swatches label={translate('Hair')} value={settings.hairColor} link={tone.link} edge={edge} onChange={pickHairColor} />,
+    beard: <Swatches label={translate('Beard')} value={settings.beardColor} link={tone.link} edge={edge} onChange={pickBeardColor} />,
+    mustache: <Swatches label={translate('Mustache')} value={settings.beardColor} link={tone.link} edge={edge} onChange={pickBeardColor} />,
   };
 
   return (
@@ -697,7 +703,7 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
       <PickerBar task={THUMBS_TASK} hold={false} />
       <SelfView />
       <Section
-        title="Background"
+        title={translate('Background')}
         main
         thumbs={BACKGROUND_THUMBS}
         count={BACKGROUNDS.length}
@@ -708,8 +714,8 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
               variant="ghost"
               color="secondary"
               pill
-              label="Remove your image"
-              accessibility={{ label: 'Remove your background image' }}
+              label={translate('Remove your image')}
+              accessibility={{ label: translate('Remove your background image') }}
               onPress={() => {
                 onChange({ ...settings, image: null, background: settings.background === 'image' ? 'none' : settings.background });
               }}
@@ -724,7 +730,7 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
             return (
               <Tile
                 key={option.id}
-                label={settings.image ? (selected ? 'Change your background image' : option.label) : 'Upload a background image'}
+                label={settings.image ? (selected ? translate('Change your background image') : option.label) : translate('Upload a background image')}
                 selected={selected}
                 pending={busy}
                 failed={false}
@@ -758,7 +764,7 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
           {notice}
         </span>
       ) : null}
-      <Section title="Fun places" thumbs={FUN_THUMBS} count={FUN_BACKGROUNDS.length}>
+      <Section title={translate('Fun places')} thumbs={FUN_THUMBS} count={FUN_BACKGROUNDS.length}>
         {FUN_BACKGROUNDS.map((option) => (
           <BackgroundTile
             key={option.id}
@@ -772,17 +778,17 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
           />
         ))}
       </Section>
-      <div role="group" aria-label="Filters" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div role="group" aria-label={translate('Filters')} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>Filters</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>{translate('Filters')}</span>
           {supported ? (
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               pill
-              label="Remove all filters"
-              accessibility={{ label: 'Remove all filters' }}
+              label={translate('Remove all filters')}
+              accessibility={{ label: translate('Remove all filters') }}
               disabled={settings.filters.length === 0}
               onPress={() => {
                 onChange({ ...settings, filters: [] });
@@ -791,7 +797,7 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
           ) : null}
         </div>
         {supported && LOOKS.length > 0 ? (
-          <Section title="Looks" thumbs={LOOK_THUMBS} count={LOOKS.length}>
+          <Section title={translate('Looks')} thumbs={LOOK_THUMBS} count={LOOKS.length}>
             {LOOKS.map((look) => (
               <LookTile
                 key={look.id}
@@ -829,10 +835,10 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
           <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
             <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '20px', color: palette.sub }}>
               {graphics === 'blocked'
-                ? "Filters can't use your graphics card right now, so only backgrounds work. Reload the page to try again, or restart your browser if it keeps happening."
-                : 'Filters do not work in this browser. Backgrounds still do.'}
+                ? translate("Filters can't use your graphics card right now, so only backgrounds work. Reload the page to try again, or restart your browser if it keeps happening.")
+                : translate('Filters do not work in this browser. Backgrounds still do.')}
             </span>
-            {graphics === 'blocked' ? <Button size="sm" variant="outline" color="secondary" pill label="Reload" onPress={reloadPage} /> : null}
+            {graphics === 'blocked' ? <Button size="sm" variant="outline" color="secondary" pill label={translate('Reload')} onPress={reloadPage} /> : null}
           </div>
         )}
       </div>
@@ -841,7 +847,7 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
         type="file"
         accept="image/*"
         hidden
-        aria-label="Choose a background image"
+        aria-label={translate('Choose a background image')}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
@@ -852,7 +858,7 @@ export const EffectsPicker = memo(function EffectsPicker({ settings, onChange }:
               onChange({ ...settings, background: 'image', image });
             })
             .catch(() => {
-              setNotice('That picture could not be opened. Try a JPG or PNG.');
+              setNotice(translate('That picture could not be opened. Try a JPG or PNG.'));
             });
         }}
       />

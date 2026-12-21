@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import {
   BID_STEP,
   CAPOT,
@@ -30,9 +31,9 @@ export type BotLevel = 1 | 2 | 3;
 export const BOT_LEVELS: readonly BotLevel[] = [1, 2, 3];
 
 export const BOT_PROFILES: Record<BotLevel, { name: string; detail: string; think: [number, number] }> = {
-  1: { name: 'Easy', detail: 'Knows the rules, bids rarely, plays loosely', think: [700, 1400] },
-  2: { name: 'Normal', detail: 'Bids its hand, wins tricks cheaply, feeds its partner', think: [600, 1200] },
-  3: { name: 'Hard', detail: 'Counts every card, reads voids, coinches weak contracts', think: [500, 1000] },
+  1: { get name() { return translate('Easy'); }, get detail() { return translate('Knows the rules, bids rarely, plays loosely'); }, think: [700, 1400] },
+  2: { get name() { return translate('Normal'); }, get detail() { return translate('Bids its hand, wins tricks cheaply, feeds its partner'); }, think: [600, 1200] },
+  3: { get name() { return translate('Hard'); }, get detail() { return translate('Counts every card, reads voids, coinches weak contracts'); }, think: [500, 1000] },
 };
 
 const JACK = 9;

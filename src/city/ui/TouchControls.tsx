@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { useEffect, useRef, useState } from 'react';
 import { STICK_SPRINT, type Action, type InputDriver } from '../core/input';
 import { HUD_HEAD } from './styles';
@@ -18,15 +19,16 @@ interface Pad {
 }
 
 const PADS: readonly Pad[] = [
-  { id: 'fire', label: 'Fire', action: 'fire', mode: 'hold', size: 80, right: 24, bottom: 32, fill: 'rgba(255, 122, 69, 0.82)' },
-  { id: 'jump', label: 'Jump', action: 'jump', mode: 'hold', size: 56, right: 122, bottom: 24 },
-  { id: 'crouch', label: 'Crouch', action: 'crouch', mode: 'toggle', size: 52, right: 128, bottom: 94 },
-  { id: 'aim', label: 'Aim', action: 'alt', mode: 'toggle', size: 52, right: 96, bottom: 160 },
-  { id: 'reload', label: 'Reload', action: 'reload', mode: 'tap', size: 52, right: 34, bottom: 128 },
-  { id: 'swap', label: 'Swap', action: 'last', mode: 'tap', size: 52, right: 34, bottom: 192 },
+  { id: 'fire', get label() { return translate('Fire'); }, action: 'fire', mode: 'hold', size: 80, right: 24, bottom: 32, fill: 'rgba(255, 122, 69, 0.82)' },
+  { id: 'jump', get label() { return translate('Jump'); }, action: 'jump', mode: 'hold', size: 56, right: 122, bottom: 24 },
+  { id: 'crouch', get label() { return translate('Crouch'); }, action: 'crouch', mode: 'toggle', size: 52, right: 128, bottom: 94 },
+  { id: 'aim', get label() { return translate('Aim'); }, action: 'alt', mode: 'toggle', size: 52, right: 96, bottom: 160 },
+  { id: 'reload', get label() { return translate('Reload'); }, action: 'reload', mode: 'tap', size: 52, right: 34, bottom: 128 },
+  { id: 'swap', get label() { return translate('Swap'); }, action: 'last', mode: 'tap', size: 52, right: 34, bottom: 192 },
 ];
 
 export function TouchControls({ input }: { input: InputDriver }): React.ReactElement {
+  useLanguage();
   const stickRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const lookRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const dragRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -57,7 +59,7 @@ export function TouchControls({ input }: { input: InputDriver }): React.ReactEle
   return (
     <>
       <div
-        aria-label="Look around"
+        aria-label={translate('Look around')}
         onPointerDown={(event) => {
           if (lookRef.current) return;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -75,7 +77,7 @@ export function TouchControls({ input }: { input: InputDriver }): React.ReactEle
         style={{ position: 'absolute', inset: 0, touchAction: 'none' }}
       />
       <div
-        aria-label="Move"
+        aria-label={translate('Move')}
         onPointerDown={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
           event.currentTarget.setPointerCapture(event.pointerId);

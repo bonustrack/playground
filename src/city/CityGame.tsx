@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { FaceInput } from '../race/faces';
 import { POINTER_CAN_HOVER } from '../ui';
@@ -38,10 +39,11 @@ function Match({
   settings: ReturnType<typeof createSettingsStore>;
   onLeave: () => void;
 }): React.ReactElement {
+  useLanguage();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [CityUi, setCityUi] = useState<typeof CityUiView | null>(null);
-  const [progress, setProgress] = useState({ fraction: 0.1, label: 'Loading the match' });
+  const [progress, setProgress] = useState({ fraction: 0.1, label: translate('Loading the match') });
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const phase = useStore(session.store, (state) => state.phase);
@@ -97,7 +99,7 @@ function Match({
         onRetry: () => {
           setFailed(false);
           setEngine(null);
-          setProgress({ fraction: 0.1, label: 'Loading the match' });
+          setProgress({ fraction: 0.1, label: translate('Loading the match') });
           setAttempt((value) => value + 1);
         },
         onLeave: () => {
@@ -118,7 +120,7 @@ function Match({
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', cursor: 'crosshair', visibility: playing ? 'visible' : 'hidden' }}
       />
       {playing && engine && CityUi ? <CityUi session={session} engine={engine} settings={settings} faces={faces} compact={COMPACT} onLeave={onLeave} /> : null}
-      {playing ? null : <LoadingView progress={progress.fraction} label={phase === 'loading' && progress.fraction >= 1 ? 'Waiting for the other players' : progress.label} compact={COMPACT} failure={failure} />}
+      {playing ? null : <LoadingView progress={progress.fraction} label={phase === 'loading' && progress.fraction >= 1 ? translate('Waiting for the other players') : progress.label} compact={COMPACT} failure={failure} />}
     </>
   );
 }

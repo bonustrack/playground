@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { AppRecord, JsonValue } from '../board';
 import { hasFilesDb } from '../history';
@@ -13,7 +14,7 @@ export interface RoomFiles {
 
 export const RoomFilesContext = createContext<RoomFiles>({
   engine: null,
-  ensure: () => Promise.reject(new Error('Files are not available here')),
+  ensure: () => Promise.reject(new Error(translate('Files are not available here'))),
 });
 
 export function useRoomFilesContext(): RoomFiles {
@@ -85,11 +86,11 @@ export function useRoomFiles(
   const ensure = useCallback((): Promise<FilesEngine> => {
     if (engineRef.current) return Promise.resolve(engineRef.current);
     const wanted = scopeRef.current;
-    if (!wanted) return Promise.reject(new Error('Join the call to share files'));
+    if (!wanted) return Promise.reject(new Error(translate('Join the call to share files')));
     loadingRef.current ??= import('./engine').then(({ createFilesEngine }) => {
-      if (scopeRef.current !== wanted) throw new Error('The room changed');
+      if (scopeRef.current !== wanted) throw new Error(translate('The room changed'));
       const session = sessionRef.current;
-      if (!session || wanted !== roomId + '/' + session.sessionId) throw new Error('The room changed');
+      if (!session || wanted !== roomId + '/' + session.sessionId) throw new Error(translate('The room changed'));
       const created = createFilesEngine({
         ownerId: session.sessionId.slice(0, 32),
         roomId,

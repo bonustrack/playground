@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconDices } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDices';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -59,9 +60,10 @@ function useLanding(roll: RollView | undefined, sides: number, landAfterMs: numb
 }
 
 export function Die({ roll, size, drawnIn3d }: RollerProps): React.ReactElement {
+  useLanguage();
   const { face, landed } = useLanding(roll, 6, drawnIn3d ? ROLL_3D_MS : TUMBLE_MS);
   const pipId = `pip${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const label = !landed ? 'Die rolling' : face === null ? 'Die, not rolled yet' : `Die showing ${face + 1}`;
+  const label = !landed ? translate('Die rolling') : face === null ? translate('Die, not rolled yet') : translate('Die showing {0}', face + 1);
   return (
     <div
       aria-label={label}
@@ -109,9 +111,10 @@ export function Die({ roll, size, drawnIn3d }: RollerProps): React.ReactElement 
 }
 
 export function Coin({ roll, size, drawnIn3d }: RollerProps): React.ReactElement {
+  useLanguage();
   const { face, landed } = useLanding(roll, 2, drawnIn3d ? ROLL_3D_MS : TUMBLE_MS);
-  const side = face === null ? null : face === 0 ? 'Heads' : 'Tails';
-  const label = !landed ? 'Coin flipping' : side === null ? 'Coin, not flipped yet' : `Coin showing ${side}`;
+  const side = face === null ? null : face === 0 ? translate('Heads') : translate('Tails');
+  const label = !landed ? translate('Coin flipping') : side === null ? translate('Coin, not flipped yet') : translate('Coin showing {0}', side);
   return (
     <div
       aria-label={label}
@@ -155,11 +158,12 @@ export interface SpinnerProps extends Omit<RollerProps, 'drawnIn3d'> {
 }
 
 export function Spinner({ roll, size, entries }: SpinnerProps): React.ReactElement {
+  useLanguage();
   const { landed } = useLanding(roll, entries.length, SPIN_MS);
   const slice = 360 / entries.length;
   const winner = roll && roll.value !== null && roll.sides === entries.length ? roll.value : null;
   const turn = winner === null || !roll ? 0 : roll.seq * 360 * SPIN_TURNS - (winner + 0.5) * slice;
-  const label = winner === null ? 'Spinner, not spun yet' : landed ? `Spinner landed on ${entries[winner] ?? ''}` : 'Spinner turning';
+  const label = winner === null ? translate('Spinner, not spun yet') : landed ? translate('Spinner landed on {0}', entries[winner] ?? '') : translate('Spinner turning');
   const point = (angle: number, radius: number): string => {
     const radians = ((angle - 90) * Math.PI) / 180;
     return `${50 + radius * Math.cos(radians)} ${50 + radius * Math.sin(radians)}`;
@@ -217,8 +221,9 @@ export interface RollCaptionProps {
 }
 
 export function RollCaption({ roll, waitingName, result = null, zoom }: RollCaptionProps): React.ReactElement | null {
+  useLanguage();
   const failed = roll?.invalid === true;
-  const text = failed ? 'That roll failed. Roll again.' : waitingName ? `Waiting for ${waitingName}...` : result;
+  const text = failed ? translate('That roll failed. Roll again.') : waitingName ? translate('Waiting for {0}...', waitingName) : result;
   if (!text) return null;
   return (
     <div

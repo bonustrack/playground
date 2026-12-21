@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconFocusSquare } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFocusSquare';
@@ -16,10 +17,10 @@ import { ICON_SIZE } from '../ui';
 import type { LayoutMode, LayoutSettings } from './Stage';
 
 const MODES: { mode: LayoutMode; icon: Parameters<typeof Glyph>[0]['icon']; title: string; detail: string }[] = [
-  { mode: 'auto', icon: IconLayoutDashboard, title: 'Auto', detail: 'A grid, or the presentation in front' },
-  { mode: 'tiled', icon: IconLayoutGrid1, title: 'Tiled', detail: 'Everyone at the same size' },
-  { mode: 'spotlight', icon: IconFocusSquare, title: 'Spotlight', detail: 'Only the person talking or presenting' },
-  { mode: 'sidebar', icon: IconLayoutRight, title: 'Sidebar', detail: 'The person talking big, others on the side' },
+  { mode: 'auto', icon: IconLayoutDashboard, get title() { return translate('Auto'); }, get detail() { return translate('A grid, or the presentation in front'); } },
+  { mode: 'tiled', icon: IconLayoutGrid1, get title() { return translate('Tiled'); }, get detail() { return translate('Everyone at the same size'); } },
+  { mode: 'spotlight', icon: IconFocusSquare, get title() { return translate('Spotlight'); }, get detail() { return translate('Only the person talking or presenting'); } },
+  { mode: 'sidebar', icon: IconLayoutRight, get title() { return translate('Sidebar'); }, get detail() { return translate('The person talking big, others on the side'); } },
 ];
 
 export interface LayoutPanelProps {
@@ -29,6 +30,7 @@ export interface LayoutPanelProps {
 }
 
 export function LayoutPanel({ layout, onChange, onClose }: LayoutPanelProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const toggle = (label: string, on: boolean, change: Partial<LayoutSettings>): React.ReactElement => (
     <Row
@@ -38,7 +40,7 @@ export function LayoutPanel({ layout, onChange, onClose }: LayoutPanelProps): Re
       padding={{ x: 10, y: 8 }}
       radius="sm"
       feedback="highlight"
-      accessibility={{ label: `${label}, ${on ? 'on' : 'off'}` }}
+      accessibility={{ label: `${label}, ${on ? translate('on') : translate('off')}` }}
       onPress={() => {
         onChange({ ...layout, ...change });
       }}
@@ -63,24 +65,24 @@ export function LayoutPanel({ layout, onChange, onClose }: LayoutPanelProps): Re
   );
 
   return (
-    <div role="dialog" aria-label="Change layout" style={{ width: 320, maxWidth: 'calc(100vw - 32px)' }}>
+    <div role="dialog" aria-label={translate('Change layout')} style={{ width: 320, maxWidth: 'calc(100vw - 32px)' }}>
       <Card size="sm" background={palette.bg}>
         <Column gap={6}>
           <Row align="center" justify="spaceBetween" padding={{ x: 10, y: 4 }}>
-            <Text text="Change layout" size="xs" fontWeight="semibold" color="link" />
+            <Text text={translate('Change layout')} size="xs" fontWeight="semibold" color="link" />
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'Close the layout options' }}
+              accessibility={{ label: translate('Close the layout options') }}
               onPress={onClose}
             >
               <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
             </Button>
           </Row>
-          <div role="radiogroup" aria-label="Layout" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div role="radiogroup" aria-label={translate('Layout')} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {MODES.map((option) => {
               const selected = layout.mode === option.mode;
               return (
@@ -91,7 +93,7 @@ export function LayoutPanel({ layout, onChange, onClose }: LayoutPanelProps): Re
                   padding={{ x: 10, y: 8 }}
                   radius="sm"
                   feedback="highlight"
-                  accessibility={{ label: `${option.title} layout${selected ? ', selected' : ''}` }}
+                  accessibility={{ label: translate('{0} layout{1}', option.title, selected ? translate(', selected') : '') }}
                   onPress={() => {
                     onChange({ ...layout, mode: option.mode });
                   }}
@@ -107,8 +109,8 @@ export function LayoutPanel({ layout, onChange, onClose }: LayoutPanelProps): Re
             })}
           </div>
           <Divider />
-          {toggle('Hide tiles without video', layout.hideNoVideo, { hideNoVideo: !layout.hideNoVideo })}
-          {toggle('Show cameras next to activities', layout.stripWithActivities, { stripWithActivities: !layout.stripWithActivities })}
+          {toggle(translate('Hide tiles without video'), layout.hideNoVideo, { hideNoVideo: !layout.hideNoVideo })}
+          {toggle(translate('Show cameras next to activities'), layout.stripWithActivities, { stripWithActivities: !layout.stripWithActivities })}
         </Column>
       </Card>
     </div>

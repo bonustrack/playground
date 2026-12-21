@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { fontName, kitPalette, readableForeground } from '@stage-labs/kit/tokens';
 import { avatarSource } from '../components/Avatar';
 import { tileColors } from '../meet/ParticipantTile';
@@ -51,7 +52,7 @@ export function createCompositor(host: HTMLElement): Compositor {
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('No 2D canvas');
+  if (!context) throw new Error(translate('No 2D canvas'));
   const ctx = context;
   const feeds = new Map<MediaStream, Feed>();
   const images = new Map<string, HTMLImageElement | null>();
@@ -234,7 +235,7 @@ export function createCompositor(host: HTMLElement): Compositor {
       ctx.stroke();
     }
     const name = person.isMe ? `${person.name} (You)` : person.name;
-    label(big ? name : person.isMe ? 'You' : person.name, x + (big ? PAD : 6), y + height - (big ? PAD : 6), labelWidth, big, !person.micOn);
+    label(big ? name : person.isMe ? translate('You') : person.name, x + (big ? PAD : 6), y + height - (big ? PAD : 6), labelWidth, big, !person.micOn);
     return { id: person.id, name, x, y, width, height, video: video !== null, micOff: !person.micOn, speaking };
   };
 
@@ -254,7 +255,7 @@ export function createCompositor(host: HTMLElement): Compositor {
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
       const video = main.screen.stream ? liveVideo(main.screen.stream) : null;
       if (video) drawCover(video, 0, 0, WIDTH, HEIGHT, false, true);
-      const name = `${main.screen.ownerName} is presenting`;
+      const name = translate('{0} is presenting', main.screen.ownerName);
       label(name, PAD, HEIGHT - PAD, mainLabelWidth, true, false);
       tiles.push({ id: main.screen.id, name, x: 0, y: 0, width: WIDTH, height: HEIGHT, video: video !== null, micOff: false, speaking: false });
     }

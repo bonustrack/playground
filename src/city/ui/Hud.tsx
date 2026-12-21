@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { IconEyeOpen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEyeOpen';
 import { IconLeaderboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLeaderboard';
 import { IconMute } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMute';
@@ -118,8 +119,9 @@ function Dot({ color }: { color: string }): React.ReactElement {
 }
 
 function Feed({ session, entries, compact }: { session: Session; entries: readonly FeedEntry[]; compact: boolean }): React.ReactElement {
+  useLanguage();
   return (
-    <div role="log" aria-label="Eliminations" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+    <div role="log" aria-label={translate('Eliminations')} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
       {entries.slice(compact ? -3 : -5).map((entry) => {
         const victim = session.person(entry.victim);
         const killer = entry.killer ? session.person(entry.killer) : null;
@@ -141,7 +143,7 @@ function Feed({ session, entries, compact }: { session: Session; entries: readon
           >
             {killer ? <Dot color={killer.color} /> : null}
             {killer ? <span style={{ fontFamily: HUD_HEAD }}>{killer.name}</span> : null}
-            <span style={{ opacity: 0.72 }}>{killer ? `  ${weapon}${entry.head ? ', head' : ''}  ` : 'Out of bounds  '}</span>
+            <span style={{ opacity: 0.72 }}>{killer ? `  ${weapon}${entry.head ? translate(', head') : ''}  ` : translate('Out of bounds  ')}</span>
             <Dot color={victim.color} />
             <span style={{ fontFamily: HUD_HEAD }}>{victim.name}</span>
           </div>
@@ -152,6 +154,7 @@ function Feed({ session, entries, compact }: { session: Session; entries: readon
 }
 
 function TopBar({ session, hud, settings, compact, onScores, onView, onMenu }: { session: Session; hud: Store<HudState>; settings: Store<CitySettings>; compact: boolean; onScores: () => void; onView: () => void; onMenu: () => void }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   const timeLeft = useStore(hud, (state) => state.timeLeft);
   const muted = useStore(settings, (state) => state.muted);
@@ -167,13 +170,13 @@ function TopBar({ session, hud, settings, compact, onScores, onView, onMenu }: {
   return (
     <>
       <div style={{ position: 'absolute', top: compact ? 92 : 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: compact ? 8 : 12, pointerEvents: 'none' }}>
-        <span aria-label="Your eliminations" style={{ minWidth: 40, padding: '4px 10px', borderRadius: 10, backgroundColor: GLASS, fontFamily: HUD_HEAD, fontSize: compact ? 16 : 20, color: ORANGE, textAlign: 'center' }}>
+        <span aria-label={translate('Your eliminations')} style={{ minWidth: 40, padding: '4px 10px', borderRadius: 10, backgroundColor: GLASS, fontFamily: HUD_HEAD, fontSize: compact ? 16 : 20, color: ORANGE, textAlign: 'center' }}>
           {mine?.kills ?? 0}
         </span>
-        <span role="timer" aria-label="Time left" style={{ padding: compact ? '4px 12px' : '6px 16px', borderRadius: 12, backgroundColor: GLASS, fontFamily: HUD_HEAD, fontSize: compact ? 18 : 24, color: LIMESTONE }}>
+        <span role="timer" aria-label={translate('Time left')} style={{ padding: compact ? '4px 12px' : '6px 16px', borderRadius: 12, backgroundColor: GLASS, fontFamily: HUD_HEAD, fontSize: compact ? 18 : 24, color: LIMESTONE }}>
           {clock(timeLeft)}
         </span>
-        <span aria-label="Leader eliminations" style={{ minWidth: 40, padding: '4px 10px', borderRadius: 10, backgroundColor: GLASS, fontFamily: HUD_HEAD, fontSize: compact ? 16 : 20, color: LIMESTONE, textAlign: 'center' }}>
+        <span aria-label={translate('Leader eliminations')} style={{ minWidth: 40, padding: '4px 10px', borderRadius: 10, backgroundColor: GLASS, fontFamily: HUD_HEAD, fontSize: compact ? 16 : 20, color: LIMESTONE, textAlign: 'center' }}>
           {leader && leader.id !== session.myId ? leader.kills : (rows[1]?.kills ?? 0)}
         </span>
       </div>
@@ -193,20 +196,21 @@ function TopBar({ session, hud, settings, compact, onScores, onView, onMenu }: {
 }
 
 function Vitals({ hud, compact }: { hud: Store<HudState>; compact: boolean }): React.ReactElement {
+  useLanguage();
   const health = useStore(hud, (state) => state.health);
   const ammo = useStore(hud, (state) => ({ mag: state.mag, reserve: state.reserve, weapon: state.weapon, slot: state.slot, reloading: state.reloading }));
   const color = health > 60 ? LIMESTONE : health > 30 ? '#ffc35a' : '#ff6b6b';
   return (
     <>
-      <div aria-label={`Health ${health}`} style={{ position: 'absolute', left: compact ? 12 : 20, ...(compact ? { top: 12 } : { bottom: 20 }), display: 'flex', alignItems: 'center', gap: 10, padding: compact ? '4px 10px' : '6px 14px', borderRadius: 12, backgroundColor: GLASS, pointerEvents: 'none' }}>
+      <div aria-label={translate('Health {0}', health)} style={{ position: 'absolute', left: compact ? 12 : 20, ...(compact ? { top: 12 } : { bottom: 20 }), display: 'flex', alignItems: 'center', gap: 10, padding: compact ? '4px 10px' : '6px 14px', borderRadius: 12, backgroundColor: GLASS, pointerEvents: 'none' }}>
         <span style={{ fontFamily: HUD_HEAD, fontSize: compact ? 18 : 26, color }}>{health}</span>
         <div style={{ width: compact ? 60 : 110, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}>
           <div style={{ width: `${health}%`, height: '100%', backgroundColor: color, transition: 'width 120ms linear' }} />
         </div>
       </div>
-      <div aria-label={`${ammo.weapon}, ${ammo.mag} of ${ammo.reserve}`} style={{ position: 'absolute', ...(compact ? { left: 12, top: 50, alignItems: 'flex-start' } : { right: 20, bottom: 20, alignItems: 'flex-end' }), display: 'flex', flexDirection: 'column', gap: 4, pointerEvents: 'none' }}>
+      <div aria-label={translate('{0}, {1} of {2}', ammo.weapon, ammo.mag, ammo.reserve)} style={{ position: 'absolute', ...(compact ? { left: 12, top: 50, alignItems: 'flex-start' } : { right: 20, bottom: 20, alignItems: 'flex-end' }), display: 'flex', flexDirection: 'column', gap: 4, pointerEvents: 'none' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: compact ? '4px 10px' : '6px 14px', borderRadius: 12, backgroundColor: GLASS }}>
-          <span style={{ fontFamily: HUD_FONT, fontSize: compact ? 12 : 14, color: 'rgba(244,236,223,0.75)' }}>{ammo.reloading ? 'Reloading' : ammo.weapon}</span>
+          <span style={{ fontFamily: HUD_FONT, fontSize: compact ? 12 : 14, color: 'rgba(244,236,223,0.75)' }}>{ammo.reloading ? translate('Reloading') : ammo.weapon}</span>
           <span style={{ fontFamily: HUD_HEAD, fontSize: compact ? 18 : 26, color: ammo.mag === 0 ? '#ff6b6b' : LIMESTONE }}>{ammo.mag}</span>
           <span style={{ fontFamily: HUD_FONT, fontSize: compact ? 13 : 16, color: 'rgba(244,236,223,0.7)' }}>{`/ ${ammo.reserve}`}</span>
         </div>
@@ -225,12 +229,13 @@ function Vitals({ hud, compact }: { hud: Store<HudState>; compact: boolean }): R
 }
 
 function Center({ session, hud }: { session: Session; hud: Store<HudState> }): React.ReactElement | null {
+  useLanguage();
   const state = useStore(hud, (value) => ({ alive: value.alive, respawnIn: value.respawnIn, killer: value.killer, countdown: value.countdown }));
   const phase = useStore(session.store, (value) => value.phase);
   if (phase === 'countdown' && state.countdown > 0) {
     return (
       <div aria-live="assertive" style={{ position: 'absolute', left: 0, right: 0, top: '30%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, pointerEvents: 'none' }}>
-        <span style={{ fontFamily: HUD_FONT, fontSize: 16, color: LIMESTONE, padding: '4px 12px', borderRadius: 999, backgroundColor: GLASS }}>Match starts in</span>
+        <span style={{ fontFamily: HUD_FONT, fontSize: 16, color: LIMESTONE, padding: '4px 12px', borderRadius: 999, backgroundColor: GLASS }}>{translate('Match starts in')}</span>
         <span style={{ fontFamily: HUD_HEAD, fontSize: 64, lineHeight: '68px', color: LIMESTONE }}>{state.countdown}</span>
       </div>
     );
@@ -240,8 +245,8 @@ function Center({ session, hud }: { session: Session; hud: Store<HudState> }): R
     return (
       <div aria-live="polite" style={{ position: 'absolute', left: 0, right: 0, top: '34%', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '10px 18px', borderRadius: 14, backgroundColor: GLASS }}>
-          <span style={{ fontFamily: HUD_HEAD, fontSize: 20, color: LIMESTONE }}>{killer ? `Eliminated by ${killer}` : 'Eliminated'}</span>
-          <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: 'rgba(244,236,223,0.8)' }}>{`Back in ${state.respawnIn.toFixed(1)} s`}</span>
+          <span style={{ fontFamily: HUD_HEAD, fontSize: 20, color: LIMESTONE }}>{killer ? translate('Eliminated by {0}', killer) : translate('Eliminated')}</span>
+          <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: 'rgba(244,236,223,0.8)' }}>{translate('Back in {0} s', state.respawnIn.toFixed(1))}</span>
         </div>
       </div>
     );

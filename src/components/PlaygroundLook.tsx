@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Column } from '@stage-labs/kit/react-native/column';
@@ -19,12 +20,13 @@ export interface PlaygroundLookProps {
 }
 
 export function PlaygroundLook({ roomLook, onChangeRoomLook, onClose }: PlaygroundLookProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   return (
     <div
       role="complementary"
-      aria-label="Playground style"
+      aria-label={translate('Playground style')}
       style={{
         pointerEvents: 'auto',
         alignSelf: 'flex-end',
@@ -38,21 +40,21 @@ export function PlaygroundLook({ roomLook, onChangeRoomLook, onClose }: Playgrou
     >
       <Column gap={14}>
         <Row align="center" justify="spaceBetween">
-          <Text text="Playground style" size="xs" fontWeight="semibold" color="link" />
+          <Text text={translate('Playground style')} size="xs" fontWeight="semibold" color="link" />
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             uniform
             pill
-            accessibility={{ label: 'Close the style panel' }}
+            accessibility={{ label: translate('Close the style panel') }}
             onPress={onClose}
           >
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
           </Button>
         </Row>
         <Column gap={8}>
-          <Text text="Background, for everyone" size="3xs" color="secondary" />
+          <Text text={translate('Background, for everyone')} size="3xs" color="secondary" />
           <Row align="center" gap={8} wrap>
             {ROOM_THEMES.map((theme) => {
               const look = ROOM_THEME_LOOKS[theme];
@@ -60,7 +62,7 @@ export function PlaygroundLook({ roomLook, onChangeRoomLook, onClose }: Playgrou
                 <HoverTip key={theme} label={look.name}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Room background ${look.name}`}
+                    accessibilityLabel={translate('Room background {0}', look.name)}
                     onPress={() => {
                       onChangeRoomLook({ theme });
                     }}
@@ -80,13 +82,13 @@ export function PlaygroundLook({ roomLook, onChangeRoomLook, onClose }: Playgrou
         </Column>
         <Column gap={8}>
           <Row align="center" justify="spaceBetween" gap={8}>
-            <Text text="Party mode, for everyone" size="3xs" color="secondary" />
+            <Text text={translate('Party mode, for everyone')} size="3xs" color="secondary" />
             <Button
               size="sm"
               variant={roomLook.party ? 'primary' : 'outline'}
               color={roomLook.party ? undefined : 'secondary'}
-              label={roomLook.party ? 'Party is on' : 'Start a party'}
-              accessibility={{ label: roomLook.party ? 'Stop the party' : 'Start a party' }}
+              label={roomLook.party ? translate('Party is on') : translate('Start a party')}
+              accessibility={{ label: roomLook.party ? translate('Stop the party') : translate('Start a party') }}
               onPress={() => {
                 onChangeRoomLook({ party: !roomLook.party });
               }}
@@ -98,10 +100,10 @@ export function PlaygroundLook({ roomLook, onChangeRoomLook, onClose }: Playgrou
               onChangeText={(banner) => {
                 onChangeRoomLook({ banner: banner.slice(0, MAX_BANNER_LENGTH) });
               }}
-              placeholder="Banner, for example Happy birthday Ana"
+              placeholder={translate('Banner, for example Happy birthday Ana')}
               maxLength={MAX_BANNER_LENGTH}
               size="sm"
-              accessibility={{ label: 'Party banner' }}
+              accessibility={{ label: translate('Party banner') }}
             />
           ) : null}
         </Column>

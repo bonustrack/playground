@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -72,6 +73,7 @@ function reload(): void {
 }
 
 function Fallback({ label, look, loadFailure, onRetry }: { label: string; look: GuardLook; loadFailure: boolean; onRetry: () => void }): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const [updated, setUpdated] = useState(false);
@@ -89,14 +91,14 @@ function Fallback({ label, look, loadFailure, onRetry }: { label: string; look: 
 
   if (look === 'hidden') return null;
   const page = look === 'page';
-  const title = updated ? 'Playground was updated' : page ? 'Something went wrong' : `${label} couldn't load`;
+  const title = updated ? translate('Playground was updated') : page ? translate('Something went wrong') : translate("{0} couldn't load", label);
   const detail = updated
-    ? 'Reload the page to get the new version.'
+    ? translate('Reload the page to get the new version.')
     : page
-      ? 'Reload the page to get back to the call.'
+      ? translate('Reload the page to get back to the call.')
       : loadFailure
-        ? 'Check your connection and try again.'
-        : 'Try again, or reload the page if it keeps happening.';
+        ? translate('Check your connection and try again.')
+        : translate('Try again, or reload the page if it keeps happening.');
   const box: React.CSSProperties =
     look === 'inline' ? { padding: '16px 12px' } : { position: page ? 'fixed' : 'absolute', inset: 0, padding: 16, backgroundColor: page ? (scheme === 'dark' ? '#111113' : '#eef0f3') : undefined };
   return (
@@ -104,8 +106,8 @@ function Fallback({ label, look, loadFailure, onRetry }: { label: string; look: 
       <span style={{ fontFamily: fontName.head, fontSize: look === 'inline' ? 15 : 18, lineHeight: look === 'inline' ? '20px' : '24px', color: palette.link }}>{title}</span>
       <span style={{ fontFamily: fontName.sans, fontSize: 14, lineHeight: '20px', color: palette.sub, maxWidth: 320 }}>{detail}</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 }}>
-        {updated || page ? <Button size="sm" variant="primary" pill label="Reload" onPress={reload} /> : null}
-        {page ? null : <Button size="sm" variant={updated ? 'outline' : 'primary'} color={updated ? 'secondary' : undefined} pill label="Try again" onPress={onRetry} />}
+        {updated || page ? <Button size="sm" variant="primary" pill label={translate('Reload')} onPress={reload} /> : null}
+        {page ? null : <Button size="sm" variant={updated ? 'outline' : 'primary'} color={updated ? 'secondary' : undefined} pill label={translate('Try again')} onPress={onRetry} />}
       </div>
     </div>
   );

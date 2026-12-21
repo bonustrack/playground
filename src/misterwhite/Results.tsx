@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -14,26 +15,26 @@ function verdict(model: ResultsModel): { title: string; subtitle: string; arts: 
   const guesser = seats[flow.elim];
   switch (flow.win) {
     case 'civ':
-      return { title: 'Civilians win!', subtitle: 'Every impostor was caught.', arts: [ART.civ] };
+      return { title: translate('Civilians win!'), subtitle: translate('Every impostor was caught.'), arts: [ART.civ] };
     case 'imp':
       return {
-        title: 'The impostors win!',
-        subtitle: 'They blended in until the end.',
+        title: translate('The impostors win!'),
+        subtitle: translate('They blended in until the end.'),
         arts: game.counts.uc > 0 && game.counts.mw > 0 ? [ART.uc, ART.mw] : game.counts.uc > 0 ? [ART.uc] : [ART.mw],
       };
     case 'mw':
       return {
-        title: 'Mister White wins!',
-        subtitle: `${guesser?.isMe ? 'You' : (guesser?.name ?? 'Mister White')} guessed the civilians’ word.`,
+        title: translate('Mister White wins!'),
+        subtitle: translate('{0} guessed the civilians’ word.', guesser?.isMe ? translate('You') : (guesser?.name ?? 'Mister White')),
         arts: [ART.mw],
       };
     case null:
       return {
-        title: 'Game ended',
+        title: translate('Game ended'),
         subtitle:
           flow.stop === 'left' && guesser
-            ? `${guesser.isMe ? 'Your' : `${guesser.name}’s`} card could not be revealed, so the game stopped. No points this time.`
-            : 'The game was stopped early. No points this time.',
+            ? translate('{0} card could not be revealed, so the game stopped. No points this time.', guesser.isMe ? translate('Your') : `${guesser.name}’s`)
+            : translate('The game was stopped early. No points this time.'),
         arts: [ART.back],
       };
   }
@@ -172,6 +173,7 @@ export function Results({
   onPlayAgain: () => void;
   onLobby: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const narrow = width < 640;
   const short = height < 480;
@@ -213,21 +215,21 @@ export function Results({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {myPoints > 0 ? `You won ${myPoints} points` : 'Your side lost'}
+                {myPoints > 0 ? translate('You won {0} points', myPoints) : translate('Your side lost')}
               </span>
             ) : null}
           </Banner>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <WordCard label="Civilians’ word" word={model.civWord} color={look.role.civ} missing="" />
+            <WordCard label={translate('Civilians’ word')} word={model.civWord} color={look.role.civ} missing="" />
             <WordCard
-              label="Undercover word"
+              label={translate('Undercover word')}
               word={game.counts.uc === 0 ? '' : model.ucWord}
               color={look.role.uc}
-              missing="No undercover this game"
+              missing={translate('No undercover this game')}
             />
           </div>
-          <section aria-label="Everyone's role" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text, marginBottom: 6 }}>Everyone’s card</span>
+          <section aria-label={translate("Everyone's role")} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text, marginBottom: 6 }}>{translate('Everyone’s card')}</span>
             {ordered.map((seat) => {
               const points = pointsFor(flow, seat.index, seat.role);
               const outRound = flow.out.indexOf(seat.index);
@@ -256,7 +258,7 @@ export function Results({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {seat.isMe ? `${seat.name} (you)` : seat.name}
+                      {seat.isMe ? translate('{0} (you)', seat.name) : seat.name}
                     </span>
                     <span
                       style={{
@@ -270,7 +272,7 @@ export function Results({
                     >
                       {[
                         narrow && seat.word ? seat.word : '',
-                        outRound >= 0 ? `Voted out ${ordinal(outRound + 1)}` : flow.win === null ? 'Still in' : 'Made it to the end',
+                        outRound >= 0 ? translate('Voted out {0}', ordinal(outRound + 1)) : flow.win === null ? translate('Still in') : translate('Made it to the end'),
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -307,8 +309,8 @@ export function Results({
             })}
           </section>
           {model.scores.rows.length > 0 ? (
-            <section aria-label="Scoreboard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Scoreboard</span>
+            <section aria-label={translate('Scoreboard')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Scoreboard')}</span>
               <ScoreList rows={model.scores.rows.slice(0, 12)} gains={scored ? gains : undefined} />
             </section>
           ) : null}
@@ -331,15 +333,15 @@ export function Results({
           variant="ghost"
           color="secondary"
           pill
-          label="Lobby"
-          accessibility={{ label: 'Back to the lobby' }}
+          label={translate('Lobby')}
+          accessibility={{ label: translate('Back to the lobby') }}
           onPress={onLobby}
         />
         <Button
           size="lg"
           variant="primary"
           pill
-          label={model.starting ? 'Dealing…' : 'Play again'}
+          label={model.starting ? translate('Dealing…') : translate('Play again')}
           disabled={!model.canPlayAgain || model.starting}
           onPress={onPlayAgain}
         />

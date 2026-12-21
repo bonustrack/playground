@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowLeft } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowLeft';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconCoin1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCoin1';
@@ -62,6 +63,7 @@ export function AddMenu({
   onAddSticker,
   onClose,
 }: AddMenuProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
 
   const closeAfter = (action: () => void) => (): void => {
@@ -77,7 +79,7 @@ export function AddMenu({
         color="secondary"
         uniform
         pill
-        accessibility={{ label: 'Back to the add menu' }}
+        accessibility={{ label: translate('Back to the add menu') }}
         onPress={() => {
           onChangeView('menu');
         }}
@@ -91,7 +93,7 @@ export function AddMenu({
   return (
     <div
       role="complementary"
-      aria-label="Add to playground"
+      aria-label={translate('Add to playground')}
       style={{
         pointerEvents: 'auto',
         alignSelf: 'flex-end',
@@ -107,13 +109,13 @@ export function AddMenu({
     >
       {view === 'stickers' ? (
         <Column gap={8}>
-          {backHeader('Stickers')}
+          {backHeader(translate('Stickers'))}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             {STICKER_EMOJIS.map((emoji) => (
               <EmojiButton
                 key={emoji}
                 emoji={emoji}
-                label={`Add ${emoji} sticker`}
+                label={translate('Add {0} sticker', emoji)}
                 onPress={(picked) => {
                   onAddSticker(picked);
                   onClose();
@@ -125,53 +127,53 @@ export function AddMenu({
       ) : (
         <Column gap={2}>
           <Row align="center" justify="spaceBetween" padding={{ x: 8, y: 0 }}>
-            <Text text="Add to playground" size="xs" fontWeight="semibold" color="secondary" />
+            <Text text={translate('Add to playground')} size="xs" fontWeight="semibold" color="secondary" />
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'Close the add list' }}
+              accessibility={{ label: translate('Close the add list') }}
               onPress={onClose}
             >
               <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
             </Button>
           </Row>
-          <MenuRow icon={IconText1} title="Text" detail="Type anywhere on the canvas" onPress={closeAfter(onAddText)} />
-          <MenuRow icon={IconImages1} title="Photo" detail="Or paste or drop an image" onPress={closeAfter(onPickImages)} />
+          <MenuRow icon={IconText1} title={translate('Text')} detail={translate('Type anywhere on the canvas')} onPress={closeAfter(onAddText)} />
+          <MenuRow icon={IconImages1} title={translate('Photo')} detail={translate('Or paste or drop an image')} onPress={closeAfter(onPickImages)} />
           <MenuRow
             icon={IconSticker}
-            title="Sticker"
+            title={translate('Sticker')}
             onPress={() => {
               onChangeView('stickers');
             }}
           />
           <MenuRow
             icon={IconDice5}
-            title="Die"
-            detail="Rolls 1 to 6. Every player's device takes part in the roll."
+            title={translate('Die')}
+            detail={translate("Rolls 1 to 6. Every player's device takes part in the roll.")}
             onPress={closeAfter(() => {
               onAddRoller('die');
             })}
           />
           <MenuRow
             icon={IconCoin1}
-            title="Coin"
-            detail="Heads or tails"
+            title={translate('Coin')}
+            detail={translate('Heads or tails')}
             onPress={closeAfter(() => {
               onAddRoller('coin');
             })}
           />
           <MenuRow
             icon={IconPieChart3}
-            title="Spinner"
-            detail="Picks one of your choices, or one of you"
+            title={translate('Spinner')}
+            detail={translate('Picks one of your choices, or one of you')}
             onPress={closeAfter(() => {
               onAddRoller('spinner');
             })}
           />
-          <MenuRow icon={IconStopwatch} title="Timer" onPress={closeAfter(onAddTimer)} />
+          <MenuRow icon={IconStopwatch} title={translate('Timer')} onPress={closeAfter(onAddTimer)} />
         </Column>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import engineScript from 'stockfish/bin/stockfish-19-lite-single.js?url';
 import engineWasm from 'stockfish/bin/stockfish-19-lite-single.wasm?url';
 import { builtSize } from '../loading/chunks';
@@ -107,14 +108,14 @@ function bootEngine(): Promise<Engine> {
     const timeout = setTimeout(() => {
       if (!booted) {
         worker.terminate();
-        rejectEngine(new Error('The engine did not start'));
+        rejectEngine(new Error(translate('The engine did not start')));
       }
     }, READY_TIMEOUT_MS);
 
     worker.onerror = () => {
       if (!booted) {
         clearTimeout(timeout);
-        rejectEngine(new Error('The engine failed to load'));
+        rejectEngine(new Error(translate('The engine failed to load')));
       }
     };
 

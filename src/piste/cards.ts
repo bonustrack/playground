@@ -1,3 +1,4 @@
+import { translate } from '../language';
 const CARDS: readonly (readonly [string, string])[] = [
   ['moon-meadow', 'A huge moon resting in a meadow'],
   ['stairs-in-fog', 'Stone stairs ending in the fog'],
@@ -114,7 +115,7 @@ export function cardOfValue(value: string): number | null {
 }
 
 export function cardAlt(card: number): string {
-  return CARDS[card]?.[1] ?? 'Picture card';
+  return translate(CARDS[card]?.[1] ?? 'Picture card');
 }
 
 export function cardUrl(card: number): string {

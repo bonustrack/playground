@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import { Field, Segmented, Sheet } from '../misterwhite/parts';
 import { useLook } from './parts';
@@ -12,14 +13,15 @@ export function SettingsSheet({
   onSetting: (key: string, value: number | null) => void;
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   return (
-    <Sheet title="Game settings" onClose={onClose}>
-      <Field label="Clue giver turns" hint="The game ends once everyone has had this many turns.">
+    <Sheet title={translate('Game settings')} onClose={onClose}>
+      <Field label={translate('Clue giver turns')} hint={translate('The game ends once everyone has had this many turns.')}>
         <Segmented
-          label="Clue giver turns"
+          label={translate('Clue giver turns')}
           options={[
-            { value: 1, label: 'Once each' },
-            { value: 2, label: 'Twice each' },
+            { value: 1, label: translate('Once each') },
+            { value: 2, label: translate('Twice each') },
           ]}
           value={settings.rounds}
           onChange={(value) => {
@@ -27,20 +29,20 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Time to explain" hint="Each player explains their two pictures out loud.">
+      <Field label={translate('Time to explain')} hint={translate('Each player explains their two pictures out loud.')}>
         <Segmented
-          label="Time to explain"
-          options={EXPLAIN_CHOICES.map((value) => ({ value, label: value === 0 ? 'Off' : `${value} s` }))}
+          label={translate('Time to explain')}
+          options={EXPLAIN_CHOICES.map((value) => ({ value, label: value === 0 ? translate('Off') : `${value} s` }))}
           value={settings.explain}
           onChange={(value) => {
             onSetting(SETTING_KEYS.explain, value === 45 ? null : value);
           }}
         />
       </Field>
-      <Field label="Time to play a card" hint="When time runs out, a random card from your hand is played.">
+      <Field label={translate('Time to play a card')} hint={translate('When time runs out, a random card from your hand is played.')}>
         <Segmented
-          label="Time to play a card"
-          options={PLAY_CHOICES.map((value) => ({ value, label: value === 0 ? 'Off' : `${value} s` }))}
+          label={translate('Time to play a card')}
+          options={PLAY_CHOICES.map((value) => ({ value, label: value === 0 ? translate('Off') : `${value} s` }))}
           value={settings.play}
           onChange={(value) => {
             onSetting(SETTING_KEYS.play, value === 0 ? null : value);
@@ -66,44 +68,45 @@ const POINTS = [
 ];
 
 export function RulesSheet({ onClose }: { onClose: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const body = { fontFamily: fontName.sans, fontSize: 16, lineHeight: 1.4, color: look.text } as const;
   const head = { fontFamily: fontName.head, fontSize: 17, color: look.text } as const;
   return (
-    <Sheet title="How to play" onClose={onClose}>
+    <Sheet title={translate('How to play')} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>Fausse piste</span>
-        <span style={{ ...body, color: look.sub }}>One word, one bluffer, a table of pictures.</span>
+        <span style={{ ...body, color: look.sub }}>{translate('One word, one bluffer, a table of pictures.')}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span style={head}>Each round</span>
+        <span style={head}>{translate('Each round')}</span>
         <ol style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {STEPS.map((step) => (
             <li key={step} style={body}>
-              {step}
+              {translate(step ?? '')}
             </li>
           ))}
         </ol>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span style={head}>Reveal</span>
-        <span style={body}>The bluffer is caught if they get at least one vote and nobody gets more. A caught bluffer gets one guess at the word.</span>
+        <span style={head}>{translate('Reveal')}</span>
+        <span style={body}>{translate('The bluffer is caught if they get at least one vote and nobody gets more. A caught bluffer gets one guess at the word.')}</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span style={head}>Points</span>
+        <span style={head}>{translate('Points')}</span>
         <ul style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {POINTS.map((line) => (
             <li key={line} style={body}>
-              {line}
+              {translate(line ?? '')}
             </li>
           ))}
         </ul>
       </div>
       <span style={{ ...body, color: look.sub }}>
-        Tip for clue givers: a word that is too obvious lets the bluffer blend in, and one that is too obscure scatters the votes. Find a trail only the others can follow.
+        {translate('Tip for clue givers: a word that is too obvious lets the bluffer blend in, and one that is too obscure scatters the votes. Find a trail only the others can follow.')}
       </span>
       <span style={{ ...body, color: look.sub }}>
-        The game ends when everyone has been clue giver once (or twice, in Settings). Most points wins. Best with 4 to 8 players.
+        {translate('The game ends when everyone has been clue giver once (or twice, in Settings). Most points wins. Best with 4 to 8 players.')}
       </span>
     </Sheet>
   );

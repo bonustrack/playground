@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconVolumeFull } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeFull';
 import { IconVolumeOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeOff';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -164,6 +165,7 @@ function extendFrames(frames: StepFrame[], side: Side, steps: readonly Step[], v
 }
 
 function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const size = frame.compact ? 32 : 48;
   const bar = (
@@ -199,7 +201,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
     return (
       <div
         role="status"
-        aria-label="Loading the game"
+        aria-label={translate('Loading the game')}
         style={{ position: 'absolute', inset: 0, display: 'flex', gap: frame.pad, padding: frame.pad, paddingRight: ACTIVITY_CLOSE_SPACE }}
       >
         <div style={{ width: frame.panel, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8, paddingTop: HEADER - frame.pad }}>
@@ -212,7 +214,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
   }
   if (frame.layout === 'wide') {
     return (
-      <div role="status" aria-label="Loading the game" style={{ position: 'absolute', inset: 0, display: 'flex', gap: 16, padding: 16 }}>
+      <div role="status" aria-label={translate('Loading the game')} style={{ position: 'absolute', inset: 0, display: 'flex', gap: 16, padding: 16 }}>
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: frame.board }}>
             {bar}
@@ -227,7 +229,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
   return (
     <div
       role="status"
-      aria-label="Loading the game"
+      aria-label={translate('Loading the game')}
       style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', padding: `${HEADER}px 0 0` }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: frame.board }}>
@@ -344,6 +346,7 @@ function BoardNote({ text, height }: { text: string; height: number }): React.Re
 }
 
 export default function Backgammon(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const { me } = props;
   const look = useLook();
   const [rootRef, box] = useSize();
@@ -502,10 +505,10 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     if (!why) return;
     const text =
       why === 'block'
-        ? 'Six points in a row need an opponent checker ahead of them'
+        ? translate('Six points in a row need an opponent checker ahead of them')
         : turnState.legal.rules.limit > 1
-          ? 'Only two checkers can leave the head on this roll'
-          : 'Only one checker can leave the head each turn';
+          ? translate('Only two checkers can leave the head on this roll')
+          : translate('Only one checker can leave the head each turn');
     setRefused({ key: refusedKey, text });
   };
 
@@ -708,20 +711,20 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     const live = game.status === 'live';
     const off = localBoard ? offCount(localBoard[side]) : 0;
     const status = !record
-      ? 'Free seat'
+      ? translate('Free seat')
       : record.bot
         ? controller.botError && live
-          ? 'Could not move'
-          : `${sideName(side)}${off > 0 ? ` · ${off} off` : ''}`
+          ? translate('Could not move')
+          : `${sideName(side)}${off > 0 ? translate(' · {0} off', off) : ''}`
         : live && !person
-          ? 'Left the call'
+          ? translate('Left the call')
           : live && person && person.activity !== ACTIVITY
-            ? 'Away from the board'
-            : `${sideName(side)}${isMe ? ' · You' : ''}${off > 0 ? ` · ${off} off` : ''}`;
+            ? translate('Away from the board')
+            : `${sideName(side)}${isMe ? translate(' · You') : ''}${off > 0 ? translate(' · {0} off', off) : ''}`;
     return (
       <PlayerBar
         side={side}
-        name={record ? playerName(game, side) : 'Waiting for a player'}
+        name={record ? playerName(game, side) : translate('Waiting for a player')}
         color={record?.color ?? '#9aa1aa'}
         avatar={record?.avatar ?? ''}
         person={person}
@@ -819,7 +822,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     leftGap = diceNode(other(bottom), [diceView.values[0]], [false], `${diceView.roll}:l`);
     rightGap = diceNode(bottom, [diceView.values[1]], [false], `${diceView.roll}:r`);
     if (rolloff && game?.first) {
-      const note = <BoardNote text={`${sideName(game.first)} starts`} height={buttonHeight} />;
+      const note = <BoardNote text={translate('{0} starts', sideName(game.first))} height={buttonHeight} />;
       if (game.first === bottom)
         rightGap = (
           <>
@@ -844,7 +847,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     if (canDoubleNow) {
       leftGap = (
         <BoardButton
-          label={`Double to ${game.cube.value * 2}`}
+          label={translate('Double to {0}', game.cube.value * 2)}
           height={buttonHeight}
           onPress={() => {
             controller.double(game);
@@ -853,7 +856,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
       );
       rightGap = (
         <BoardButton
-          label="Roll"
+          label={translate('Roll')}
           primary
           height={buttonHeight}
           onPress={() => {
@@ -861,18 +864,18 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
           }}
         />
       );
-    } else if (myMove && stuck) leftGap = <BoardNote text="No legal moves" height={buttonHeight} />;
-    else if (myMove && forcedAll) leftGap = <BoardNote text="Forced move" height={buttonHeight} />;
+    } else if (myMove && stuck) leftGap = <BoardNote text={translate('No legal moves')} height={buttonHeight} />;
+    else if (myMove && forcedAll) leftGap = <BoardNote text={translate('Forced move')} height={buttonHeight} />;
     else if (myMove && turnState) {
       leftGap =
         steps.length > 0 || complete ? (
           <>
-            <BoardButton label="Undo" height={buttonHeight} disabled={steps.length === 0} onPress={undo} />
-            {complete && !auto ? <BoardButton label="Done" primary height={buttonHeight} onPress={done} /> : null}
+            <BoardButton label={translate('Undo')} height={buttonHeight} disabled={steps.length === 0} onPress={undo} />
+            {complete && !auto ? <BoardButton label={translate('Done')} primary height={buttonHeight} onPress={done} /> : null}
           </>
         ) : null;
     } else if (opponentStuck && game.turn) {
-      const node = <BoardNote text={`${playerName(game, game.turn)} cannot move`} height={buttonHeight} />;
+      const node = <BoardNote text={translate('{0} cannot move', playerName(game, game.turn))} height={buttonHeight} />;
       if (game.turn === bottom) leftGap = node;
       else rightGap = node;
     }
@@ -882,7 +885,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     game && game.phase === 'doubled' && game.offer && caughtUp ? (
       <div
         role="dialog"
-        aria-label="Double offered"
+        aria-label={translate('Double offered')}
         className="bg-modal-fast"
         style={{
           width: Math.min(320, boardWidth - 24),
@@ -901,15 +904,15 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
         <CubeFace value={game.offer.value} size={48} offered />
         <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>
           {game.offer.by === role?.side
-            ? `You doubled to ${game.offer.value}`
-            : `${playerName(game, game.offer.by)} doubles to ${game.offer.value}`}
+            ? translate('You doubled to {0}', game.offer.value)
+            : translate('{0} doubles to {1}', playerName(game, game.offer.by), game.offer.value)}
         </span>
         <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, lineHeight: '19px' }}>
           {takerTurn
-            ? `Take to play on for ${pointsText(game.offer.value)} and own the cube, or pass and lose ${pointsText(game.cube.value)} now.`
+            ? translate('Take to play on for {0} and own the cube, or pass and lose {1} now.', pointsText(game.offer.value), pointsText(game.cube.value))
             : game.offer.by === role?.side
-              ? `Waiting for ${playerName(game, other(game.offer.by))} to take or pass`
-              : `${playerName(game, other(game.offer.by))} to take or pass`}
+              ? translate('Waiting for {0} to take or pass', playerName(game, other(game.offer.by)))
+              : translate('{0} to take or pass', playerName(game, other(game.offer.by)))}
         </span>
         {takerTurn ? (
           <div style={{ display: 'flex', gap: 8, width: '100%' }}>
@@ -920,8 +923,8 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
                 color="secondary"
                 pill
                 block
-                label="Pass"
-                accessibility={{ label: 'Pass and lose this game' }}
+                label={translate('Pass')}
+                accessibility={{ label: translate('Pass and lose this game') }}
                 onPress={() => {
                   controller.answer(game, false);
                 }}
@@ -933,8 +936,8 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
                 variant="primary"
                 pill
                 block
-                label="Take"
-                accessibility={{ label: 'Take the double' }}
+                label={translate('Take')}
+                accessibility={{ label: translate('Take the double') }}
                 onPress={() => {
                   controller.answer(game, true);
                 }}
@@ -980,14 +983,14 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
             leftGap={leftGap}
             rightGap={rightGap}
             center={center}
-            label={`Backgammon board, ${sideName(bottom)} at the bottom, ${game.logs.length} ${game.logs.length === 1 ? 'turn' : 'turns'} played`}
+            label={translate('Backgammon board, {0} at the bottom, {1} {2} played', sideName(bottom), game.logs.length, game.logs.length === 1 ? translate('turn') : translate('turns'))}
             onPlay={play}
             onRefuse={refuse}
           />
         ) : (
           <div
             role="status"
-            aria-label="Loading the board"
+            aria-label={translate('Loading the board')}
             className="pg-skeleton"
             style={{ position: 'absolute', inset: 0, borderRadius: boardWidth * 0.025, backgroundColor: look.panel }}
           />
@@ -1012,7 +1015,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
           </div>
         ) : null}
         <div style={{ flex: 1, display: 'flex' }}>
-          <Button size="md" variant="outline" color="secondary" pill block label="Lobby" onPress={toLobby} />
+          <Button size="md" variant="outline" color="secondary" pill block label={translate('Lobby')} onPress={toLobby} />
         </div>
       </div>
     ) : null;
@@ -1021,7 +1024,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
     game && !role ? (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ flex: '1 1 160px', fontFamily: fontName.sans, fontSize: 14, color: look.sub, lineHeight: '20px' }}>
-          {`You are watching ${playerName(game, 'a')} (Ivory) and ${playerName(game, 'b')} (Ebony).`}
+          {translate('You are watching {0} (Ivory) and {1} (Ebony).', playerName(game, 'a'), playerName(game, 'b'))}
         </span>
         {over ? null : (
           <Button
@@ -1029,8 +1032,8 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
             variant="outline"
             color="secondary"
             pill
-            label="Lobby"
-            accessibility={{ label: 'Back to the lobby' }}
+            label={translate('Lobby')}
+            accessibility={{ label: translate('Back to the lobby') }}
             onPress={toLobby}
           />
         )}
@@ -1069,7 +1072,7 @@ export default function Backgammon(props: ActivityProps): React.ReactElement {
   ) : null;
 
   const sound = (
-    <RoundButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
+    <RoundButton label={muted ? translate('Turn sounds on') : translate('Mute sounds')} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
   );
   const soundInPanel = game !== null && layout === 'side';
   const tools = (

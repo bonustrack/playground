@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconApps } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconApps';
 import { IconBubble2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBubble2';
 import { IconCallCancel } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCallCancel';
@@ -125,13 +126,14 @@ function callDuration(ms: number): string {
 }
 
 function LobbyPill({ lobby, onOpenPeople }: { lobby: readonly LobbyPerson[]; onOpenPeople: () => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
-  const text = lobby.length > 2 ? `${lobby.length} people are in the lobby` : `${listNames(lobby)} ${lobby.length === 1 ? 'is' : 'are'} in the lobby`;
+  const text = lobby.length > 2 ? translate('{0} people are in the lobby', lobby.length) : translate('{0} {1} in the lobby', listNames(lobby), lobby.length === 1 ? translate('is') : translate('are'));
   return (
     <button
       type="button"
       onClick={onOpenPeople}
-      aria-label={`${text}, show people`}
+      aria-label={translate('{0}, show people', text)}
       style={{
         flex: '0 1 auto',
         minWidth: 0,
@@ -167,6 +169,7 @@ function Clock({
   onOpenTranscript: () => void;
   onOpenPeople: () => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -193,14 +196,14 @@ function Clock({
     >
       <span>{time}</span>
       <span style={{ width: 1, height: 16, backgroundColor: palette.border }} />
-      <span aria-label="Time in this call" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <span aria-label={translate('Time in this call')} style={{ fontVariantNumeric: 'tabular-nums' }}>
         {callDuration(now - joinedAt)}
       </span>
       {transcriptOn ? (
         <button
           type="button"
           onClick={onOpenTranscript}
-          aria-label="Transcript is on, open it"
+          aria-label={translate('Transcript is on, open it')}
           style={{
             flex: 'none',
             display: 'flex',
@@ -217,7 +220,7 @@ function Clock({
           }}
         >
           <span style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: DANGER }} />
-          Transcript
+          {translate('Transcript')}
         </button>
       ) : null}
       {lobby.length > 0 ? <LobbyPill lobby={lobby} onOpenPeople={onOpenPeople} /> : null}
@@ -284,13 +287,14 @@ export const ControlBar = memo(function ControlBar({
   onOpenTranscript,
   onInvite,
 }: ControlBarProps): React.ReactElement {
-  const activitiesLabel = panel === 'activities' ? 'Close activities' : unreadInvite ? 'Open activities, new invitation' : 'Open activities';
+  useLanguage();
+  const activitiesLabel = panel === 'activities' ? translate('Close activities') : unreadInvite ? translate('Open activities, new invitation') : translate('Open activities');
   const center = (
-    <div role="toolbar" aria-label="Call controls" style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
+    <div role="toolbar" aria-label={translate('Call controls')} style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
       <ControlButton
         icon={micOn ? IconMicrophone : IconMicrophoneOff}
-        label={micOn ? 'Turn off microphone' : 'Turn on microphone'}
-        tip={micOn ? 'Turn off microphone' : 'Turn on microphone'}
+        label={micOn ? translate('Turn off microphone') : translate('Turn on microphone')}
+        tip={micOn ? translate('Turn off microphone') : translate('Turn on microphone')}
         shortcut="M"
         tone={micOn ? 'plain' : 'danger'}
         busy={mediaBusy}
@@ -298,8 +302,8 @@ export const ControlBar = memo(function ControlBar({
       />
       <ControlButton
         icon={camOn ? IconVideo : IconVideoOff}
-        label={camOn ? 'Turn off camera' : 'Turn on camera'}
-        tip={camOn ? 'Turn off camera' : 'Turn on camera'}
+        label={camOn ? translate('Turn off camera') : translate('Turn on camera')}
+        tip={camOn ? translate('Turn off camera') : translate('Turn on camera')}
         shortcut="C"
         tone={camOn ? 'plain' : 'danger'}
         busy={mediaBusy}
@@ -308,45 +312,45 @@ export const ControlBar = memo(function ControlBar({
       {compact ? null : (
         <ControlButton
           icon={IconShareScreen}
-          label={presenting ? 'Stop presenting' : 'Present your screen'}
-          tip={presenting ? 'Stop presenting' : 'Present your screen'}
+          label={presenting ? translate('Stop presenting') : translate('Present your screen')}
+          tip={presenting ? translate('Stop presenting') : translate('Present your screen')}
           tone={presenting ? 'active' : 'plain'}
           onPress={onTogglePresent}
         />
       )}
       <ControlButton
         icon={IconEmojiSmile}
-        label={reactionsOpen ? 'Close reactions' : 'Send a reaction'}
-        tip="Send a reaction"
+        label={reactionsOpen ? translate('Close reactions') : translate('Send a reaction')}
+        tip={translate('Send a reaction')}
         shortcut="F"
         tone={reactionsOpen ? 'active' : 'plain'}
         onPress={onToggleReactions}
       />
       <ControlButton
         icon={IconHand5Finger}
-        label={handRaised ? 'Lower your hand' : 'Raise your hand'}
-        tip={handRaised ? 'Lower your hand' : 'Raise your hand'}
+        label={handRaised ? translate('Lower your hand') : translate('Raise your hand')}
+        tip={handRaised ? translate('Lower your hand') : translate('Raise your hand')}
         shortcut="U"
         tone={handRaised ? 'active' : 'plain'}
         onPress={onToggleHand}
       />
       <ControlButton
         icon={IconDotGrid1x3Horizontal}
-        label={moreOpen ? 'Close more options' : 'More options'}
-        tip="More options"
+        label={moreOpen ? translate('Close more options') : translate('More options')}
+        tip={translate('More options')}
         tone={moreOpen ? 'active' : 'plain'}
         onPress={onToggleMore}
       />
-      <ControlButton icon={IconCallCancel} label="Leave the call" tip="Leave the call" tone="danger" onPress={onLeave} />
+      <ControlButton icon={IconCallCancel} label={translate('Leave the call')} tip={translate('Leave the call')} tone="danger" onPress={onLeave} />
     </div>
   );
 
   const side = (
-    <div role="toolbar" aria-label="Panels" style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
+    <div role="toolbar" aria-label={translate('Panels')} style={{ display: 'flex', alignItems: 'center', gap: compact ? 6 : 8, flex: 'none' }}>
       <ControlButton
         icon={copied ? IconCheckmark1 : IconArrowShareRight}
-        label={copied ? 'Invite link copied' : 'Copy the invite link'}
-        tip={copied ? 'Link copied' : 'Invite people'}
+        label={copied ? translate('Invite link copied') : translate('Copy the invite link')}
+        tip={copied ? translate('Link copied') : translate('Invite people')}
         shortcut="K"
         tone={copied ? 'active' : 'plain'}
         onPress={onInvite}
@@ -354,7 +358,7 @@ export const ControlBar = memo(function ControlBar({
       <ControlButton
         icon={IconApps}
         label={activitiesLabel}
-        tip="Activities"
+        tip={translate('Activities')}
         tone={panel === 'activities' ? 'active' : 'plain'}
         dot={unreadInvite}
         onPress={() => {
@@ -363,8 +367,8 @@ export const ControlBar = memo(function ControlBar({
       />
       <ControlButton
         icon={IconBubble2}
-        label={panel === 'chat' ? 'Close chat' : unreadChat ? 'Open chat, new messages' : 'Open chat'}
-        tip="Chat with everyone"
+        label={panel === 'chat' ? translate('Close chat') : unreadChat ? translate('Open chat, new messages') : translate('Open chat')}
+        tip={translate('Chat with everyone')}
         shortcut="Enter"
         tone={panel === 'chat' ? 'active' : 'plain'}
         dot={unreadChat && panel !== 'chat'}
@@ -374,8 +378,8 @@ export const ControlBar = memo(function ControlBar({
       />
       <ControlButton
         icon={IconPeople}
-        label={panel === 'people' ? 'Close the people list' : `Show everyone, ${peopleCount} in the room`}
-        tip="People"
+        label={panel === 'people' ? translate('Close the people list') : translate('Show everyone, {0} in the room', peopleCount)}
+        tip={translate('People')}
         tone={panel === 'people' ? 'active' : 'plain'}
         count={peopleCount}
         onPress={() => {
@@ -389,7 +393,7 @@ export const ControlBar = memo(function ControlBar({
     return (
       <div
         role="toolbar"
-        aria-label="Call controls"
+        aria-label={translate('Call controls')}
         style={{
           flex: 'none',
           display: 'flex',
@@ -403,8 +407,8 @@ export const ControlBar = memo(function ControlBar({
           small
           tiny={tight}
           icon={micOn ? IconMicrophone : IconMicrophoneOff}
-          label={micOn ? 'Turn off microphone' : 'Turn on microphone'}
-          tip={micOn ? 'Turn off microphone' : 'Turn on microphone'}
+          label={micOn ? translate('Turn off microphone') : translate('Turn on microphone')}
+          tip={micOn ? translate('Turn off microphone') : translate('Turn on microphone')}
           tone={micOn ? 'plain' : 'danger'}
           busy={mediaBusy}
           onPress={onToggleMic}
@@ -413,8 +417,8 @@ export const ControlBar = memo(function ControlBar({
           small
           tiny={tight}
           icon={camOn ? IconVideo : IconVideoOff}
-          label={camOn ? 'Turn off camera' : 'Turn on camera'}
-          tip={camOn ? 'Turn off camera' : 'Turn on camera'}
+          label={camOn ? translate('Turn off camera') : translate('Turn on camera')}
+          tip={camOn ? translate('Turn off camera') : translate('Turn on camera')}
           tone={camOn ? 'plain' : 'danger'}
           busy={mediaBusy}
           onPress={onToggleCam}
@@ -423,8 +427,8 @@ export const ControlBar = memo(function ControlBar({
           small
           tiny={tight}
           icon={IconEmojiSmile}
-          label={reactionsOpen ? 'Close reactions' : 'Send a reaction'}
-          tip="Send a reaction"
+          label={reactionsOpen ? translate('Close reactions') : translate('Send a reaction')}
+          tip={translate('Send a reaction')}
           tone={reactionsOpen || handRaised ? 'active' : 'plain'}
           onPress={onToggleReactions}
         />
@@ -433,7 +437,7 @@ export const ControlBar = memo(function ControlBar({
           tiny={tight}
           icon={IconApps}
           label={activitiesLabel}
-          tip="Activities"
+          tip={translate('Activities')}
           tone={panel === 'activities' ? 'active' : 'plain'}
           dot={unreadInvite}
           onPress={() => {
@@ -444,8 +448,8 @@ export const ControlBar = memo(function ControlBar({
           small
           tiny={tight}
           icon={IconBubble2}
-          label={panel === 'chat' ? 'Close chat' : unreadChat ? 'Open chat, new messages' : 'Open chat'}
-          tip="Chat with everyone"
+          label={panel === 'chat' ? translate('Close chat') : unreadChat ? translate('Open chat, new messages') : translate('Open chat')}
+          tip={translate('Chat with everyone')}
           tone={panel === 'chat' ? 'active' : 'plain'}
           dot={unreadChat && panel !== 'chat'}
           onPress={() => {
@@ -456,8 +460,8 @@ export const ControlBar = memo(function ControlBar({
           small
           tiny={tight}
           icon={IconDotGrid1x3Horizontal}
-          label={moreOpen ? 'Close more options' : 'More options'}
-          tip="More options"
+          label={moreOpen ? translate('Close more options') : translate('More options')}
+          tip={translate('More options')}
           tone={moreOpen || panel === 'people' ? 'active' : 'plain'}
           dot={transcriptOn || lobby.length > 0}
           onPress={onToggleMore}
@@ -466,8 +470,8 @@ export const ControlBar = memo(function ControlBar({
           small
           tiny={tight}
           icon={IconCallCancel}
-          label="Leave the call"
-          tip="Leave the call"
+          label={translate('Leave the call')}
+          tip={translate('Leave the call')}
           tone="danger"
           onPress={onLeave}
         />

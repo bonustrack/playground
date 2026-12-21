@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { IconUser } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconUser';
 import { withAlpha } from '@stage-labs/kit/badge';
@@ -143,6 +144,7 @@ export function PersonAvatar({
 }
 
 export function CameraBubble({ person, size }: { person: Participant; size: 32 | 48 }): React.ReactElement {
+  useLanguage();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const video = videoRef.current;
@@ -160,7 +162,7 @@ export function CameraBubble({ person, size }: { person: Participant; size: 32 |
         muted
         playsInline
         autoPlay
-        aria-label={`${person.name} camera`}
+        aria-label={translate('{0} camera', person.name)}
         style={{ width: '100%', height: '100%', objectFit: 'cover', transform: person.isMe ? 'scaleX(-1)' : undefined }}
       />
     </div>
@@ -495,6 +497,7 @@ function seeded(text: string): () => number {
 }
 
 export function Die({ value, size, used = false, roll, from, delay = 0, onThrow }: DieProps): React.ReactElement {
+  useLanguage();
   const cubeRef = useRef<HTMLDivElement | null>(null);
   const landed = useRef('');
   const throwRef = useRef(onThrow);
@@ -528,7 +531,7 @@ export function Die({ value, size, used = false, roll, from, delay = 0, onThrow 
 
   return (
     <div
-      aria-label={value ? `Die showing ${value}` : 'Rolling die'}
+      aria-label={value ? translate('Die showing {0}', value) : translate('Rolling die')}
       role="img"
       style={{
         width: size,
@@ -568,10 +571,11 @@ export function Die({ value, size, used = false, roll, from, delay = 0, onThrow 
 }
 
 export function CubeFace({ value, size, offered = false }: { value: number; size: number; offered?: boolean }): React.ReactElement {
+  useLanguage();
   return (
     <div
       role="img"
-      aria-label={`Doubling cube at ${value}`}
+      aria-label={translate('Doubling cube at {0}', value)}
       className={offered ? 'bg-pulse' : undefined}
       style={{
         width: size,

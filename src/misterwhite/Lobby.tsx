@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconPlusSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlusSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -12,12 +13,13 @@ import { ART, Face, Picture, RoleChip, useLook } from './parts';
 const ROLE_ORDER: readonly Role[] = ['civ', 'uc', 'mw'];
 
 function PlayerTile({ player }: { player: Player }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const { member, person, isMe } = player;
   return (
     <div
       role="listitem"
-      aria-label={isMe ? `${member.name} (you)` : member.name}
+      aria-label={isMe ? translate('{0} (you)', member.name) : member.name}
       className="mw-pop"
       style={{ position: 'relative', aspectRatio: '1 / 1', borderRadius: 16, overflow: 'hidden', backgroundColor: look.panel }}
     >
@@ -44,19 +46,20 @@ function PlayerTile({ player }: { player: Player }): React.ReactElement {
           textOverflow: 'ellipsis',
         }}
       >
-        {isMe ? `${member.name} (you)` : member.name}
+        {isMe ? translate('{0} (you)', member.name) : member.name}
       </span>
     </div>
   );
 }
 
 function JoinTile({ disabled, onJoin }: { disabled: boolean; onJoin: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <button
       type="button"
       className="mw-press"
-      aria-label="Join the game"
+      aria-label={translate('Join the game')}
       disabled={disabled}
       onClick={onJoin}
       style={{
@@ -88,7 +91,7 @@ function JoinTile({ disabled, onJoin }: { disabled: boolean; onJoin: () => void 
       >
         <Glyph icon={IconPlusSmall} size={ICON_SIZE} color={look.text} />
       </span>
-      Join
+      {translate('Join')}
     </button>
   );
 }
@@ -101,11 +104,12 @@ function heroHeightFor(narrow: boolean, short: boolean, height: number): number 
 }
 
 export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <div
       role="status"
-      aria-label="Loading Mister White"
+      aria-label={translate('Loading Mister White')}
       style={{
         position: 'absolute',
         inset: 0,
@@ -141,6 +145,7 @@ export function Lobby({
   width: number;
   height: number;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const narrow = width < 600;
   const short = height < 480;
@@ -199,15 +204,15 @@ export function Lobby({
                   maxWidth: 420,
                 }}
               >
-                One secret word, a few impostors. Give one-word clues, then vote out whoever is bluffing.
+                {translate('One secret word, a few impostors. Give one-word clues, then vote out whoever is bluffing.')}
               </div>
             </div>
           </div>
-          <section aria-label="Players" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <section aria-label={translate('Players')} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Players</span>
+              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Players')}</span>
               <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                {total} of {MAX_PLAYERS}
+                {total} {translate('of')} {MAX_PLAYERS}
               </span>
             </div>
             <div
@@ -232,26 +237,26 @@ export function Lobby({
                   ))}
                 </div>
                 <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                  {watchers.length === 1 ? `${watchers[0]?.name ?? ''} is watching` : `${watchers.length} people are watching`}
+                  {watchers.length === 1 ? translate('{0} is watching', watchers[0]?.name ?? '') : translate('{0} people are watching', watchers.length)}
                 </span>
               </div>
             ) : null}
           </section>
-          <section aria-label="Roles" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Roles</span>
+          <section aria-label={translate('Roles')} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Roles')}</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {ROLE_ORDER.map((role) => (counts[role] > 0 ? <RoleChip key={role} role={role} count={counts[role]} /> : null))}
             </div>
             <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: 1.35, color: look.sub }}>
-              {total < MIN_PLAYERS ? `With ${MIN_PLAYERS} players, dealt at random.` : `For ${total} players, dealt at random.`}{' '}
+              {total < MIN_PLAYERS ? translate('With {0} players, dealt at random.', MIN_PLAYERS) : translate('For {0} players, dealt at random.', total)}{' '}
               {settings.end === 'even'
-                ? 'The impostors win as soon as civilians no longer outnumber them, so every vote counts.'
-                : 'The impostors win if they last until only one civilian is left.'}
+                ? translate('The impostors win as soon as civilians no longer outnumber them, so every vote counts.')
+                : translate('The impostors win if they last until only one civilian is left.')}
             </span>
           </section>
           {scores.rows.length > 0 ? (
-            <section aria-label="Scoreboard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Scoreboard</span>
+            <section aria-label={translate('Scoreboard')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Scoreboard')}</span>
               <ScoreList rows={scores.rows.slice(0, 10)} />
             </section>
           ) : null}
@@ -289,16 +294,16 @@ export function Lobby({
               variant="ghost"
               color="secondary"
               pill
-              label="Leave"
-              accessibility={{ label: 'Leave the game' }}
+              label={translate('Leave')}
+              accessibility={{ label: translate('Leave the game') }}
               onPress={actions.onLeave}
             />
             <Button
               size="lg"
               variant="primary"
               pill
-              label={model.starting ? 'Dealing…' : 'Start game'}
-              accessibility={{ label: 'Start the game' }}
+              label={model.starting ? translate('Dealing…') : translate('Start game')}
+              accessibility={{ label: translate('Start the game') }}
               disabled={!model.canStart || model.starting}
               onPress={actions.onStart}
             />
@@ -308,7 +313,7 @@ export function Lobby({
             size="lg"
             variant="primary"
             pill
-            label="Join the game"
+            label={translate('Join the game')}
             disabled={!model.keysReady || total >= MAX_PLAYERS}
             onPress={actions.onJoin}
           />

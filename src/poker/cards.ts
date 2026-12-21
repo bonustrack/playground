@@ -1,3 +1,4 @@
+import { translate } from '../language';
 export const SUITS = ['spades', 'hearts', 'diamonds', 'clubs'] as const;
 export type Suit = (typeof SUITS)[number];
 
@@ -30,11 +31,11 @@ export interface HandValue {
 export const rankOf = (card: number): number => card % 13;
 export const suitOf = (card: number): Suit => SUITS[Math.floor(card / 13)] ?? 'spades';
 export const rankLabel = (card: number): string => RANK_LABELS[rankOf(card)] ?? '?';
-export const cardName = (card: number): string => `${(RANK_NAMES[rankOf(card)] ?? '').replace(/^./, (first) => first.toUpperCase())} of ${suitOf(card)}`;
+export const cardName = (card: number): string => translate('{0} of {1}', capitalize(single(rankOf(card))), translate(suitOf(card)));
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-const single = (rank: number): string => RANK_NAMES[rank] ?? '';
-const plural = (rank: number): string => RANK_PLURALS[rank] ?? '';
+const single = (rank: number): string => translate(RANK_NAMES[rank] ?? '');
+const plural = (rank: number): string => translate(RANK_PLURALS[rank] ?? '');
 
 function straightHigh(ranks: readonly number[]): number {
   const present = new Set(ranks);
@@ -201,29 +202,29 @@ export function handName(value: HandValue): string {
   const [a = 0, b = 0] = value.ranks;
   switch (value.category) {
     case 'straightFlush':
-      return a === ACE ? 'Royal flush' : `Straight flush, ${single(a)} high`;
+      return a === ACE ? translate('Royal flush') : translate('Straight flush, {0} high', single(a));
     case 'quads':
-      return `Four of a kind, ${plural(a)}`;
+      return translate('Four of a kind, {0}', plural(a));
     case 'fullHouse':
-      return `Full house, ${plural(a)} full of ${plural(b)}`;
+      return translate('Full house, {0} full of {1}', plural(a), plural(b));
     case 'flush':
-      return `Flush, ${single(a)} high`;
+      return translate('Flush, {0} high', single(a));
     case 'straight':
-      return `Straight, ${single(a)} high`;
+      return translate('Straight, {0} high', single(a));
     case 'trips':
-      return `Three of a kind, ${plural(a)}`;
+      return translate('Three of a kind, {0}', plural(a));
     case 'twoPair':
-      return `Two pair, ${plural(a)} and ${plural(b)}`;
+      return translate('Two pair, {0} and {1}', plural(a), plural(b));
     case 'pair':
-      return `Pair of ${plural(a)}`;
+      return translate('Pair of {0}', plural(a));
     default:
-      return `High card, ${single(a)}`;
+      return translate('High card, {0}', single(a));
   }
 }
 
 export function handPhrase(name: string): string {
   const lower = `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
-  if (lower.startsWith('high card, ')) return `${lower.slice('high card, '.length)} high`;
+  if (lower.startsWith('high card, ')) return translate('{0} high', lower.slice('high card, '.length));
   return /^(pair|straight|flush|full house|royal flush)/.test(lower) ? `a ${lower}` : lower;
 }
 
@@ -231,23 +232,23 @@ export function shortHandName(value: HandValue): string {
   const [a = 0] = value.ranks;
   switch (value.category) {
     case 'straightFlush':
-      return a === ACE ? 'Royal flush' : 'Straight flush';
+      return a === ACE ? translate('Royal flush') : translate('Straight flush');
     case 'quads':
-      return `Four ${plural(a)}`;
+      return translate('Four {0}', plural(a));
     case 'fullHouse':
-      return 'Full house';
+      return translate('Full house');
     case 'flush':
-      return 'Flush';
+      return translate('Flush');
     case 'straight':
-      return 'Straight';
+      return translate('Straight');
     case 'trips':
-      return `Three ${plural(a)}`;
+      return translate('Three {0}', plural(a));
     case 'twoPair':
-      return 'Two pair';
+      return translate('Two pair');
     case 'pair':
-      return `Pair of ${plural(a)}`;
+      return translate('Pair of {0}', plural(a));
     default:
-      return `${capitalize(single(a))} high`;
+      return translate('{0} high', capitalize(single(a)));
   }
 }
 
@@ -269,14 +270,14 @@ export function kickerNote(winner: HandValue, loser: HandValue): string {
     const mine = winner.ranks[i];
     const theirs = loser.ranks[i];
     if (mine === undefined || theirs === undefined || mine === theirs) continue;
-    return i >= KICKERS_FROM[winner.category] ? `${capitalize(single(mine))} kicker` : '';
+    return i >= KICKERS_FROM[winner.category] ? translate('{0} kicker', capitalize(single(mine))) : '';
   }
   return '';
 }
 
 export function startingHandName(first: number, second: number): string {
   const [high, low] = rankOf(first) >= rankOf(second) ? [first, second] : [second, first];
-  if (rankOf(high) === rankOf(low)) return `Pocket ${plural(rankOf(high))}`;
+  if (rankOf(high) === rankOf(low)) return translate('Pocket {0}', plural(rankOf(high)));
   const suited = suitOf(high) === suitOf(low) ? 'suited' : 'offsuit';
   return `${capitalize(single(rankOf(high)))}-${single(rankOf(low))} ${suited}`;
 }
@@ -290,7 +291,7 @@ export function drawNote(hole: readonly number[], board: readonly number[]): str
     const flushDraw = SUITS.some(
       (suit) => all.filter((card) => suitOf(card) === suit).length === 4 && hole.some((card) => suitOf(card) === suit),
     );
-    if (flushDraw) notes.push('Flush draw');
+    if (flushDraw) notes.push(translate('Flush draw'));
   }
   if (made && CATEGORIES.indexOf(made.category) < CATEGORIES.indexOf('straight')) {
     const ranks = all.map(rankOf);
@@ -302,8 +303,8 @@ export function drawNote(hole: readonly number[], board: readonly number[]): str
       const window = high === 3 ? WHEEL : [0, 1, 2, 3, 4].map((step) => high - step);
       if (hole.some((card) => window.includes(rankOf(card)))) outs.add(rank);
     }
-    if (outs.size >= 2) notes.push('Straight draw');
-    else if (outs.size === 1) notes.push('Gutshot');
+    if (outs.size >= 2) notes.push(translate('Straight draw'));
+    else if (outs.size === 1) notes.push(translate('Gutshot'));
   }
   return notes.join(', ');
 }

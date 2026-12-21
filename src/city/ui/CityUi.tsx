@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { useEffect, useState } from 'react';
 import type { FaceInput } from '../../race/faces';
 import type { Engine } from '../core/engine';
@@ -40,6 +41,7 @@ export function CityUi({
   compact: boolean;
   onLeave: () => void;
 }): React.ReactElement {
+  useLanguage();
   const phase = useStore(session.store, (state) => state.phase);
   const locked = useStore(engine.hud, (state) => state.locked);
   const held = useStore(engine.hud, (state) => state.scoresHeld);
@@ -66,7 +68,7 @@ export function CityUi({
           setMenu(true);
         }}
       />
-      {(held || scores) && !ended && !paused ? <Scoreboard session={session} faces={faces} title="Scores" /> : null}
+      {(held || scores) && !ended && !paused ? <Scoreboard session={session} faces={faces} title={translate('Scores')} /> : null}
       {ended ? <Results session={session} faces={faces} secondsLeft={secondsLeft} onLeave={onLeave} /> : null}
       {paused ? (
         <PauseMenu

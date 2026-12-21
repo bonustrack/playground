@@ -1,3 +1,4 @@
+import { useNumbers, useText } from './language';
 import { IconCheckCircle2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckCircle2';
 import { IconCheckmark1Small } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1Small';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
@@ -56,6 +57,8 @@ function remaining(at: number, ms: number, now: number): number {
 }
 
 function LiveScore({ model }: { model: CroquisModel }): React.ReactElement | null {
+  const { duration } = useNumbers();
+  const translate = useText();
   const look = useLook();
   const { game, turn, me, amDrawer, myDrawer, sheets, found } = model;
   const now = useClock(150, game?.mode === 'ffa' && !found && !amDrawer);
@@ -73,17 +76,21 @@ function LiveScore({ model }: { model: CroquisModel }): React.ReactElement | nul
   let detail: string;
   if (game.mode === 'teams') {
     label =
-      time !== undefined ? `Solved in ${(time / 1000).toFixed(1)} s` : turn.team === -1 ? 'First team to solve' : TEAM_NAMES[turn.team];
-    detail = `+${reward} team ${reward === 1 ? 'point' : 'points'}`;
+      time !== undefined
+        ? `${translate('Solved in')} ${duration(time)}`
+        : turn.team === -1
+          ? translate('First team to solve')
+          : translate(TEAM_NAMES[turn.team]);
+    detail = `${translate('Team points')}: +${reward}`;
   } else if (amDrawer) {
-    label = `${count} solved × ${perSolve} pts`;
-    detail = `+${count * perSolve} pts`;
+    label = `${translate('Solvers')}: ${count} × ${perSolve}`;
+    detail = `+${count * perSolve} ${translate('pts')}`;
   } else if (found) {
-    label = time === undefined ? 'Solved' : `Solved in ${(time / 1000).toFixed(1)} s`;
-    detail = earned === undefined ? 'Scoring…' : `+${earned} pts`;
+    label = time === undefined ? translate('Solved') : `${translate('Solved in')} ${duration(time)}`;
+    detail = earned === undefined ? translate('Scoring…') : `+${earned} ${translate('pts')}`;
   } else {
-    label = model.canGuessNow ? 'Guess now' : 'Correct guess';
-    detail = elapsed >= turn.ms ? 'Time’s up' : `+${potential} pts`;
+    label = model.canGuessNow ? translate('Guess now') : translate('Correct guess');
+    detail = elapsed >= turn.ms ? translate('Time’s up') : `+${potential} ${translate('pts')}`;
   }
   const color = found || amDrawer ? look.good : look.accent;
   return (
@@ -107,6 +114,7 @@ function LiveScore({ model }: { model: CroquisModel }): React.ReactElement | nul
 }
 
 function Timer({ at, ms, label }: { at: number; ms: number; label: string }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const now = useClock(200);
   const ringRef = useRef<SVGCircleElement | null>(null);
@@ -132,7 +140,7 @@ function Timer({ at, ms, label }: { at: number; ms: number; label: string }): Re
   return (
     <div
       role="timer"
-      aria-label={`${label}: ${seconds} seconds left`}
+      aria-label={`${label}: ${seconds} ${translate('seconds left')}`}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -181,13 +189,14 @@ function Timer({ at, ms, label }: { at: number; ms: number; label: string }): Re
 }
 
 function Letters({ text, tone, size }: { text: string; tone: 'hidden' | 'found' | 'reveal' | 'drawer'; size: number }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const color = tone === 'found' ? look.good : look.text;
   const words = text.split(' ');
   const spoken =
     tone === 'hidden'
-      ? `${letterCount(text)} letters: ${Array.from(text)
-          .map((char) => (char === '_' ? 'blank' : char))
+      ? `${letterCount(text)} ${translate('letters')}: ${Array.from(text)
+          .map((char) => (char === '_' ? translate('blank') : char))
           .join(' ')}`
       : text;
   return (
@@ -259,6 +268,8 @@ function WordBar({
   width: number;
   extra?: React.ReactNode;
 }): React.ReactElement | null {
+  const { multiplier } = useNumbers();
+  const translate = useText();
   const look = useLook();
   const { turn, game, secret, myDrawer, found, foundWord } = model;
   if (!turn || !game) return null;
@@ -271,8 +282,8 @@ function WordBar({
       <SquareChip square={sheet.c} size="sm" label={inline || extra ? '' : undefined} />
       {turn.phase !== 'pick' ? (
         <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, whiteSpace: 'nowrap' }}>
-          {LEVEL_NAMES[sheet.l]}
-          {game.mode === 'ffa' && !narrow ? ` ×${LEVEL_MULT[sheet.l]}` : ''}
+          {translate(LEVEL_NAMES[sheet.l])}
+          {game.mode === 'ffa' && !narrow ? ` ×${multiplier(LEVEL_MULT[sheet.l])}` : ''}
         </span>
       ) : null}
     </div>
@@ -283,11 +294,11 @@ function WordBar({
       <span style={{ fontFamily: fontName.head, fontSize: narrow ? 17 : 20, color: look.sub }}>
         {model.amDrawer
           ? game.mode === 'ffa'
-            ? 'Pick a word to draw'
-            : 'Get ready to draw'
+            ? translate('Pick a word to draw')
+            : translate('Get ready to draw')
           : (game.mode === 'ffa' ? model.isPlayer : turn.team === -1 ? model.myTeam !== -1 : turn.team === model.myTeam)
-            ? 'Get ready to guess'
-            : 'Watch closely'}
+            ? translate('Get ready to guess')
+            : translate('Watch closely')}
       </span>
     );
   } else if (turn.phase === 'show') {
@@ -299,7 +310,7 @@ function WordBar({
   } else if (model.amDrawer && secret) {
     body = (
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: narrow ? 14 : 15, color: look.sub, flex: 'none' }}>Draw</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: narrow ? 14 : 15, color: look.sub, flex: 'none' }}>{translate('Draw')}</span>
         <span
           style={{
             fontFamily: fontName.head,
@@ -318,7 +329,7 @@ function WordBar({
     body = foundWord ? (
       <Letters text={foundWord} tone="found" size={fitSize(foundWord, base, width)} />
     ) : (
-      <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.good }}>You found it</span>
+      <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.good }}>{translate('You found it')}</span>
     );
   } else {
     const shown = model.patternFor(primary);
@@ -353,9 +364,9 @@ function WordBar({
   );
 }
 
-function nameOf(model: CroquisModel, id: string): string {
-  if (id === model.me.id) return 'You';
-  return model.game?.players.find((player) => player.id === id)?.n ?? model.byId.get(id)?.name ?? 'Someone';
+function nameOf(model: CroquisModel, id: string, translate: ReturnType<typeof useText>): string {
+  if (id === model.me.id) return translate('You');
+  return model.game?.players.find((player) => player.id === id)?.n ?? model.byId.get(id)?.name ?? translate('Someone');
 }
 
 function playerOf(model: CroquisModel, id: string): Player | null {
@@ -404,6 +415,8 @@ function Card({ children, width, dense = false }: { children: React.ReactNode; w
 }
 
 function PickOverlay({ model, width, dense }: { model: CroquisModel; width: number; dense: boolean }): React.ReactElement | null {
+  const { multiplier } = useNumbers();
+  const translate = useText();
   const look = useLook();
   const { turn, game } = model;
   const now = useClock(250);
@@ -413,9 +426,9 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
   if (model.amDrawer && model.choices) {
     return (
       <Card width={width} dense={dense}>
-        <span style={{ fontFamily: fontName.head, fontSize: dense ? 19 : 22, color: look.text }}>Your turn to draw</span>
+        <span style={{ fontFamily: fontName.head, fontSize: dense ? 19 : 22, color: look.text }}>{translate('Your turn to draw')}</span>
         <span style={{ fontFamily: fontName.sans, fontSize: dense ? 14 : 15, color: look.sub }}>
-          {game.theme} · {game.lang.toUpperCase()} · Pick a word in {seconds} s
+          {translate(game.theme)} · {game.lang.toUpperCase()} · {translate('Pick a word in {0} s', seconds)}
         </span>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, width: '100%' }}>
           {model.choices.map((choice, index) => (
@@ -423,7 +436,7 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
               key={choice.w}
               type="button"
               className="cq-press"
-              aria-label={`Draw ${choice.w}, ${LEVEL_NAMES[choice.l]}`}
+              aria-label={`${translate('Draw')} ${choice.w}, ${translate(LEVEL_NAMES[choice.l])}`}
               onClick={() => {
                 model.actions.choose(index);
               }}
@@ -446,10 +459,12 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Glyph icon={SQUARE_ICONS[choice.c]} size={ICON_SIZE} color={squareColor(choice.c, look.dark)} />
                 <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>
-                  {LEVEL_NAMES[choice.l]} ×{LEVEL_MULT[choice.l]}
+                  {translate(LEVEL_NAMES[choice.l])} ×{multiplier(LEVEL_MULT[choice.l])}
                 </span>
               </span>
-              <span style={{ fontSize: 13, color: look.sub }}>+{drawerPoints(1, choice.l)} pts per solver</span>
+              <span style={{ fontSize: 13, color: look.sub }}>
+                +{drawerPoints(1, choice.l)} {translate('pts per solver')}
+              </span>
             </button>
           ))}
         </div>
@@ -461,9 +476,9 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
     <Card width={width} dense={dense}>
       <DrawerFace model={model} id={drawer} size={dense ? 64 : 128} />
       <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>
-        {model.amDrawer ? 'Locking in your word…' : `${nameOf(model, drawer)} is picking a word`}
+        {model.amDrawer ? translate('Locking in your word…') : translate('{0} is picking a word', nameOf(model, drawer, translate))}
       </span>
-      <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Get your guesses ready.</span>
+      <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Get your guesses ready.')}</span>
     </Card>
   );
 }
@@ -507,6 +522,7 @@ function SquareSpin({ landing, at }: { landing: Square; at: number }): React.Rea
 }
 
 function TeamPick({ model, width, dense }: { model: CroquisModel; width: number; dense: boolean }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const now = useClock(250);
   const { turn, game, secret } = model;
@@ -520,11 +536,11 @@ function TeamPick({ model, width, dense }: { model: CroquisModel; width: number;
   const drawer = allPlay ? (turn.d.find((id) => teamOf(game, id) === myTeam) ?? turn.d[0] ?? '') : (turn.d[0] ?? '');
   const mySheet = model.sheets.get(model.me.id);
   let line: React.ReactNode;
-  if (!spun) line = <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Rolling the category…</span>;
+  if (!spun) line = <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Rolling the category…')}</span>;
   else if (model.amDrawer) {
     line = secret ? (
       <>
-        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Your word</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Your word')}</span>
         <span
           className="cq-flip"
           style={{ fontFamily: fontName.head, fontSize: dense ? 26 : 34, lineHeight: 1.1, color: look.accent, overflowWrap: 'anywhere' }}
@@ -535,29 +551,29 @@ function TeamPick({ model, width, dense }: { model: CroquisModel; width: number;
           size={dense ? 'md' : 'lg'}
           variant="primary"
           pill
-          label={mySheet?.go ? 'Waiting for the other drawer…' : 'Start drawing'}
+          label={mySheet?.go ? translate('Waiting for the other drawer…') : translate('Start drawing')}
           disabled={mySheet?.go === true}
           onPress={model.actions.goDraw}
         />
-        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}>Starts by itself in {seconds} s</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}>{translate('Starts by itself in {0} s', seconds)}</span>
       </>
     ) : (
-      <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Getting your word…</span>
+      <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Getting your word…')}</span>
     );
   } else if (allPlay) {
     line = (
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
         {myTeam === -1
-          ? 'Both teams race on the same word.'
-          : `${nameOf(model, drawer)} draws for your team. Both teams race on the same word.`}
+          ? translate('Both teams race on the same word.')
+          : translate('{0} draws for your team. Both teams race on the same word.', nameOf(model, drawer, translate))}
       </span>
     );
   } else {
     line = (
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
         {playing
-          ? `${nameOf(model, drawer)} draws for your team. Get ready to guess!`
-          : `${TEAM_NAMES[turn.team as Team]} is playing. Watch closely.`}
+          ? translate('{0} draws for your team. Get ready to guess!', nameOf(model, drawer, translate))
+          : translate('{0} is playing. Watch closely.', translate(TEAM_NAMES[turn.team as Team]))}
       </span>
     );
   }
@@ -565,12 +581,12 @@ function TeamPick({ model, width, dense }: { model: CroquisModel; width: number;
   return (
     <Card width={width} dense={dense}>
       <span style={{ fontFamily: fontName.head, fontSize: 14, letterSpacing: 1, textTransform: 'uppercase', color: teamColor }}>
-        {allPlay ? 'Everyone plays' : TEAM_NAMES[turn.team as Team]}
+        {allPlay ? translate('Everyone plays') : translate(TEAM_NAMES[turn.team as Team])}
       </span>
       <SquareSpin landing={landing} at={turn.at} />
       {spun ? (
         <span className="cq-pop" style={{ fontFamily: fontName.head, fontSize: dense ? 20 : 24, color: look.text }}>
-          {allPlay ? 'Everyone plays!' : SQUARE_NAMES[landing]}
+          {allPlay ? translate('Everyone plays!') : translate(SQUARE_NAMES[landing])}
         </span>
       ) : null}
       {allPlay || (dense && model.amDrawer && spun) ? null : <DrawerFace model={model} id={drawer} size={dense ? 48 : 64} />}
@@ -580,6 +596,8 @@ function TeamPick({ model, width, dense }: { model: CroquisModel; width: number;
 }
 
 function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: number; dense: boolean }): React.ReactElement | null {
+  const { duration } = useNumbers();
+  const translate = useText();
   const look = useLook();
   const now = useClock(500);
   const { turn, game } = model;
@@ -590,18 +608,18 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
   const solvers = turn.d.flatMap((drawer) => Object.keys(model.sheets.get(drawer)?.ok ?? {}));
   const title =
     why === 'all'
-      ? 'Everyone found it!'
+      ? translate('Everyone found it!')
       : why === 'found'
         ? turn.win === -1
-          ? 'Found it!'
-          : `${TEAM_NAMES[turn.win]} +${teamReward(turn)}!`
+          ? translate('Found it!')
+          : `${translate(TEAM_NAMES[turn.win])} +${teamReward(turn)}!`
         : why === 'left'
-          ? `${nameOf(model, primary)} left`
+          ? translate('{0} left', nameOf(model, primary, translate))
           : why === 'idle'
-            ? 'No word was picked'
+            ? translate('No word was picked')
             : why === 'few'
-              ? 'Not enough players'
-              : 'Time’s up!';
+              ? translate('Not enough players')
+              : translate('Time’s up!');
   const gains = Object.entries(turn.pts).sort((a, b) => b[1] - a[1]);
   const left = turn.d.some((id) => !model.present(id));
   const hidden = left && (!model.mayReveal(primary) || now - turn.at > REVEAL_WAIT_MS);
@@ -614,7 +632,7 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
       </span>
       {why === 'idle' ? null : (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>The word was</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('The word was')}</span>
           {reveal ? (
             <span
               className="cq-flip"
@@ -629,7 +647,9 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
               {reveal.word}
             </span>
           ) : hidden ? (
-            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Hidden: the drawer left before revealing it.</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
+              {translate('Hidden: the drawer left before revealing it.')}
+            </span>
           ) : (
             <div className="pg-skeleton" style={{ width: 160, height: 34, borderRadius: 10, backgroundColor: look.panel }} />
           )}
@@ -638,10 +658,12 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontFamily: fontName.sans, fontSize: 13, color: look.good }}
             >
               <Glyph icon={IconCheckCircle2} size={ICON_SIZE} color={look.good} />
-              Matches the word locked in at the start
+              {translate('Matches the word locked in at the start')}
             </span>
           ) : reveal?.verified === false ? (
-            <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.danger }}>This is not the word that was locked in</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.danger }}>
+              {translate('This is not the word that was locked in')}
+            </span>
           ) : null}
         </div>
       )}
@@ -665,25 +687,26 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
                 }}
               >
                 <Avatar address={player?.a ?? ''} name={player?.n ?? ''} color={player?.c ?? '#888888'} size={24} />
-                <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.text }}>{nameOf(model, id)}</span>
+                <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.text }}>{nameOf(model, id, translate)}</span>
                 <span style={{ fontSize: 13, color: look.sub }}>
-                  {time !== undefined ? `${(time / 1000).toFixed(1)} s` : turn.d.includes(id) ? 'Drew' : ''}
+                  {time !== undefined ? duration(time) : turn.d.includes(id) ? translate('Drew') : ''}
                 </span>
                 <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.good }}>
-                  {game.mode === 'ffa' ? `+${value}` : solvers.includes(id) ? 'found' : 'drew'}
+                  {game.mode === 'ffa' ? `+${value}` : translate(solvers.includes(id) ? 'found' : 'drew')}
                 </span>
               </span>
             );
           })}
         </div>
       ) : why === 'time' ? (
-        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Nobody found it this time.</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Nobody found it this time.')}</span>
       ) : null}
     </Card>
   );
 }
 
 function PlayerRow({ model, player, compact }: { model: CroquisModel; player: Player; compact: boolean }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const { turn, game, score } = model;
   const drawing = turn !== null && turn.d.includes(player.id) && turn.phase !== 'over';
@@ -693,7 +716,7 @@ function PlayerRow({ model, player, compact }: { model: CroquisModel; player: Pl
   const points = game?.mode === 'teams' ? (score.f[player.id] ?? 0) + (score.w[player.id] ?? 0) : (score.p[player.id] ?? 0);
   return (
     <li
-      aria-label={`${player.n}${drawing ? ', drawing' : ''}${solved ? ', found it' : ''}`}
+      aria-label={[player.n, drawing && translate('Drawing'), solved && translate('Found it')].filter(Boolean).join(', ')}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -729,11 +752,11 @@ function PlayerRow({ model, player, compact }: { model: CroquisModel; player: Pl
             whiteSpace: 'nowrap',
           }}
         >
-          {player.id === model.me.id ? `${player.n} (you)` : player.n}
+          {player.id === model.me.id ? `${player.n} (${translate('you')})` : player.n}
         </span>
         {drawing || solved ? (
           <span style={{ fontFamily: fontName.sans, fontSize: 12, color: drawing ? look.accent : look.good }}>
-            {drew ? 'Drew' : drawing ? 'Drawing' : 'Found it'}
+            {drew ? translate('Drew') : drawing ? translate('Drawing') : translate('Found it')}
           </span>
         ) : null}
       </span>
@@ -759,6 +782,7 @@ function PlayerRow({ model, player, compact }: { model: CroquisModel; player: Pl
 }
 
 function PlayerList({ model, compact }: { model: CroquisModel; compact: boolean }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game, score } = model;
   if (!game) return null;
@@ -766,10 +790,12 @@ function PlayerList({ model, compact }: { model: CroquisModel; compact: boolean 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {([0, 1] as const).map((team) => (
-          <section key={team} aria-label={TEAM_NAMES[team]} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <section key={team} aria-label={translate(TEAM_NAMES[team])} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px' }}>
               <span style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: look.team[team] }} />
-              <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 14, color: look.team[team] }}>{TEAM_NAMES[team]}</span>
+              <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 14, color: look.team[team] }}>
+                {translate(TEAM_NAMES[team])}
+              </span>
               <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{score.t[team]}</span>
             </div>
             <ul role="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
@@ -788,7 +814,7 @@ function PlayerList({ model, compact }: { model: CroquisModel; compact: boolean 
   return (
     <ul
       role="list"
-      aria-label="Players"
+      aria-label={translate('Players')}
       style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 2 }}
     >
       {rows.map((player) => (
@@ -799,6 +825,7 @@ function PlayerList({ model, compact }: { model: CroquisModel; compact: boolean 
 }
 
 function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game, turn, score } = model;
   if (!game) return null;
@@ -806,7 +833,7 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
   return (
     <div
       role="list"
-      aria-label="Players"
+      aria-label={translate('Players')}
       className="cq-scroll"
       style={{ display: 'flex', gap: 10, overflowX: 'auto', flex: 'none', padding: '2px 2px 4px' }}
     >
@@ -814,7 +841,7 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, flex: 'none', paddingRight: 4 }}>
           {([0, 1] as const).map((team) => (
             <span key={team} style={{ fontFamily: fontName.head, fontSize: 14, color: look.team[team], whiteSpace: 'nowrap' }}>
-              {team === 0 ? 'Red' : 'Blue'} {score.t[team]}
+              {team === 0 ? translate('Red') : translate('Blue')} {score.t[team]}
             </span>
           ))}
         </div>
@@ -833,7 +860,7 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
           <div
             key={player.id}
             role="listitem"
-            aria-label={`${player.n}${drawing ? ', drawing' : ''}${solved ? ', found it' : ''}`}
+            aria-label={[player.n, drawing && translate('Drawing'), solved && translate('Found it')].filter(Boolean).join(', ')}
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -876,7 +903,7 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
                 whiteSpace: 'nowrap',
               }}
             >
-              {player.id === model.me.id ? 'You' : player.n}
+              {player.id === model.me.id ? translate('You') : player.n}
             </span>
             {game.mode === 'ffa' ? (
               <span style={{ fontFamily: fontName.head, fontSize: 13, color: look.text, marginTop: -4 }}>{score.p[player.id] ?? 0}</span>
@@ -889,8 +916,9 @@ function PlayerStrip({ model }: { model: CroquisModel }): React.ReactElement | n
 }
 
 function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
-  const who = line.who ? nameOf(model, line.who) : '';
+  const who = line.who ? nameOf(model, line.who, translate) : '';
   const color = line.who ? (playerOf(model, line.who)?.c ?? model.byId.get(line.who)?.color ?? look.text) : look.text;
   if (line.kind === 'hit') {
     const mine = line.who === model.me.id;
@@ -908,7 +936,7 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
       >
         <Glyph icon={IconCheckCircle2} size={ICON_SIZE} color={look.good} />
         <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.good }}>
-          {mine ? (line.text ? `You got it: ${line.text}` : 'You got it!') : `${who} guessed it!`}
+          {mine ? (line.text ? translate('You got it: {0}', line.text) : translate('You got it!')) : translate('{0} guessed it!', who)}
         </span>
       </div>
     );
@@ -920,7 +948,7 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
         style={{ padding: '6px 10px', borderRadius: 12, backgroundColor: withAlpha(look.warn, look.dark ? 0.16 : 0.12) }}
       >
         <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.warn }}>
-          {line.text ? `“${line.text}” is close!` : 'So close!'}
+          {line.text ? translate('“{0}” is close!', line.text) : translate('So close!')}
         </span>
       </div>
     );
@@ -941,7 +969,7 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
       }}
     >
       <span style={{ fontFamily: fontName.head, color: line.who === model.me.id ? look.text : color, marginRight: 6 }}>
-        {line.who === model.me.id ? 'You' : who}
+        {line.who === model.me.id ? translate('You') : who}
       </span>
       {line.text}
     </div>
@@ -949,6 +977,7 @@ function ChatRow({ model, line }: { model: CroquisModel; line: ChatLine }): Reac
 }
 
 function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const [text, setText] = useState('');
   const { turn, game } = model;
@@ -956,21 +985,21 @@ function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }):
   const guessing = drawing && model.canGuessNow && !model.found;
   const drawerTalk = drawing && model.amDrawer;
   const solversForMe = model.sheets.get(model.me.id) ? Object.keys(model.sheets.get(model.me.id)?.ok ?? {}).length : 0;
-  let placeholder = 'Say something';
+  let placeholder = translate('Say something');
   let disabled = false;
   let mode: 'guess' | 'found' | 'drawer' | 'say' = 'say';
   if (guessing) {
-    placeholder = game?.lang === 'fr' ? 'Guess · accents optional' : 'Type your guess';
+    placeholder = game?.lang === 'fr' ? translate('Guess · accents optional') : translate('Type your guess');
     mode = 'guess';
   } else if (drawing && model.found) {
-    placeholder = 'Chat with the players who found it';
+    placeholder = translate('Chat with the players who found it');
     mode = 'found';
   } else if (drawerTalk) {
     mode = 'drawer';
     disabled = solversForMe === 0;
-    placeholder = disabled ? 'You’re drawing' : 'Chat with the players who found it';
+    placeholder = disabled ? translate('You’re drawing') : translate('Chat with the players who found it');
   } else if (drawing && game?.mode === 'teams' && model.isPlayer) {
-    placeholder = 'Chat while the other team guesses';
+    placeholder = translate('Chat while the other team guesses');
   }
   const lastClose = model.chat.at(-1)?.kind === 'close' ? (model.chat.at(-1)?.key ?? null) : null;
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -1000,7 +1029,7 @@ function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }):
   return (
     <div ref={rowRef} style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 'none' }}>
       <input
-        aria-label={mode === 'guess' ? 'Your guess' : 'Chat message'}
+        aria-label={mode === 'guess' ? translate('Your guess') : translate('Chat message')}
         value={text}
         placeholder={placeholder}
         maxLength={MAX_GUESS_LENGTH}
@@ -1042,7 +1071,7 @@ function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }):
         pill
         uniform
         disabled={disabled || text.trim() === ''}
-        accessibility={{ label: mode === 'guess' ? 'Send guess' : 'Send message' }}
+        accessibility={{ label: mode === 'guess' ? translate('Send guess') : translate('Send message') }}
         onPress={submit}
       >
         <Glyph icon={IconSend} size={ICON_SIZE} color={mode === 'guess' ? look.bg : look.text} />
@@ -1052,6 +1081,7 @@ function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }):
 }
 
 function ChatLog({ model }: { model: CroquisModel }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const listRef = useRef<HTMLDivElement | null>(null);
   const count = model.chat.length;
@@ -1063,12 +1093,14 @@ function ChatLog({ model }: { model: CroquisModel }): React.ReactElement {
     <div
       ref={listRef}
       role="log"
-      aria-label="Guesses"
+      aria-label={translate('Guesses')}
       className="cq-scroll"
       style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 0' }}
     >
       {model.chat.length === 0 ? (
-        <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, padding: '2px 4px' }}>Guesses show up here.</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, padding: '2px 4px' }}>
+          {translate('Guesses show up here.')}
+        </span>
       ) : null}
       {model.chat.map((line) => (
         <ChatRow key={line.key} model={model} line={line} />
@@ -1078,6 +1110,7 @@ function ChatLog({ model }: { model: CroquisModel }): React.ReactElement {
 }
 
 function JoinBar({ model }: { model: CroquisModel }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game, myMember } = model;
   if (!game || model.isPlayer) return null;
@@ -1096,14 +1129,17 @@ function JoinBar({ model }: { model: CroquisModel }): React.ReactElement | null 
       }}
     >
       <span style={{ flex: 1, fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>
-        {asked ? 'Joining the game…' : 'You’re watching this game.'}
+        {asked ? translate('Joining the game…') : translate('You’re watching this game.')}
       </span>
-      {asked || full ? null : <Button size="sm" variant="primary" pill label="Join the game" onPress={model.actions.joinGame} />}
+      {asked || full ? null : (
+        <Button size="sm" variant="primary" pill label={translate('Join the game')} onPress={model.actions.joinGame} />
+      )}
     </div>
   );
 }
 
 function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress: () => void }[] }): React.ReactElement {
+  const translate = useText();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -1125,7 +1161,7 @@ function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress
   return (
     <div ref={rootRef} style={{ position: 'relative', flex: 'none' }}>
       <RoundButton
-        label="Game menu"
+        label={translate('Game menu')}
         icon={IconDotGrid1x3Horizontal}
         expanded={open}
         onPress={() => {
@@ -1154,11 +1190,15 @@ function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress
 }
 
 function StatusText({ model, narrow }: { model: CroquisModel; narrow: boolean }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game, turn } = model;
   if (!game || !turn) return null;
-  const text = game.mode === 'ffa' ? `Round ${Math.max(1, turn.r)} of ${game.rounds}` : `Turn ${turn.n} of ${game.turns * 2}`;
-  const drawer = turn.d.length === 1 ? nameOf(model, turn.d[0] ?? '') : null;
+  const text =
+    game.mode === 'ffa'
+      ? `${translate('Round')} ${Math.max(1, turn.r)}/${game.rounds}`
+      : `${translate('Turn')} ${turn.n}/${game.turns * 2}`;
+  const drawer = turn.d.length === 1 ? nameOf(model, turn.d[0] ?? '', translate) : null;
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0, overflow: 'hidden' }}>
       <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.text, whiteSpace: 'nowrap' }}>{text}</span>
@@ -1173,7 +1213,7 @@ function StatusText({ model, narrow }: { model: CroquisModel; narrow: boolean })
             textOverflow: 'ellipsis',
           }}
         >
-          {drawer === 'You' ? 'You’re drawing' : `${drawer} is drawing`}
+          {model.amDrawer ? translate('You’re drawing') : translate('{0} is drawing', drawer)}
         </span>
       ) : null}
     </div>
@@ -1195,6 +1235,7 @@ function RivalPreview({
   pen: Pen;
   onDraw: (ops: WireOp[]) => void;
 }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const { game } = model;
   if (!game) return null;
@@ -1221,13 +1262,13 @@ function RivalPreview({
           whiteSpace: 'nowrap',
         }}
       >
-        {TEAM_NAMES[team]}
+        {translate(TEAM_NAMES[team])}
       </span>
       <Paper
         store={model.stores.get(id) ?? null}
         drawing={false}
         pen={pen}
-        label={`${nameOf(model, id)}’s drawing`}
+        label={translate('{0}’s drawing', nameOf(model, id, translate))}
         width={size}
         height={Math.round(size * 0.75)}
         onDraw={onDraw}
@@ -1242,14 +1283,17 @@ export function Play({
   width,
   height,
   onRules,
+  onLanguage,
   onSettings,
 }: {
   model: CroquisModel;
   width: number;
   height: number;
   onRules: () => void;
+  onLanguage: () => void;
   onSettings: () => void;
 }): React.ReactElement | null {
+  const translate = useText();
   const look = useLook();
   const [penState, setPenState] = useState<{ key: string; pen: Pen }>({ key: '', pen: { tool: 'pen', color: 0, size: 1 } });
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -1293,10 +1337,11 @@ export function Play({
     ? { width: stageWidth, height: Math.min(stageHeight, stageWidth * 0.75) }
     : { width: stageWidth, height: stageHeight };
   const menuItems = [
-    { label: 'How to play', onPress: onRules },
-    ...(model.recaps.length ? [{ label: 'Turn history', onPress: () => setHistoryOpen(true) }] : []),
-    ...(model.myMember ? [{ label: 'Next turn settings', onPress: onSettings }] : []),
-    ...(model.isPlayer ? [{ label: 'End the game for everyone', danger: true, onPress: () => setConfirmEnd(true) }] : []),
+    { label: translate('How to play'), onPress: onRules },
+    { label: translate('Interface language'), onPress: onLanguage },
+    ...(model.recaps.length ? [{ label: translate('Turn history'), onPress: () => setHistoryOpen(true) }] : []),
+    ...(model.myMember ? [{ label: translate('Next turn settings'), onPress: onSettings }] : []),
+    ...(model.isPlayer ? [{ label: translate('End the game for everyone'), danger: true, onPress: () => setConfirmEnd(true) }] : []),
   ];
   const cardWidth = Math.min(stageWidth, turn.phase === 'pick' ? 520 : 460);
   const overlay = turn.phase === 'pick' ? <PickOverlay model={model} width={cardWidth} dense={short} /> : null;
@@ -1320,7 +1365,7 @@ export function Play({
           store={primaryStore}
           drawing={drawingNow}
           pen={pen}
-          label={model.amDrawer ? 'Your drawing' : `${nameOf(model, primary)}’s drawing`}
+          label={model.amDrawer ? translate('Your drawing') : translate('{0}’s drawing', nameOf(model, primary, translate))}
           width={paperBox.width}
           height={paperBox.height}
           onDraw={onDraw}
@@ -1339,11 +1384,13 @@ export function Play({
         <Splash
           key={`go:${turnKey}`}
           at={turn.at}
-          text={model.amDrawer ? 'Draw!' : model.canGuessNow ? 'Guess!' : 'Watch!'}
+          text={model.amDrawer ? translate('Draw!') : model.canGuessNow ? translate('Guess!') : translate('Watch!')}
           color={look.accent}
         />
       ) : null}
-      {model.foundAt > 0 ? <Splash key={`found:${turnKey}`} at={model.foundAt} text="You got it!" color={look.good} ms={1800} /> : null}
+      {model.foundAt > 0 ? (
+        <Splash key={`found:${turnKey}`} at={model.foundAt} text={translate('You got it!')} color={look.good} ms={1800} />
+      ) : null}
       {drawerCam ? (
         <div style={{ position: 'absolute', left: 10, bottom: 10, pointerEvents: 'none' }} className="cq-fade">
           <DrawerFace model={model} id={drawerCam} size={narrow || short ? 48 : 64} />
@@ -1379,7 +1426,7 @@ export function Play({
       {timed ? <LiveScore model={model} /> : null}
       {turn.phase === 'show' ? (
         model.myMember ? (
-          <Button size="sm" variant="soft" label="Next turn settings" onPress={onSettings} />
+          <Button size="sm" variant="soft" label={translate('Next turn settings')} onPress={onSettings} />
         ) : null
       ) : (
         <ChatInput key={turnKey} model={model} narrow={narrow || short} />
@@ -1411,7 +1458,12 @@ export function Play({
           </div>
         )}
         {showPaper ? (
-          <Timer key={`${turnKey}:${turn.phase}`} at={turn.at} ms={turn.ms} label={timed ? 'Drawing time' : 'Reveal time'} />
+          <Timer
+            key={`${turnKey}:${turn.phase}`}
+            at={turn.at}
+            ms={turn.ms}
+            label={timed ? translate('Drawing time') : translate('Reveal time')}
+          />
         ) : null}
         <MoreMenu items={menuItems} />
       </div>
@@ -1456,7 +1508,7 @@ export function Play({
       </div>
       {narrow ? null : (
         <aside
-          aria-label="Players and guesses"
+          aria-label={translate('Players and guesses')}
           style={{
             position: 'absolute',
             top: 64,
@@ -1479,26 +1531,35 @@ export function Play({
         </aside>
       )}
       {historyOpen ? (
-        <Sheet title="Game stats" onClose={() => setHistoryOpen(false)}>
+        <Sheet title={translate('Game stats')} onClose={() => setHistoryOpen(false)}>
           <Recap model={model} />
         </Sheet>
       ) : null}
       {confirmEnd ? (
         <Sheet
-          title="End the game?"
+          title={translate('End the game?')}
           onClose={() => {
             setConfirmEnd(false);
           }}
         >
-          <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>Everyone goes to the final scores right away.</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
+            {translate('Everyone goes to the final scores right away.')}
+          </span>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <Button size="md" variant="ghost" color="secondary" pill label="Keep playing" onPress={() => setConfirmEnd(false)} />
+            <Button
+              size="md"
+              variant="ghost"
+              color="secondary"
+              pill
+              label={translate('Keep playing')}
+              onPress={() => setConfirmEnd(false)}
+            />
             <Button
               size="md"
               variant="primary"
               color="danger"
               pill
-              label="End the game"
+              label={translate('End the game')}
               onPress={() => {
                 setConfirmEnd(false);
                 model.actions.endGame();

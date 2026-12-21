@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { Chess } from 'chess.js';
 import type { Engine, EngineLine } from './engine';
 import { PIECE_VALUE, uciToSan, type Replay, type Side } from './rules';
@@ -7,14 +8,14 @@ export type MoveClass = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 
 export const MOVE_CLASSES: readonly MoveClass[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 
 export const CLASS_INFO: Record<MoveClass, { label: string; symbol: string; color: string }> = {
-  brilliant: { label: 'Brilliant', symbol: '!!', color: '#1baaa6' },
-  great: { label: 'Great', symbol: '!', color: '#5b8bb0' },
-  best: { label: 'Best', symbol: '★', color: '#7fa650' },
-  excellent: { label: 'Excellent', symbol: '✓', color: '#96bc4b' },
-  good: { label: 'Good', symbol: '✓', color: '#8aa88a' },
-  inaccuracy: { label: 'Inaccuracy', symbol: '?!', color: '#e6b628' },
-  mistake: { label: 'Mistake', symbol: '?', color: '#e5892a' },
-  blunder: { label: 'Blunder', symbol: '??', color: '#d63b2f' },
+  brilliant: { get label() { return translate('Brilliant'); }, symbol: '!!', color: '#1baaa6' },
+  great: { get label() { return translate('Great'); }, symbol: '!', color: '#5b8bb0' },
+  best: { get label() { return translate('Best'); }, symbol: '★', color: '#7fa650' },
+  excellent: { get label() { return translate('Excellent'); }, symbol: '✓', color: '#96bc4b' },
+  good: { get label() { return translate('Good'); }, symbol: '✓', color: '#8aa88a' },
+  inaccuracy: { get label() { return translate('Inaccuracy'); }, symbol: '?!', color: '#e6b628' },
+  mistake: { get label() { return translate('Mistake'); }, symbol: '?', color: '#e5892a' },
+  blunder: { get label() { return translate('Blunder'); }, symbol: '??', color: '#d63b2f' },
 };
 
 export interface Score {

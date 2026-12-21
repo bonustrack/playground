@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -13,7 +14,7 @@ import type { LastKind } from './rules';
 import { formatChips, type SeatRecord } from './state';
 import type { Clock } from './usePokerTable';
 
-export const BOT_LEVEL_NAMES: Record<BotLevel, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+export const BOT_LEVEL_NAMES: Record<BotLevel, string> = { get easy() { return translate('Easy'); }, get normal() { return translate('Normal'); }, get hard() { return translate('Hard'); } };
 
 function BotFace(): React.ReactElement {
   return (
@@ -41,21 +42,21 @@ const TONES: Record<SeatLabel['tone'], { background: string; color: string }> = 
 export function labelFor(kind: LastKind, amount: number): SeatLabel | null {
   switch (kind) {
     case 'sb':
-      return { text: 'Small blind', tone: 'blind' };
+      return { text: translate('Small blind'), tone: 'blind' };
     case 'bb':
-      return { text: 'Big blind', tone: 'blind' };
+      return { text: translate('Big blind'), tone: 'blind' };
     case 'x':
-      return { text: 'Check', tone: 'neutral' };
+      return { text: translate('Check'), tone: 'neutral' };
     case 'c':
-      return { text: `Call ${formatChips(amount)}`, tone: 'call' };
+      return { text: translate('Call {0}', formatChips(amount)), tone: 'call' };
     case 'bet':
-      return { text: `Bet ${formatChips(amount)}`, tone: 'raise' };
+      return { text: translate('Bet {0}', formatChips(amount)), tone: 'raise' };
     case 'r':
-      return { text: `Raise to ${formatChips(amount)}`, tone: 'raise' };
+      return { text: translate('Raise to {0}', formatChips(amount)), tone: 'raise' };
     case 'allin':
-      return { text: `All-in ${formatChips(amount)}`, tone: 'allin' };
+      return { text: translate('All-in {0}', formatChips(amount)), tone: 'allin' };
     case 'f':
-      return { text: 'Fold', tone: 'fold' };
+      return { text: translate('Fold'), tone: 'fold' };
     default:
       return null;
   }
@@ -173,18 +174,19 @@ export const SeatView = memo(function SeatView({
   chance,
   bot = null,
 }: SeatViewProps): React.ReactElement {
+  useLanguage();
   const plateWidth = plate.width;
   const video = !bot && person?.stream && person.camOn ? person.stream : null;
   const status = left
-    ? 'Left'
+    ? translate('Left')
     : !present
-      ? (bot ? 'Paused' : 'Away')
+      ? (bot ? translate('Paused') : translate('Away'))
       : record.out
-        ? (bot ? 'Leaving' : 'Sitting out')
+        ? (bot ? translate('Leaving') : translate('Sitting out'))
         : stack <= 0 && !inHand
-          ? 'Out of chips'
+          ? translate('Out of chips')
           : waiting
-            ? 'Next hand'
+            ? translate('Next hand')
             : null;
   const ring = avatar + (avatar <= 32 ? 10 : 14);
   const winner = winAmount > 0;
@@ -193,7 +195,7 @@ export const SeatView = memo(function SeatView({
     left || !present
       ? null
       : banking
-        ? { text: 'Time bank', tone: 'call' as const }
+        ? { text: translate('Time bank'), tone: 'call' as const }
         : labelText
           ? { text: labelText, tone: labelTone }
           : null;
@@ -201,13 +203,13 @@ export const SeatView = memo(function SeatView({
   const tiny = avatar <= 32;
   const described = [
     isMe ? `${record.nm} (you)` : record.nm,
-    bot ? `${BOT_LEVEL_NAMES[bot].toLowerCase()} bot` : null,
-    `${formatChips(stack)} chips`,
+    bot ? translate('{0} bot', BOT_LEVEL_NAMES[bot].toLowerCase()) : null,
+    translate('{0} chips', formatChips(stack)),
     allIn && inHand && !folded ? 'all-in' : null,
     folded && inHand ? 'folded' : null,
     label ? label.text.toLowerCase() : null,
     status ? status.toLowerCase() : null,
-    turn ? `to act${secondsLeft !== null ? `, ${secondsLeft} seconds left` : ''}` : null,
+    turn ? translate('to act{0}', secondsLeft !== null ? translate(', {0} seconds left', secondsLeft) : '') : null,
     winner ? `wins ${formatChips(winAmount)}` : null,
   ].filter(Boolean);
   return (
@@ -287,7 +289,7 @@ export const SeatView = memo(function SeatView({
                 <Avatar address={record.av} name={record.nm} color={record.co} size={avatar} />
               </div>
             )}
-            {video ? <StreamVideo stream={video} mirrored={isMe} label={`${record.nm} camera`} /> : null}
+            {video ? <StreamVideo stream={video} mirrored={isMe} label={translate('{0} camera', record.nm)} /> : null}
           </div>
           {chance !== undefined ? (
             <div style={{ position: 'absolute', left: '50%', top: -10, transform: 'translate(-50%, -50%)', animation: 'pk-odds-in 240ms ease-out 700ms both' }}>
@@ -359,7 +361,7 @@ export const SeatView = memo(function SeatView({
               textOverflow: 'ellipsis',
             }}
           >
-            {isMe ? `${record.nm} (you)` : record.nm}
+            {isMe ? translate('{0} (you)', record.nm) : record.nm}
             {bot ? <span style={{ color: 'rgba(255,255,255,0.5)' }}>{` · ${BOT_LEVEL_NAMES[bot]}`}</span> : null}
           </div>
           <div
@@ -370,7 +372,7 @@ export const SeatView = memo(function SeatView({
               color: winner ? '#f4c95d' : '#ffffff',
             }}
           >
-            {allIn && inHand && !folded ? 'All-in' : formatChips(stack)}
+            {allIn && inHand && !folded ? translate('All-in') : formatChips(stack)}
           </div>
         </div>
         {winner ? (

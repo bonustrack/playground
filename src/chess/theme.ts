@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { useSyncExternalStore } from 'react';
 import { warm } from '../loading/progress';
 import { classicPieceUrl } from './pieces';
@@ -16,12 +17,12 @@ export interface BoardTheme {
 }
 
 export const BOARD_THEMES: readonly BoardTheme[] = [
-  { id: 'green', name: 'Green', light: '#ebecd0', dark: '#739552', highlight: 'rgba(255, 255, 51, 0.5)', texture: null },
-  { id: 'brown', name: 'Brown', light: '#f0d9b5', dark: '#b58863', highlight: 'rgba(255, 238, 40, 0.42)', texture: null },
-  { id: 'blue', name: 'Blue', light: '#dee3e6', dark: '#8ca2ad', highlight: 'rgba(160, 220, 60, 0.5)', texture: null },
+  { id: 'green', get name() { return translate('Green'); }, light: '#ebecd0', dark: '#739552', highlight: 'rgba(255, 255, 51, 0.5)', texture: null },
+  { id: 'brown', get name() { return translate('Brown'); }, light: '#f0d9b5', dark: '#b58863', highlight: 'rgba(255, 238, 40, 0.42)', texture: null },
+  { id: 'blue', get name() { return translate('Blue'); }, light: '#dee3e6', dark: '#8ca2ad', highlight: 'rgba(160, 220, 60, 0.5)', texture: null },
   {
     id: 'wood',
-    name: 'Wood',
+    get name() { return translate('Wood'); },
     light: '#e8c99b',
     dark: '#6e3d22',
     highlight: 'rgba(255, 190, 70, 0.5)',
@@ -39,8 +40,8 @@ export interface PieceSet {
 }
 
 export const PIECE_SETS: readonly PieceSet[] = [
-  { id: 'classic', name: 'Classic', tall: false, scale: 1, overhang: 0, url: classicPieceUrl },
-  { id: 'real', name: 'Boxwood', tall: true, scale: 0.88, overhang: 0.34, url: (side, type) => `./chess/real/${side}${type}.webp` },
+  { id: 'classic', get name() { return translate('Classic'); }, tall: false, scale: 1, overhang: 0, url: classicPieceUrl },
+  { id: 'real', get name() { return translate('Boxwood'); }, tall: true, scale: 0.88, overhang: 0.34, url: (side, type) => `./chess/real/${side}${type}.webp` },
 ];
 
 export interface ChessSettings {

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -119,6 +120,7 @@ export function RoundButton({
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const palette = useKitPalette();
   useEffect(() => {
@@ -157,7 +159,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       >
         <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 12px 10px 20px', flex: 'none' }}>
           <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 20, color: look.text }}>{title}</span>
-          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Close' }} onPress={onClose}>
+          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Close') }} onPress={onClose}>
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
           </Button>
         </header>

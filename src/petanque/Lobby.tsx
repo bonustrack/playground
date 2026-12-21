@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { withAlpha } from '@stage-labs/kit/badge';
@@ -21,9 +22,10 @@ function heroHeight(narrow: boolean): number {
 }
 
 export function LobbySkeleton({ narrow }: { narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
-    <div role="status" aria-label="Loading La Pétanque" style={{ position: 'absolute', inset: 0, overflow: 'hidden', padding: narrow ? `${TOP_BAND}px 12px 12px` : `${TOP_BAND}px 20px 16px`, display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 880, margin: '0 auto' }}>
+    <div role="status" aria-label={translate('Loading La Pétanque')} style={{ position: 'absolute', inset: 0, overflow: 'hidden', padding: narrow ? `${TOP_BAND}px 12px 12px` : `${TOP_BAND}px 20px 16px`, display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 880, margin: '0 auto' }}>
       <div className="pg-skeleton" style={{ height: heroHeight(narrow), borderRadius: 20, backgroundColor: look.panel, flex: 'none' }} />
       <div className="pg-skeleton" style={{ width: 260, maxWidth: '80%', height: 34, borderRadius: 999, backgroundColor: look.panel }} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 8 : 14 }}>
@@ -39,6 +41,7 @@ export function LobbySkeleton({ narrow }: { narrow: boolean }): React.ReactEleme
 }
 
 function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySeat; person: Participant | null; narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const base: React.CSSProperties = {
     position: 'relative',
@@ -54,7 +57,7 @@ function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySe
   };
   if (seat.kind === 'empty') {
     return (
-      <div role="listitem" aria-label="Empty seat" style={{ ...base, border: `2px dashed ${withAlpha(look.text, 0.18)}` }}>
+      <div role="listitem" aria-label={translate('Empty seat')} style={{ ...base, border: `2px dashed ${withAlpha(look.text, 0.18)}` }}>
         <button
           type="button"
           className="pr-press"
@@ -63,7 +66,7 @@ function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySe
           }}
           style={{ height: 34, padding: '0 14px', borderRadius: 999, border: 'none', backgroundColor: look.text, color: look.bg, fontFamily: fontName.head, fontSize: 14, cursor: 'pointer' }}
         >
-          {t.lobbySeat >= 0 ? 'Move here' : 'Sit here'}
+          {t.lobbySeat >= 0 ? translate('Move here') : translate('Sit here')}
         </button>
         <button
           type="button"
@@ -74,17 +77,17 @@ function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySe
           style={{ height: 32, padding: '0 12px', borderRadius: 999, border: 'none', backgroundColor: withAlpha(look.text, 0.07), color: look.text, fontFamily: fontName.sans, fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
         >
           <Glyph icon={IconCuteRobot} size={ICON_SIZE} color={look.sub} />
-          Add a bot
+          {translate('Add a bot')}
         </button>
       </div>
     );
   }
   if (seat.kind === 'bot') {
     return (
-      <div role="listitem" aria-label={`${seat.name}, computer player, ${LEVEL_NAMES[seat.level]}`} className="pr-pop" style={{ ...base, backgroundColor: look.panel }}>
+      <div role="listitem" aria-label={translate('{0}, computer player, {1}', seat.name, LEVEL_NAMES[seat.level])} className="pr-pop" style={{ ...base, backgroundColor: look.panel }}>
         <button
           type="button"
-          aria-label={`Remove ${seat.name}`}
+          aria-label={translate('Remove {0}', seat.name)}
           className="pr-press"
           onClick={() => {
             t.setBot(seat.seat, null);
@@ -97,7 +100,7 @@ function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySe
         <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.text }}>{seat.name}</span>
         <div style={{ width: '100%', maxWidth: 124 }}>
           <Select
-            label={`${seat.name} level`}
+            label={translate('{0} level', seat.name)}
             options={LEVELS.map((value) => ({ value, label: LEVEL_NAMES[value] }))}
             value={seat.level}
             onChange={(value) => {
@@ -109,12 +112,12 @@ function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySe
     );
   }
   return (
-    <div role="listitem" aria-label={seat.isMe ? `${seat.name} (you)` : seat.name} className="pr-pop" style={{ ...base, backgroundColor: seat.isMe ? (look.dark ? '#2a2412' : '#fbf3dc') : look.panel }}>
+    <div role="listitem" aria-label={seat.isMe ? translate('{0} (you)', seat.name) : seat.name} className="pr-pop" style={{ ...base, backgroundColor: seat.isMe ? (look.dark ? '#2a2412' : '#fbf3dc') : look.panel }}>
       <SeatAvatar person={person} name={seat.name} color={seat.color} avatar={seat.avatar} bot={false} size={narrow ? 48 : 64} />
-      <span style={{ maxWidth: '100%', fontFamily: fontName.head, fontSize: 14, color: look.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{seat.isMe ? `${seat.name} (you)` : seat.name}</span>
+      <span style={{ maxWidth: '100%', fontFamily: fontName.head, fontSize: 14, color: look.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{seat.isMe ? translate('{0} (you)', seat.name) : seat.name}</span>
       {seat.isMe ? (
         <button type="button" className="pr-press" onClick={t.stand} style={{ all: 'unset', cursor: 'pointer', fontFamily: fontName.sans, fontSize: 13, color: look.sub, textDecoration: 'underline', textUnderlineOffset: 3 }}>
-          Leave seat
+          {translate('Leave seat')}
         </button>
       ) : null}
     </div>
@@ -122,6 +125,7 @@ function SeatTile({ t, seat, person, narrow }: { t: PetanqueTable; seat: LobbySe
 }
 
 function TeamColumn({ t, team, narrow }: { t: PetanqueTable; team: Team; narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const seats = t.seats.filter((seat) => teamOf(seat.seat) === team);
   const mine = t.lobbySeat >= 0 && teamOf(t.lobbySeat) === team;
@@ -129,11 +133,11 @@ function TeamColumn({ t, team, narrow }: { t: PetanqueTable; team: Team; narrow:
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 24 }}>
         <Boule team={team} size={24} />
-        <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.text, whiteSpace: 'nowrap' }}>{`Team ${team + 1}${mine ? ' (you)' : ''}`}</span>
-        {narrow ? null : <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, whiteSpace: 'nowrap' }}>{TEAM_STEEL[team]}</span>}
+        <span style={{ fontFamily: fontName.head, fontSize: 15, color: look.text, whiteSpace: 'nowrap' }}>{translate('Team {0}{1}', team + 1, mine ? translate(' (you)') : '')}</span>
+        {narrow ? null : <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, whiteSpace: 'nowrap' }}>{translate(TEAM_STEEL[team])}</span>}
         <span aria-hidden style={{ flex: 1, height: 2, borderRadius: 2, backgroundColor: TEAM_COLORS[team], opacity: 0.7, minWidth: 12 }} />
       </div>
-      <div role="list" aria-label={`Team ${team + 1} seats`} style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : `repeat(${Math.min(2, seats.length)}, 1fr)`, gap: narrow ? 8 : 10 }}>
+      <div role="list" aria-label={translate('Team {0} seats', team + 1)} style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : `repeat(${Math.min(2, seats.length)}, 1fr)`, gap: narrow ? 8 : 10 }}>
         {seats.map((seat) => (
           <SeatTile key={seat.seat} t={t} seat={seat} person={seat.kind === 'human' ? t.personOf(seat.sid) : null} narrow={narrow} />
         ))}
@@ -143,16 +147,17 @@ function TeamColumn({ t, team, narrow }: { t: PetanqueTable; team: Team; narrow:
 }
 
 export function Lobby({ t, width }: { t: PetanqueTable; width: number }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [heroLoaded, setHeroLoaded] = useState(false);
   const narrow = width < 600;
   const empty = t.seats.filter((seat) => seat.kind === 'empty').length;
   const hint =
     t.lobbySeat < 0
-      ? 'Pick a seat to play, or just watch.'
+      ? translate('Pick a seat to play, or just watch.')
       : empty > 0
-        ? `${empty} ${empty === 1 ? 'seat is' : 'seats are'} empty. Wait for friends or add bots.`
-        : 'Everyone is seated. Anyone on the court can start.';
+        ? translate('{0} {1} empty. Wait for friends or add bots.', empty, empty === 1 ? translate('seat is') : translate('seats are'))
+        : translate('Everyone is seated. Anyone on the court can start.');
   const info = FORMATS[t.cfg.format];
   return (
     <div className="pr-scroll" style={{ position: 'absolute', inset: 0, overflowY: 'auto' }}>
@@ -172,13 +177,13 @@ export function Lobby({ t, width }: { t: PetanqueTable; width: number }): React.
           <div style={{ position: 'absolute', left: narrow ? 16 : 28, bottom: narrow ? 16 : 26, right: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontFamily: fontName.head, fontSize: narrow ? 28 : 40, lineHeight: narrow ? '32px' : '44px', color: '#ffffff' }}>La Pétanque</span>
             <span style={{ fontFamily: fontName.sans, fontSize: narrow ? 14 : 16, lineHeight: narrow ? '19px' : '22px', color: 'rgba(255,255,255,0.88)', maxWidth: 420 }}>
-              Throw the cochonnet, then roll, lob or shoot your boules. The team with the boule closest to it scores.
+              {translate('Throw the cochonnet, then roll, lob or shoot your boules. The team with the boule closest to it scores.')}
             </span>
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <Segmented
-            label="Format"
+            label={translate('Format')}
             options={FORMAT_IDS.map((value) => ({ value, label: narrow ? FORMATS[value].short : `${FORMATS[value].name} ${FORMATS[value].short}` }))}
             value={t.cfg.format}
             onChange={(value) => {
@@ -187,14 +192,14 @@ export function Lobby({ t, width }: { t: PetanqueTable; width: number }): React.
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Segmented
-              label="Points to win"
-              options={TARGETS.map((value) => ({ value, label: `First to ${value}` }))}
+              label={translate('Points to win')}
+              options={TARGETS.map((value) => ({ value, label: translate('First to {0}', value) }))}
               value={t.cfg.target}
               onChange={(value) => {
                 t.setSetting('target', value);
               }}
             />
-            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{`${info.name}: ${info.boules} boules per player`}</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{translate('{0}: {1} boules per player', info.name, info.boules)}</span>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 10 : 18 }}>
@@ -202,12 +207,12 @@ export function Lobby({ t, width }: { t: PetanqueTable; width: number }): React.
           <TeamColumn t={t} team={1} narrow={narrow} />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <PillButton label="Start the game" tone="gold" size="lg" disabled={!t.canStart} onPress={t.start} />
-          {empty > 0 ? <PillButton label={empty === 1 ? 'Add a bot' : 'Fill with bots'} tone="secondary" size="lg" onPress={t.fillBots} /> : null}
+          <PillButton label={translate('Start the game')} tone="gold" size="lg" disabled={!t.canStart} onPress={t.start} />
+          {empty > 0 ? <PillButton label={empty === 1 ? translate('Add a bot') : translate('Fill with bots')} tone="secondary" size="lg" onPress={t.fillBots} /> : null}
           <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{hint}</span>
         </div>
         {t.watchers > 0 ? (
-          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{`${t.watchers} ${t.watchers === 1 ? 'person is' : 'people are'} watching`}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{translate('{0} {1} watching', t.watchers, t.watchers === 1 ? translate('person is') : translate('people are'))}</span>
         ) : null}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { sameOwner } from '../identity';
 import type { JsonValue } from '../activities/types';
 
@@ -13,19 +14,19 @@ export const CATEGORIES = ['food', 'animals', 'places', 'objects', 'jobs', 'spor
 export type Category = (typeof CATEGORIES)[number];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
-  food: 'Food and drinks',
-  animals: 'Animals',
-  places: 'Places',
-  objects: 'Objects',
-  jobs: 'Jobs',
-  sports: 'Sports and games',
-  culture: 'Culture and fun',
-  nature: 'Nature',
-  transport: 'Transport',
-  clothes: 'Clothes',
+  get food() { return translate('Food and drinks'); },
+  get animals() { return translate('Animals'); },
+  get places() { return translate('Places'); },
+  get objects() { return translate('Objects'); },
+  get jobs() { return translate('Jobs'); },
+  get sports() { return translate('Sports and games'); },
+  get culture() { return translate('Culture and fun'); },
+  get nature() { return translate('Nature'); },
+  get transport() { return translate('Transport'); },
+  get clothes() { return translate('Clothes'); },
 };
 
-export const ROLE_NAMES: Record<Role, string> = { civ: 'Civilian', uc: 'Undercover', mw: 'Mister White' };
+export const ROLE_NAMES: Record<Role, string> = { get civ() { return translate('Civilian'); }, get uc() { return translate('Undercover'); }, mw: 'Mister White' };
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 20;

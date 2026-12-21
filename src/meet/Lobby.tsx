@@ -1,3 +1,5 @@
+import { translate, useLanguage } from '../language';
+import { LanguageSelect } from '../components/LanguageSelect';
 import { IconMicrophone } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophone';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconSparkle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSparkle';
@@ -166,6 +168,7 @@ export const Lobby = memo(function Lobby({
   onCopyLink,
   onJoin,
 }: LobbyProps): React.ReactElement {
+  const { language } = useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const colors = tileColors(scheme);
@@ -181,7 +184,7 @@ export const Lobby = memo(function Lobby({
   const devicePickers = (
     <div style={{ width: '100%', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
       <DeviceSelect
-        label="Microphone"
+        label={translate('Microphone')}
         devices={microphones}
         value={chosenMicrophone}
         disabled={busy}
@@ -190,7 +193,7 @@ export const Lobby = memo(function Lobby({
         }}
       />
       <DeviceSelect
-        label="Camera"
+        label={translate('Camera')}
         devices={cameras}
         value={chosenCamera}
         disabled={busy}
@@ -214,7 +217,7 @@ export const Lobby = memo(function Lobby({
     >
       <div
         role="group"
-        aria-label="Your preview"
+        aria-label={translate('Your preview')}
         style={{
           position: 'relative',
           width: '100%',
@@ -239,19 +242,19 @@ export const Lobby = memo(function Lobby({
           <Avatar address={profile.avatar} name={profile.name} color={profile.color} size={64} />
           {showVideo ? null : (
             <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>
-              {busy ? 'Starting your camera...' : camOn && effectsOn ? 'Applying effects...' : 'Your camera is off'}
+              {busy ? translate('Starting your camera...') : camOn && effectsOn ? translate('Applying effects...') : translate('Your camera is off')}
             </span>
           )}
           {!showVideo && !busy && camOn && effectsOn ? <EffectsLoading /> : null}
         </div>
-        {showVideo ? <StreamVideo stream={previewStream} mirrored label="Your camera" /> : null}
+        {showVideo ? <StreamVideo stream={previewStream} mirrored label={translate('Your camera')} /> : null}
         {showVideo && effectsOn ? <EffectsLoading over={{ bottom: 80 }} /> : null}
         <div style={{ position: 'absolute', right: 14, bottom: 22, zIndex: 1 }}>
-          <HoverTip label="Visual effects">
+          <HoverTip label={translate('Visual effects')}>
             <button
               type="button"
               className="pg-control"
-              aria-label={effectsOpen ? 'Close visual effects' : 'Apply visual effects'}
+              aria-label={effectsOpen ? translate('Close visual effects') : translate('Apply visual effects')}
               aria-pressed={effectsOpen}
               onClick={() => {
                 setEffectsOpen((open) => !open);
@@ -293,7 +296,7 @@ export const Lobby = memo(function Lobby({
             on={micOn}
             iconOn={IconMicrophone}
             iconOff={IconMicrophoneOff}
-            label={micOn ? 'Turn off microphone' : 'Turn on microphone'}
+            label={micOn ? translate('Turn off microphone') : translate('Turn on microphone')}
             busy={busy}
             level={level}
             onPress={onToggleMic}
@@ -302,7 +305,7 @@ export const Lobby = memo(function Lobby({
             on={camOn}
             iconOn={IconVideo}
             iconOff={IconVideoOff}
-            label={camOn ? 'Turn off camera' : 'Turn on camera'}
+            label={camOn ? translate('Turn off camera') : translate('Turn on camera')}
             busy={busy}
             onPress={onToggleCam}
           />
@@ -325,12 +328,12 @@ export const Lobby = memo(function Lobby({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>Visual effects</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>{translate('Visual effects')}</span>
         <Button
           size="sm"
           variant="primary"
           pill
-          label="Done"
+          label={translate('Done')}
           onPress={() => {
             setEffectsOpen(false);
           }}
@@ -355,9 +358,10 @@ export const Lobby = memo(function Lobby({
         <span
           style={{ fontFamily: fontName.head, fontSize: compact ? 26 : 32, lineHeight: compact ? '32px' : '40px', color: palette.link }}
         >
-          Ready to join?
+          {translate('Ready to join?')}
         </span>
         <LobbyStatus
+          key={language}
           status={connection}
           support={support}
           people={people}
@@ -367,10 +371,11 @@ export const Lobby = memo(function Lobby({
           onRetry={onRetry}
         />
       </div>
-      <TextField label="Your name" value={name} onChangeText={setName} placeholder="Your name" maxLength={24} onSubmit={join} />
-      <Button size="lg" variant="primary" pill label="Join now" onPress={join} style={{ alignSelf: 'stretch' }} />
+      <LanguageSelect />
+      <TextField label={translate('Your name')} value={name} onChangeText={setName} placeholder={translate('Your name')} maxLength={24} onSubmit={join} />
+      <Button size="lg" variant="primary" pill label={translate('Join now')} onPress={join} style={{ alignSelf: 'stretch' }} />
       <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.sub }}>
-        Once you join, everyone in the room sees your name and camera and hears your microphone.
+        {translate('Once you join, everyone in the room sees your name and camera and hears your microphone.')}
       </span>
     </div>
   );

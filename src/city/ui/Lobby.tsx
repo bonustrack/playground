@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useEffect, useState } from 'react';
 import { BotCard } from '../bots/BotCard';
@@ -13,8 +14,8 @@ import { HUD_FONT, HUD_HEAD, useHudLook, useNarrow } from './styles';
 
 const ART = './city/loading.jpg';
 const CHARACTERS: readonly { id: CharacterId; name: string; crew: string }[] = [
-  { id: 'breakwater', name: 'Breakwater', crew: 'Coastal response unit' },
-  { id: 'solstice', name: 'Solstice', crew: 'Expedition crew' },
+  { id: 'breakwater', name: 'Breakwater', get crew() { return translate('Coastal response unit'); } },
+  { id: 'solstice', name: 'Solstice', get crew() { return translate('Expedition crew'); } },
 ];
 
 function portraitUrl(id: CharacterId): string {
@@ -23,14 +24,15 @@ function portraitUrl(id: CharacterId): string {
 }
 
 function CharacterPicker({ session, narrow }: { session: Session; narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   const chosen = useStore(session.store, (state) => state.character);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const size = narrow ? 64 : 128;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>Your character</span>
-      <div role="radiogroup" aria-label="Character" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 8 : 10 }}>
+      <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{translate('Your character')}</span>
+      <div role="radiogroup" aria-label={translate('Character')} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: narrow ? 8 : 10 }}>
         {CHARACTERS.map((character) => {
           const selected = chosen === character.id;
           return (
@@ -72,7 +74,7 @@ function CharacterPicker({ session, narrow }: { session: Session; narrow: boolea
               <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                 <span style={{ fontFamily: HUD_HEAD, fontSize: narrow ? 15 : 17, color: look.palette.link }}>{character.name}</span>
                 <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: look.palette.sub }}>{character.crew}</span>
-                <span style={{ minHeight: 18, fontFamily: HUD_FONT, fontSize: 13, color: '#2fa36b' }}>{selected ? 'Selected' : ''}</span>
+                <span style={{ minHeight: 18, fontFamily: HUD_FONT, fontSize: 13, color: '#2fa36b' }}>{selected ? translate('Selected') : ''}</span>
               </span>
             </button>
           );
@@ -104,11 +106,12 @@ function heroHeight(narrow: boolean): number {
 }
 
 export function LobbySkeleton({ root }: { root: HTMLElement }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   const narrow = useNarrow(root);
   const panel = look.palette.inputBg;
   return (
-    <div role="status" aria-label="Loading Sunset City" style={{ position: 'absolute', inset: 0, backgroundColor: look.palette.bg }}>
+    <div role="status" aria-label={translate('Loading Sunset City')} style={{ position: 'absolute', inset: 0, backgroundColor: look.palette.bg }}>
       <div style={{ maxWidth: 880, margin: '0 auto', padding: narrow ? `${TOP_BAND}px 12px 24px` : `${TOP_BAND}px 20px 28px`, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div className="pg-skeleton" style={{ height: heroHeight(narrow), borderRadius: 20, backgroundColor: panel }} />
         <div style={{ display: 'flex', gap: 8 }}>
@@ -132,12 +135,13 @@ export function LobbySkeleton({ root }: { root: HTMLElement }): React.ReactEleme
 }
 
 function PlayerCard({ member, host, face, narrow }: { member: Member; host: boolean; face: FaceInput | undefined; narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
-  const status = member.match ? 'In a match' : member.ready ? 'Ready' : 'Not ready';
+  const status = member.match ? translate('In a match') : member.ready ? translate('Ready') : translate('Not ready');
   return (
     <div
       role="listitem"
-      aria-label={`${member.name}${member.me ? ' (you)' : ''}, ${status}${host ? ', host' : ''}`}
+      aria-label={`${member.name}${member.me ? translate(' (you)') : ''}, ${status}${host ? translate(', host') : ''}`}
       style={{
         minHeight: narrow ? 128 : 150,
         boxSizing: 'border-box',
@@ -154,15 +158,16 @@ function PlayerCard({ member, host, face, narrow }: { member: Member; host: bool
     >
       <Portrait face={face} name={member.name} color={member.color} size={narrow ? 48 : 64} me={member.me} />
       <span style={{ maxWidth: '100%', fontFamily: HUD_HEAD, fontSize: 14, color: look.palette.link, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        {member.me ? `${member.name} (you)` : member.name}
+        {member.me ? translate('{0} (you)', member.name) : member.name}
       </span>
-      <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: member.ready && !member.match ? '#2fa36b' : look.palette.sub }}>{host ? `${status} · Host` : status}</span>
+      <span style={{ fontFamily: HUD_FONT, fontSize: 13, color: member.ready && !member.match ? '#2fa36b' : look.palette.sub }}>{host ? translate('{0} · Host', status) : status}</span>
       <span style={{ fontFamily: HUD_FONT, fontSize: 12, color: look.palette.sub }}>{member.character === 'solstice' ? 'Solstice' : 'Breakwater'}</span>
     </div>
   );
 }
 
 export function Lobby({ session, faces, root, compact, onLeave }: { session: Session; faces: Record<string, FaceInput>; root: HTMLElement; compact: boolean; onLeave: () => void }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   const state = useStore(session.store);
   const [heroLoaded, setHeroLoaded] = useState(false);
@@ -194,12 +199,12 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
   const hint = amHost
     ? allReady
       ? count === 1
-        ? 'Everyone is ready. You can start a solo Free Run, or wait for friends.'
-        : 'Everyone is ready. Start when you like.'
-      : `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to be ready.`
+        ? translate('Everyone is ready. You can start a solo Free Run, or wait for friends.')
+        : translate('Everyone is ready. Start when you like.')
+      : translate('Waiting for {0} {1} to be ready.', waiting, waiting === 1 ? translate('player') : translate('players'))
     : allReady
-      ? `Everyone is ready. ${host?.name ?? 'The host'} can start the match.`
-      : `${host?.name ?? 'The host'} starts the match once everyone is ready.`;
+      ? translate('Everyone is ready. {0} can start the match.', host?.name ?? translate('The host'))
+      : translate('{0} starts the match once everyone is ready.', host?.name ?? translate('The host'));
   const minutes = Math.round(FREE_RUN.lengthTicks / 3600);
   return (
     <div style={{ position: 'absolute', inset: 0, overflowY: 'auto', backgroundColor: look.palette.bg }}>
@@ -219,12 +224,12 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
           <div style={{ position: 'absolute', left: narrow ? 16 : 28, bottom: narrow ? 16 : 26, right: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontFamily: HUD_HEAD, fontSize: narrow ? 28 : 40, lineHeight: narrow ? '32px' : '44px', color: '#ffffff' }}>Sunset City</span>
             <span style={{ fontFamily: HUD_FONT, fontSize: narrow ? 14 : 16, lineHeight: narrow ? '19px' : '22px', color: 'rgba(255,255,255,0.88)', maxWidth: 440 }}>
-              Quick matches with your friends, with your faces on the players.
+              {translate('Quick matches with your friends, with your faces on the players.')}
             </span>
           </div>
         </div>
-        <div role="list" aria-label="Match settings" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {['Free Run', 'Saltworks', `${minutes} min, first to ${FREE_RUN.killLimit}`].map((label) => (
+        <div role="list" aria-label={translate('Match settings')} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {[translate('Free Run'), 'Saltworks', translate('{0} min, first to {1}', minutes, FREE_RUN.killLimit)].map((label) => (
             <span key={label} role="listitem" style={{ ...look.pill, backgroundColor: look.palette.inputBg, border: 'none' }}>
               {label}
             </span>
@@ -237,20 +242,20 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
         ) : null}
         {playing.length > 0 ? (
           <div style={{ padding: '10px 14px', borderRadius: 12, backgroundColor: look.palette.inputBg, fontFamily: HUD_FONT, fontSize: 14, color: look.palette.link }}>
-            {`A match is on with ${playing.map((member) => member.name).join(', ')}. You can play the next one.`}
+            {translate('A match is on with {0}. You can play the next one.', playing.map((member) => member.name).join(', '))}
           </div>
         ) : null}
         <CharacterPicker session={session} narrow={narrow} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{`Players ${count} / ${FREE_RUN.maxPlayers}`}</span>
+            <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{translate('Players {0} / {1}', count, FREE_RUN.maxPlayers)}</span>
             {amHost ? (
               <Button
                 size="md"
                 variant="outline"
                 color="secondary"
                 pill
-                label="Add bot"
+                label={translate('Add bot')}
                 disabled={capped}
                 onPress={() => {
                   session.addBot();
@@ -258,7 +263,7 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
               />
             ) : null}
           </div>
-          <div role="list" aria-label="Players" style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr 1fr' : 'repeat(4, 1fr)', gap: narrow ? 8 : 10 }}>
+          <div role="list" aria-label={translate('Players')} style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr 1fr' : 'repeat(4, 1fr)', gap: narrow ? 8 : 10 }}>
             {lobby.map((member) => (
               <PlayerCard key={member.id} member={member} host={member.id === state.host} face={faces[member.id]} narrow={narrow} />
             ))}
@@ -273,8 +278,8 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
             variant={me?.ready ? 'outline' : 'primary'}
             color={me?.ready ? 'secondary' : undefined}
             pill
-            label={me?.ready ? 'Not ready' : 'Ready'}
-            accessibility={{ label: me?.ready ? 'Not ready' : 'Ready' }}
+            label={me?.ready ? translate('Not ready') : translate('Ready')}
+            accessibility={{ label: me?.ready ? translate('Not ready') : translate('Ready') }}
             onPress={() => {
               session.setReady(!me?.ready);
             }}
@@ -284,7 +289,7 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
               size="md"
               variant="primary"
               pill
-              label="Start match"
+              label={translate('Start match')}
               disabled={!allReady}
               onPress={() => {
                 session.start();
@@ -292,7 +297,7 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
             />
           ) : null}
           <span style={{ flex: 1, minWidth: 180, fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub }}>{hint}</span>
-          <Button size="md" variant="ghost" color="secondary" pill label="Leave" accessibility={{ label: 'Leave Sunset City' }} onPress={onLeave} />
+          <Button size="md" variant="ghost" color="secondary" pill label={translate('Leave')} accessibility={{ label: translate('Leave Sunset City') }} onPress={onLeave} />
         </div>
         {state.results ? <LastMatch results={state.results} /> : null}
         {compact ? (
@@ -304,7 +309,7 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
             {DESKTOP_KEYS.map(([keys, action]) => (
               <div key={keys} style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                 <span style={{ flex: 'none', padding: '2px 8px', borderRadius: 6, backgroundColor: look.palette.inputBg, fontFamily: HUD_HEAD, fontSize: 13, lineHeight: '20px', color: look.palette.link }}>{keys}</span>
-                <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub, whiteSpace: 'nowrap' }}>{action}</span>
+                <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub, whiteSpace: 'nowrap' }}>{translate(action)}</span>
               </div>
             ))}
           </div>
@@ -315,15 +320,16 @@ export function Lobby({ session, faces, root, compact, onLeave }: { session: Ses
 }
 
 function LastMatch({ results }: { results: NonNullable<ReturnType<Session['store']['get']>['results']> }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>Last match</span>
-      {results.botsLeft ? <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub }}>The bots left with the host.</span> : null}
+      <span style={{ fontFamily: HUD_HEAD, fontSize: 15, color: look.palette.link }}>{translate('Last match')}</span>
+      {results.botsLeft ? <span style={{ fontFamily: HUD_FONT, fontSize: 14, color: look.palette.sub }}>{translate('The bots left with the host.')}</span> : null}
       {results.rows.map((row, index) => (
         <div key={row.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontFamily: HUD_FONT, fontSize: 14, color: look.palette.link }}>
           <span style={{ width: 20, color: look.palette.sub }}>{index + 1}</span>
-          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{results.names[row.id]?.name ?? 'Player'}</span>
+          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{results.names[row.id]?.name ?? translate('Player')}</span>
           <span>{`${row.kills} / ${row.deaths}`}</span>
         </div>
       ))}

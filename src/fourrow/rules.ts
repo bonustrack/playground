@@ -1,3 +1,4 @@
+import { translate } from '../language';
 export const COLS = 7;
 export const ROWS = 6;
 export const CELLS = COLS * ROWS;
@@ -5,7 +6,7 @@ export const CELLS = COLS * ROWS;
 export type Side = 'a' | 'b';
 
 export const other = (side: Side): Side => (side === 'a' ? 'b' : 'a');
-export const sideName = (side: Side): string => (side === 'a' ? 'Ivory' : 'Teal');
+export const sideName = (side: Side): string => (side === 'a' ? translate('Ivory') : translate('Teal'));
 export const cellOf = (col: number, row: number): number => col * ROWS + row;
 export const colOf = (cell: number): number => Math.floor(cell / ROWS);
 export const rowOf = (cell: number): number => cell % ROWS;

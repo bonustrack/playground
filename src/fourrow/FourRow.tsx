@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconVolumeFull } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeFull';
 import { IconVolumeOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeOff';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -64,6 +65,7 @@ function frameFor(width: number, height: number, touchPortrait: boolean): Frame 
 }
 
 function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const size = frame.compact ? 32 : 48;
   const bar = (
@@ -90,7 +92,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
   );
   if (frame.layout === 'side') {
     return (
-      <div role="status" aria-label="Loading the game" style={{ position: 'absolute', inset: 0, display: 'flex', gap: frame.pad, padding: frame.pad, paddingRight: ACTIVITY_CLOSE_SPACE }}>
+      <div role="status" aria-label={translate('Loading the game')} style={{ position: 'absolute', inset: 0, display: 'flex', gap: frame.pad, padding: frame.pad, paddingRight: ACTIVITY_CLOSE_SPACE }}>
         <div style={{ width: frame.panel, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8, paddingTop: HEADER - frame.pad }}>
           {bar}
           {panel}
@@ -101,7 +103,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
   }
   if (frame.layout === 'wide') {
     return (
-      <div role="status" aria-label="Loading the game" style={{ position: 'absolute', inset: 0, display: 'flex', gap: 16, padding: 16 }}>
+      <div role="status" aria-label={translate('Loading the game')} style={{ position: 'absolute', inset: 0, display: 'flex', gap: 16, padding: 16 }}>
         <div style={{ flex: 1, display: 'flex', justifyContent: 'center', paddingTop: WIDE_TOP - 16 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, width: frame.board }}>
             {bar}
@@ -114,7 +116,7 @@ function GameSkeleton({ frame }: { frame: Frame }): React.ReactElement {
     );
   }
   return (
-    <div role="status" aria-label="Loading the game" style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', padding: `${HEADER}px 0 0` }}>
+    <div role="status" aria-label={translate('Loading the game')} style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', padding: `${HEADER}px 0 0` }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: frame.board }}>
         {bar}
         {board}
@@ -157,6 +159,7 @@ function useAssetsReady(urls: readonly string[]): boolean {
 const ASSETS = [WOOD, DARK_WOOD];
 
 export default function FourRow(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const { me } = props;
   const look = useLook();
   const [rootRef, box] = useSize();
@@ -382,23 +385,23 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
     const start = live && turn === side && game.tm > 0 ? controller.turnStart(game) : null;
     const timer: TimerInfo | null = start !== null && game.tm > 0 ? { since: start, limit: game.tm * 1000 } : null;
     const status = !record
-      ? 'Free seat'
+      ? translate('Free seat')
       : record.bot
         ? controller.botError && live
-          ? 'Could not move'
+          ? translate('Could not move')
           : sideName(side)
         : live && !person
-          ? 'Left the call'
+          ? translate('Left the call')
           : live && person && person.activity !== ACTIVITY
-            ? 'Away from the board'
+            ? translate('Away from the board')
             : isMe
-              ? `${sideName(side)} · You`
+              ? translate('{0} · You', sideName(side))
               : sideName(side);
     const [a, b] = scoreAfter(game);
     return (
       <PlayerBar
         side={side}
-        name={record ? playerName(game, side) : 'Waiting for a player'}
+        name={record ? playerName(game, side) : translate('Waiting for a player')}
         color={record?.color ?? '#9aa1aa'}
         avatar={record?.avatar ?? ''}
         person={person}
@@ -433,7 +436,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
             hand={atEnd ? hand : null}
             cursor={cursor}
             touch={touch}
-            label={`Four in a Row board, ${shownPlies.length} ${shownPlies.length === 1 ? 'disc' : 'discs'}`}
+            label={translate('Four in a Row board, {0} {1}', shownPlies.length, shownPlies.length === 1 ? 'disc' : 'discs')}
             onCursor={setCursor}
             onDrop={drop}
             onLand={(row) => {
@@ -443,7 +446,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
         ) : (
           <div
             role="status"
-            aria-label="Loading the board"
+            aria-label={translate('Loading the board')}
             className="pg-skeleton"
             style={{
               position: 'absolute',
@@ -477,7 +480,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
           </div>
         ) : null}
         <div style={{ flex: 1, display: 'flex' }}>
-          <Button size="md" variant="outline" color="secondary" pill block label={role ? 'New game' : 'Lobby'} onPress={toLobby} />
+          <Button size="md" variant="outline" color="secondary" pill block label={role ? translate('New game') : translate('Lobby')} onPress={toLobby} />
         </div>
       </div>
     ) : null;
@@ -486,7 +489,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
     game && !role ? (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ flex: '1 1 160px', fontFamily: fontName.sans, fontSize: 14, color: look.sub, lineHeight: '20px' }}>
-          {`You are watching ${playerName(game, 'a')} (Ivory) and ${playerName(game, 'b')} (Teal).`}
+          {translate('You are watching {0} (Ivory) and {1} (Teal).', playerName(game, 'a'), playerName(game, 'b'))}
         </span>
         {over ? null : (
           <Button
@@ -494,8 +497,8 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
             variant="outline"
             color="secondary"
             pill
-            label="Lobby"
-            accessibility={{ label: 'Back to the lobby' }}
+            label={translate('Lobby')}
+            accessibility={{ label: translate('Back to the lobby') }}
             onPress={toLobby}
           />
         )}
@@ -517,7 +520,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
     </>
   ) : null;
 
-  const sound = <RoundButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />;
+  const sound = <RoundButton label={muted ? translate('Turn sounds on') : translate('Mute sounds')} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />;
   const soundInPanel = game !== null && layout === 'side';
   const tools = <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, zIndex: 40, display: 'flex', gap: 8 }}>{sound}</div>;
 
@@ -599,7 +602,7 @@ export default function FourRow(props: ActivityProps): React.ReactElement {
     <div
       ref={rootRef}
       role="application"
-      aria-label="Four in a Row"
+      aria-label={translate('Four in a Row')}
       data-player={me.id}
       data-layout={game ? layout : 'lobby'}
       data-state={import.meta.env.DEV ? JSON.stringify(props.state) : undefined}

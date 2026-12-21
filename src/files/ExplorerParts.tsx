@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCheckmark1Small } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1Small';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconFolder1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFolder1';
@@ -179,6 +180,7 @@ function StatusLine({
   withSize?: boolean;
   wrap?: boolean;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { snap } = useFiles();
   const state = stateOf(snap, entry.hash);
@@ -200,7 +202,7 @@ function StatusLine({
     return <span style={{ ...lines, fontFamily: fontName.sans, fontSize: 13, color: palette.danger }}>{state.reason}</span>;
   if (state.phase === 'waiting' && snap.settled) {
     return (
-      <span style={{ ...lines, fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>Waiting for someone who has this file</span>
+      <span style={{ ...lines, fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{translate('Waiting for someone who has this file')}</span>
     );
   }
   if (where === null && entry.hash) {
@@ -237,6 +239,7 @@ function IconBox({ children, tint }: { children: ReactNode; tint?: string }): Re
 }
 
 export function FileCard({ entry, handlers }: { entry: FileEntry; handlers: ItemHandlers }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const showCheck = checkShown(hovered, handlers);
@@ -287,14 +290,14 @@ export function FileCard({ entry, handlers }: { entry: FileEntry; handlers: Item
         )}
         {showCheck ? (
           <div style={{ position: 'absolute', top: 8, left: 8 }}>
-            <Check on={handlers.selected} visible label={`Select ${entry.name}`} onToggle={handlers.onToggle} />
+            <Check on={handlers.selected} visible label={translate('Select {0}', entry.name)} onToggle={handlers.onToggle} />
           </div>
         ) : null}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 4px 10px 10px', minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
           <span style={{ ...ellipsis, flex: 1, fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{entry.name}</span>
-          <MoreButton label={`More actions for ${entry.name}`} onMenu={handlers.onMenu} />
+          <MoreButton label={translate('More actions for {0}', entry.name)} onMenu={handlers.onMenu} />
         </div>
         <Uploader entry={entry} />
         <StatusLine entry={entry} wrap />
@@ -304,6 +307,7 @@ export function FileCard({ entry, handlers }: { entry: FileEntry; handlers: Item
 }
 
 export function FileRow({ entry, handlers, compact }: { entry: FileEntry; handlers: ItemHandlers; compact: boolean }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const showCheck = checkShown(hovered, handlers);
@@ -335,7 +339,7 @@ export function FileRow({ entry, handlers, compact }: { entry: FileEntry; handle
     >
       <IconBox>
         {showCheck ? (
-          <Check on={handlers.selected} visible label={`Select ${entry.name}`} onToggle={handlers.onToggle} />
+          <Check on={handlers.selected} visible label={translate('Select {0}', entry.name)} onToggle={handlers.onToggle} />
         ) : entry.kind === 'image' && (entry.thumb || entry.asset) ? (
           <Thumb entry={entry} />
         ) : (
@@ -359,7 +363,7 @@ export function FileRow({ entry, handlers, compact }: { entry: FileEntry; handle
           </span>
         </>
       )}
-      <MoreButton label={`More actions for ${entry.name}`} onMenu={handlers.onMenu} />
+      <MoreButton label={translate('More actions for {0}', entry.name)} onMenu={handlers.onMenu} />
     </div>
   );
 }
@@ -375,13 +379,14 @@ export function FolderTile({
   handlers: ItemHandlers;
   row: boolean;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [hovered, hover] = useHover();
   const showCheck = checkShown(hovered, handlers);
   return (
     <div
       role="listitem"
-      aria-label={`Folder ${folder.name}`}
+      aria-label={translate('Folder {0}', folder.name)}
       data-folder={folder.key}
       draggable
       onDragStart={handlers.onDragStart}
@@ -417,7 +422,7 @@ export function FolderTile({
     >
       <IconBox tint={FOLDER_TINT}>
         {showCheck ? (
-          <Check on={handlers.selected} visible label={`Select folder ${folder.name}`} onToggle={handlers.onToggle} />
+          <Check on={handlers.selected} visible label={translate('Select folder {0}', folder.name)} onToggle={handlers.onToggle} />
         ) : (
           <Glyph icon={IconFolder1} size={ICON_SIZE} color={FOLDER_TINT} />
         )}
@@ -425,10 +430,10 @@ export function FolderTile({
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
         <span style={{ ...ellipsis, fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{folder.name}</span>
         <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>
-          {count === 0 ? 'Empty' : `${count} ${count === 1 ? 'item' : 'items'}`}
+          {count === 0 ? translate('Empty') : `${count} ${count === 1 ? 'item' : 'items'}`}
         </span>
       </span>
-      <MoreButton label={`More actions for folder ${folder.name}`} onMenu={handlers.onMenu} />
+      <MoreButton label={translate('More actions for folder {0}', folder.name)} onMenu={handlers.onMenu} />
     </div>
   );
 }
@@ -511,6 +516,7 @@ export function NameSheet({
   onSubmit: (name: string) => void;
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   const [name, setName] = useState(initial);
   const submit = (): void => {
     if (!name.trim()) return;
@@ -523,7 +529,7 @@ export function NameSheet({
       onClose={onClose}
       footer={
         <>
-          <Button size="md" variant="outline" color="secondary" pill label="Cancel" onPress={onClose} />
+          <Button size="md" variant="outline" color="secondary" pill label={translate('Cancel')} onPress={onClose} />
           <Button size="md" variant="primary" pill label={action} disabled={!name.trim()} onPress={submit} />
         </>
       }
@@ -544,9 +550,10 @@ export function MoveSheet({
   onMove: (dir: string) => void;
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [choice, setChoice] = useState<string | null>(null);
-  const rows: { key: string; name: string; depth: number }[] = [{ key: '', name: 'Room files', depth: 0 }];
+  const rows: { key: string; name: string; depth: number }[] = [{ key: '', name: translate('Room files'), depth: 0 }];
   const walk = (parent: string, depth: number): void => {
     for (const folder of folders.filter((candidate) => candidate.parent === parent).sort((a, b) => a.name.localeCompare(b.name))) {
       if (blocked.has(folder.key)) continue;
@@ -557,16 +564,16 @@ export function MoveSheet({
   walk('', 1);
   return (
     <Sheet
-      title="Move to"
+      title={translate('Move to')}
       onClose={onClose}
       footer={
         <>
-          <Button size="md" variant="outline" color="secondary" pill label="Cancel" onPress={onClose} />
+          <Button size="md" variant="outline" color="secondary" pill label={translate('Cancel')} onPress={onClose} />
           <Button
             size="md"
             variant="primary"
             pill
-            label="Move here"
+            label={translate('Move here')}
             disabled={choice === null}
             onPress={() => {
               if (choice === null) return;
@@ -577,7 +584,7 @@ export function MoveSheet({
         </>
       }
     >
-      <div role="listbox" aria-label="Folders" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div role="listbox" aria-label={translate('Folders')} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {rows.map((row) => (
           <button
             key={row.key || 'root'}
@@ -621,6 +628,7 @@ export function ConfirmSheet({
   onConfirm: () => void;
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <Sheet
@@ -628,7 +636,7 @@ export function ConfirmSheet({
       onClose={onClose}
       footer={
         <>
-          <Button size="md" variant="outline" color="secondary" pill label="Cancel" onPress={onClose} />
+          <Button size="md" variant="outline" color="secondary" pill label={translate('Cancel')} onPress={onClose} />
           <Button
             size="md"
             variant="solid"
@@ -649,10 +657,11 @@ export function ConfirmSheet({
 }
 
 export function SkeletonGrid({ list }: { list: boolean }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   if (list) {
     return (
-      <div role="status" aria-label="Loading files" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div role="status" aria-label={translate('Loading files')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {Array.from({ length: 6 }, (_, index) => (
           <div key={index} className="pg-skeleton" style={{ height: 44, borderRadius: 10, backgroundColor: palette.border }} />
         ))}
@@ -662,7 +671,7 @@ export function SkeletonGrid({ list }: { list: boolean }): React.ReactElement {
   return (
     <div
       role="status"
-      aria-label="Loading files"
+      aria-label={translate('Loading files')}
       style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))', gap: 12 }}
     >
       {Array.from({ length: 8 }, (_, index) => (

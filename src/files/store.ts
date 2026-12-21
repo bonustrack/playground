@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { AppRecord } from '../board';
 import { filesDb } from '../history';
 
@@ -27,7 +28,7 @@ function done(request: IDBRequest): Promise<unknown> {
       resolve(request.result);
     };
     request.onerror = () => {
-      reject(request.error ?? new Error('Storage failed'));
+      reject(request.error ?? new Error(translate('Storage failed')));
     };
   });
 }
@@ -38,10 +39,10 @@ function finished(transaction: IDBTransaction): Promise<void> {
       resolve();
     };
     transaction.onerror = () => {
-      reject(transaction.error ?? new Error('Storage failed'));
+      reject(transaction.error ?? new Error(translate('Storage failed')));
     };
     transaction.onabort = () => {
-      reject(transaction.error ?? new Error('Storage aborted'));
+      reject(transaction.error ?? new Error(translate('Storage aborted')));
     };
   });
 }

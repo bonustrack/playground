@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowRotateCounterClockwise } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateCounterClockwise';
 import { IconMinusMedium } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMinusMedium';
 import { IconPause } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPause';
@@ -28,6 +29,7 @@ function clockText(seconds: number): string {
 }
 
 export function TimerTile({ item, onSetTimer }: TimerTileProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const [, setTick] = useState(0);
@@ -59,7 +61,7 @@ export function TimerTile({ item, onSetTimer }: TimerTileProps): React.ReactElem
 
   return (
     <div
-      aria-label={`Timer, ${clockText(remaining)} left`}
+      aria-label={translate('Timer, {0} left', clockText(remaining))}
       className={finished ? 'pg-timer-finished' : undefined}
       style={{
         width: '100%',
@@ -94,14 +96,14 @@ export function TimerTile({ item, onSetTimer }: TimerTileProps): React.ReactElem
         }}
       >
         <Row align="center" gap={2}>
-          <HoverTip label="One minute less">
+          <HoverTip label={translate('One minute less')}>
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'One minute less' }}
+              accessibility={{ label: translate('One minute less') }}
               onPress={() => {
                 addSeconds(-STEP_SECONDS);
               }}
@@ -109,13 +111,13 @@ export function TimerTile({ item, onSetTimer }: TimerTileProps): React.ReactElem
               <Glyph icon={IconMinusMedium} size={ICON_SIZE} color={palette.link} />
             </Button>
           </HoverTip>
-          <HoverTip label={item.running ? 'Pause' : 'Start'}>
+          <HoverTip label={item.running ? translate('Pause') : translate('Start')}>
             <Button
               size="sm"
               variant="primary"
               uniform
               pill
-              accessibility={{ label: item.running ? 'Pause the timer' : 'Start the timer' }}
+              accessibility={{ label: item.running ? translate('Pause the timer') : translate('Start the timer') }}
               onPress={() => {
                 onSetTimer(item.id, { running: !item.running, remaining: finished || remaining === 0 ? item.duration : remaining });
               }}
@@ -123,14 +125,14 @@ export function TimerTile({ item, onSetTimer }: TimerTileProps): React.ReactElem
               <Glyph icon={item.running ? IconPause : IconPlay} size={ICON_SIZE} color={scheme === 'dark' ? '#000000' : '#ffffff'} />
             </Button>
           </HoverTip>
-          <HoverTip label="One minute more">
+          <HoverTip label={translate('One minute more')}>
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'One minute more' }}
+              accessibility={{ label: translate('One minute more') }}
               onPress={() => {
                 addSeconds(STEP_SECONDS);
               }}
@@ -138,14 +140,14 @@ export function TimerTile({ item, onSetTimer }: TimerTileProps): React.ReactElem
               <Glyph icon={IconPlusMedium} size={ICON_SIZE} color={palette.link} />
             </Button>
           </HoverTip>
-          <HoverTip label="Reset">
+          <HoverTip label={translate('Reset')}>
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'Reset the timer' }}
+              accessibility={{ label: translate('Reset the timer') }}
               onPress={() => {
                 onSetTimer(item.id, { running: false, remaining: item.duration });
               }}

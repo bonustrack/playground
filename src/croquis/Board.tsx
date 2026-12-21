@@ -1,3 +1,4 @@
+import { useText } from './language';
 import { IconArrowUndoUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUndoUp';
 import { IconEraser } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEraser';
 import { IconPaintBucket } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPaintBucket';
@@ -60,6 +61,7 @@ export function Paper({
   onDraw: (ops: WireOp[]) => void;
   frame?: string;
 }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -246,7 +248,7 @@ export function Paper({
         {synced ? null : (
           <div
             role="status"
-            aria-label="Loading the drawing"
+            aria-label={translate('Loading the drawing')}
             className="pg-skeleton"
             style={{ position: 'absolute', inset: 0, backgroundColor: withAlpha('#c8ccd4', 0.35) }}
           />
@@ -332,6 +334,7 @@ export function Toolbar({
   onPen: (pen: Pen) => void;
   onDraw: (ops: WireOp[]) => void;
 }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   useStoreVersion(store);
   const canUndo = store !== null && store.ops.length > 0;
@@ -369,7 +372,7 @@ export function Toolbar({
   const swatch = rail ? railSize.swatch : compact ? 28 : 24;
   const button = rail ? railSize.button : compact ? 36 : 40;
   const colors = (
-    <div role="radiogroup" aria-label="Colors" style={{ display: 'grid', gridTemplateColumns: `repeat(${rail ? 2 : 7}, ${swatch}px)`, gap: rail ? 4 : compact ? 6 : 5, flex: 'none' }}>
+    <div role="radiogroup" aria-label={translate('Colors')} style={{ display: 'grid', gridTemplateColumns: `repeat(${rail ? 2 : 7}, ${swatch}px)`, gap: rail ? 4 : compact ? 6 : 5, flex: 'none' }}>
       {PALETTE.map((color, index) => {
         const selected = pen.color === index && pen.tool !== 'eraser';
         return (
@@ -378,7 +381,7 @@ export function Toolbar({
             type="button"
             role="radio"
             aria-checked={selected}
-            aria-label={`Color ${index + 1}`}
+            aria-label={`${translate('Color')} ${index + 1}`}
             className="cq-press"
             onClick={() => {
               onPen({ ...pen, color: index, tool: pen.tool === 'eraser' ? 'pen' : pen.tool });
@@ -400,17 +403,17 @@ export function Toolbar({
     </div>
   );
   const sizes = (
-    <div role="radiogroup" aria-label="Brush size" style={{ display: 'flex', flexDirection: rail ? 'column' : 'row', gap: rail ? 4 : compact ? 2 : 4, flex: 'none' }}>
+    <div role="radiogroup" aria-label={translate('Brush size')} style={{ display: 'flex', flexDirection: rail ? 'column' : 'row', gap: rail ? 4 : compact ? 2 : 4, flex: 'none' }}>
       {PEN_SIZES.map((value, index) => {
         const selected = pen.size === index;
         const dot = [6, 10, 16, 22][index] ?? 10;
         return (
-          <HoverTip key={value} label={`Size ${index + 1}`} shortcut={String(index + 1)}>
+          <HoverTip key={value} label={`${translate('Size')} ${index + 1}`} shortcut={String(index + 1)}>
             <button
               type="button"
               role="radio"
               aria-checked={selected}
-              aria-label={`Brush size ${index + 1}`}
+              aria-label={`${translate('Brush size')} ${index + 1}`}
               className="cq-press"
               onClick={() => {
                 onPen({ ...pen, size: index });
@@ -446,17 +449,17 @@ export function Toolbar({
   );
   const tools = (
     <div style={{ display: 'flex', flexDirection: rail ? 'column' : 'row', gap: rail ? 4 : compact ? 2 : 6, alignItems: 'center', flex: 'none' }}>
-      <ToolButton size={button} label="Pencil" shortcut="B" icon={IconPencil} active={pen.tool === 'pen'} onPress={() => onPen({ ...pen, tool: 'pen' })} />
-      <ToolButton size={button} label="Eraser" shortcut="E" icon={IconEraser} active={pen.tool === 'eraser'} onPress={() => onPen({ ...pen, tool: 'eraser' })} />
-      <ToolButton size={button} label="Fill" shortcut="F" icon={IconPaintBucket} active={pen.tool === 'fill'} onPress={() => onPen({ ...pen, tool: 'fill' })} />
+      <ToolButton size={button} label={translate('Pencil')} shortcut="B" icon={IconPencil} active={pen.tool === 'pen'} onPress={() => onPen({ ...pen, tool: 'pen' })} />
+      <ToolButton size={button} label={translate('Eraser')} shortcut="E" icon={IconEraser} active={pen.tool === 'eraser'} onPress={() => onPen({ ...pen, tool: 'eraser' })} />
+      <ToolButton size={button} label={translate('Fill')} shortcut="F" icon={IconPaintBucket} active={pen.tool === 'fill'} onPress={() => onPen({ ...pen, tool: 'fill' })} />
       <span style={rail ? { width: 24, height: 1, backgroundColor: look.border, margin: '0' } : { width: 1, height: 24, backgroundColor: look.border, margin: '0 2px' }} />
-      <ToolButton size={button} label="Undo" shortcut={`${MOD_KEY} Z`} icon={IconArrowUndoUp} active={false} disabled={!canUndo} onPress={undo} />
-      <ToolButton size={button} label="Clear the drawing" icon={IconTrashCan} active={false} disabled={blank} onPress={clear} />
+      <ToolButton size={button} label={translate('Undo')} shortcut={`${MOD_KEY} Z`} icon={IconArrowUndoUp} active={false} disabled={!canUndo} onPress={undo} />
+      <ToolButton size={button} label={translate('Clear the drawing')} icon={IconTrashCan} active={false} disabled={blank} onPress={clear} />
     </div>
   );
   if (rail) {
     return (
-      <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+      <div role="toolbar" aria-label={translate('Drawing tools')} aria-orientation="vertical" style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
         {colors}
         {tools}
         {sizes}
@@ -465,7 +468,7 @@ export function Toolbar({
   }
   if (compact) {
     return (
-      <div role="toolbar" aria-label="Drawing tools" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, flex: 'none' }}>
+      <div role="toolbar" aria-label={translate('Drawing tools')} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, flex: 'none' }}>
         {colors}
         <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'nowrap', justifyContent: 'center' }}>
           {sizes}
@@ -475,7 +478,7 @@ export function Toolbar({
     );
   }
   return (
-    <div role="toolbar" aria-label="Drawing tools" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center', flex: 'none' }}>
+    <div role="toolbar" aria-label={translate('Drawing tools')} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'center', flex: 'none' }}>
       {colors}
       {sizes}
       {tools}

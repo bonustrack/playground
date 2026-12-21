@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { BotLevel } from './engine';
 
 interface Pending {
@@ -6,13 +7,13 @@ interface Pending {
 }
 
 export const BOT_LEVELS: readonly { level: BotLevel; name: string; detail: string }[] = [
-  { level: 1, name: 'Easy', detail: 'Makes plenty of mistakes. Good for kids' },
-  { level: 2, name: 'Normal', detail: 'Sees simple traps and blocks your lines' },
-  { level: 3, name: 'Hard', detail: 'Thinks far ahead and plays the endings perfectly' },
+  { level: 1, get name() { return translate('Easy'); }, get detail() { return translate('Makes plenty of mistakes. Good for kids'); } },
+  { level: 2, get name() { return translate('Normal'); }, get detail() { return translate('Sees simple traps and blocks your lines'); } },
+  { level: 3, get name() { return translate('Hard'); }, get detail() { return translate('Thinks far ahead and plays the endings perfectly'); } },
 ];
 
 export function botName(level: number): string {
-  return `Computer · ${BOT_LEVELS.find((item) => item.level === level)?.name ?? 'Easy'}`;
+  return translate('Computer · {0}', BOT_LEVELS.find((item) => item.level === level)?.name ?? translate('Easy'));
 }
 
 export const isBotLevel = (value: unknown): value is BotLevel => value === 1 || value === 2 || value === 3;
@@ -40,13 +41,13 @@ function start(): Worker | null {
     if (!job) return;
     pending.delete(event.data.id);
     if (typeof event.data.col === 'number') job.resolve(event.data.col);
-    else job.reject(new Error(event.data.error ?? 'The computer could not move'));
+    else job.reject(new Error(event.data.error ?? translate('The computer could not move')));
   };
   worker.onerror = () => {
     broken = true;
     worker?.terminate();
     worker = null;
-    fail(new Error('The computer stopped'));
+    fail(new Error(translate('The computer stopped')));
   };
   return worker;
 }

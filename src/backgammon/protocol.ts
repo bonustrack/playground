@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { JsonValue } from '../activities/types';
 import { botName, isBotLevel } from './bot';
 import { callCache } from '../history';
@@ -585,34 +586,34 @@ export const pointsText = (points: number): string => `${points} ${points === 1 
 export function resultTitle(game: Game, mySide: Side | null): string {
   const result = game.result;
   if (!result) return '';
-  if (result.reason === 'abort') return 'Game cancelled';
-  if (!result.winner) return 'Game over';
+  if (result.reason === 'abort') return translate('Game cancelled');
+  if (!result.winner) return translate('Game over');
   const done = game.ml > 1 && matchOver(game);
-  if (mySide) return result.winner === mySide ? (done ? 'You won the match' : 'You won') : done ? 'You lost the match' : 'You lost';
-  return `${playerName(game, result.winner)} won${done ? ' the match' : ''}`;
+  if (mySide) return result.winner === mySide ? (done ? translate('You won the match') : translate('You won')) : done ? translate('You lost the match') : translate('You lost');
+  return translate('{0} won{1}', playerName(game, result.winner), done ? translate(' the match') : '');
 }
 
 export function resultReason(game: Game, mySide: Side | null): string {
   const result = game.result;
   if (!result) return '';
-  const who = (side: Side | null): string => (side === null ? 'Someone' : side === mySide ? 'You' : playerName(game, side));
+  const who = (side: Side | null): string => (side === null ? translate('Someone') : side === mySide ? translate('You') : playerName(game, side));
   const worth = pointsText(result.points);
   switch (result.reason) {
     case 'race': {
       const name = levelName(result.level, game.variant);
-      return result.level > 1 ? `${name[0]?.toUpperCase()}${name.slice(1)}, ${worth}` : `Single game, ${worth}`;
+      return result.level > 1 ? `${name[0]?.toUpperCase()}${name.slice(1)}, ${worth}` : translate('Single game, {0}', worth);
     }
     case 'drop':
-      return `${who(result.side)} passed the double, ${worth}`;
+      return translate('{0} passed the double, {1}', who(result.side), worth);
     case 'resign':
-      return `${who(result.side)} gave up, ${worth}`;
+      return translate('{0} gave up, {1}', who(result.side), worth);
     case 'abort':
-      return 'The game never started';
+      return translate('The game never started');
   }
 }
 
 export function matchLabel(ml: number): string {
-  return ml === 0 ? 'Money game' : ml === 1 ? 'One game' : `Match to ${ml}`;
+  return ml === 0 ? translate('Money game') : ml === 1 ? translate('One game') : translate('Match to {0}', ml);
 }
 
 export const gameLabel = (variant: Variant, ml: number): string => `${variantName(variant)} · ${matchLabel(ml)}`;

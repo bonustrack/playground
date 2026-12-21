@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconPlusSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlusSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -19,11 +20,12 @@ function heroHeightFor(narrow: boolean, short: boolean, height: number): number 
 }
 
 export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <div
       role="status"
-      aria-label="Loading Fausse piste"
+      aria-label={translate('Loading Fausse piste')}
       style={{
         position: 'absolute',
         inset: 0,
@@ -46,8 +48,9 @@ export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boole
 }
 
 function PlayerTile({ name, person, color, avatar, isMe }: { name: string; person: Model['lobby'][number]['person']; color: string; avatar: string; isMe: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
-  const label = isMe ? `${name} (you)` : name;
+  const label = isMe ? translate('{0} (you)', name) : name;
   return (
     <div
       role="listitem"
@@ -78,12 +81,13 @@ function PlayerTile({ name, person, color, avatar, isMe }: { name: string; perso
 }
 
 function JoinTile({ disabled, onJoin }: { disabled: boolean; onJoin: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <button
       type="button"
       className="mw-press"
-      aria-label="Join the game"
+      aria-label={translate('Join the game')}
       disabled={disabled}
       onClick={onJoin}
       style={{
@@ -115,7 +119,7 @@ function JoinTile({ disabled, onJoin }: { disabled: boolean; onJoin: () => void 
       >
         <Glyph icon={IconPlusSmall} size={ICON_SIZE} color={look.text} />
       </span>
-      Join
+      {translate('Join')}
     </button>
   );
 }
@@ -139,6 +143,7 @@ export function Lobby({
   onLeave: () => void;
   onStart: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const narrow = width < 600;
   const short = height < 480;
@@ -146,12 +151,12 @@ export function Lobby({
   const joined = model.lobby.some((entry) => entry.isMe);
   const canStart = joined && total >= MIN_PLAYERS && total <= MAX_PLAYERS && !starting;
   const hint = !joined
-    ? 'Join to play, or just watch.'
+    ? translate('Join to play, or just watch.')
     : total < MIN_PLAYERS
-      ? `Waiting for ${MIN_PLAYERS - total} more ${MIN_PLAYERS - total === 1 ? 'player' : 'players'}.`
+      ? translate('Waiting for {0} more {1}.', MIN_PLAYERS - total, MIN_PLAYERS - total === 1 ? translate('player') : translate('players'))
       : total < BEST_PLAYERS
-        ? `${total} players in. Best with ${BEST_PLAYERS} to ${MAX_PLAYERS} players.`
-        : `${total} players in. Anyone can start.`;
+        ? translate('{0} players in. Best with {1} to {2} players.', total, BEST_PLAYERS, MAX_PLAYERS)
+        : translate('{0} players in. Anyone can start.', total);
   const rounds = model.settings.rounds === 2 ? 'twice' : 'once';
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
@@ -165,15 +170,15 @@ export function Lobby({
             <div style={{ position: 'absolute', left: narrow || short ? 18 : 28, right: narrow ? 18 : '40%', bottom: short ? 14 : narrow ? 16 : 26, color: '#ffffff' }}>
               <div style={{ fontFamily: fontName.head, fontSize: short ? 26 : narrow ? 30 : 42, lineHeight: 1.02, letterSpacing: -0.5 }}>Fausse piste</div>
               <div style={{ marginTop: short ? 6 : 8, fontFamily: fontName.sans, fontSize: short || narrow ? 15 : 17, lineHeight: 1.3, color: 'rgba(255,255,255,0.84)', maxWidth: 440 }}>
-                One word, one bluffer, a table of pictures. Play cards that fit the secret word, explain them on camera, then find who was faking it.
+                {translate('One word, one bluffer, a table of pictures. Play cards that fit the secret word, explain them on camera, then find who was faking it.')}
               </div>
             </div>
           </div>
-          <section aria-label="Players" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <section aria-label={translate('Players')} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Players</span>
+              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Players')}</span>
               <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                {total} of {MAX_PLAYERS}
+                {total} {translate('of')} {MAX_PLAYERS}
               </span>
             </div>
             <div role="list" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${narrow ? 96 : 132}px, 1fr))`, gap: 10 }}>
@@ -192,13 +197,13 @@ export function Lobby({
                   ))}
                 </div>
                 <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                  {model.watchers.length === 1 ? `${model.watchers[0]?.name ?? ''} is watching` : `${model.watchers.length} people are watching`}
+                  {model.watchers.length === 1 ? translate('{0} is watching', model.watchers[0]?.name ?? '') : translate('{0} people are watching', model.watchers.length)}
                 </span>
               </div>
             ) : null}
           </section>
-          <section aria-label="How it goes" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>How it goes</span>
+          <section aria-label={translate('How it goes')} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('How it goes')}</span>
             <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {STEPS.map((step, index) => (
                 <li
@@ -232,12 +237,12 @@ export function Lobby({
                   >
                     {index + 1}
                   </span>
-                  {step}
+                  {translate(step ?? '')}
                 </li>
               ))}
             </ol>
             <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: 1.35, color: look.sub }}>
-              Everyone is clue giver {rounds}. Best with {BEST_PLAYERS} to {MAX_PLAYERS} players.
+              {translate('Everyone is clue giver')} {rounds}{translate('. Best with')} {BEST_PLAYERS} {translate('to')} {MAX_PLAYERS} {translate('players.')}
             </span>
           </section>
         </div>
@@ -248,19 +253,19 @@ export function Lobby({
         </span>
         {joined ? (
           <>
-            <Button size="lg" variant="ghost" color="secondary" pill label="Leave" accessibility={{ label: 'Leave the game' }} onPress={onLeave} />
+            <Button size="lg" variant="ghost" color="secondary" pill label={translate('Leave')} accessibility={{ label: translate('Leave the game') }} onPress={onLeave} />
             <Button
               size="lg"
               variant="primary"
               pill
-              label={starting ? 'Shuffling…' : 'Start game'}
-              accessibility={{ label: 'Start the game' }}
+              label={starting ? translate('Shuffling…') : translate('Start game')}
+              accessibility={{ label: translate('Start the game') }}
               disabled={!canStart}
               onPress={onStart}
             />
           </>
         ) : (
-          <Button size="lg" variant="primary" pill label="Join the game" disabled={total >= MAX_PLAYERS} onPress={onJoin} />
+          <Button size="lg" variant="primary" pill label={translate('Join the game')} disabled={total >= MAX_PLAYERS} onPress={onJoin} />
         )}
       </footer>
     </div>

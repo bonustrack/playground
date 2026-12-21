@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { IconUser } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconUser';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
@@ -21,6 +22,7 @@ export interface ClockInfo {
 }
 
 function CameraBubble({ person, size }: { person: Participant; size: 32 | 48 }): React.ReactElement {
+  useLanguage();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const video = videoRef.current;
@@ -38,7 +40,7 @@ function CameraBubble({ person, size }: { person: Participant; size: 32 | 48 }):
         muted
         playsInline
         autoPlay
-        aria-label={`${person.name} camera`}
+        aria-label={translate('{0} camera', person.name)}
         style={{ width: '100%', height: '100%', objectFit: 'cover', transform: person.isMe ? 'scaleX(-1)' : undefined }}
       />
     </div>
@@ -80,6 +82,7 @@ export function PersonAvatar({
 }
 
 function Clock({ clock, active, compact, onLow }: { clock: ClockInfo; active: boolean; compact: boolean; onLow?: () => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const running = clock.runningSince !== null;
   const now = useTicker(running, 100);
@@ -94,7 +97,7 @@ function Clock({ clock, active, compact, onLow }: { clock: ClockInfo; active: bo
   return (
     <div
       role="timer"
-      aria-label={`${formatClock(remaining)} left`}
+      aria-label={translate('{0} left', formatClock(remaining))}
       style={{
         minWidth: compact ? 88 : 112,
         height: compact ? 36 : 44,
@@ -141,6 +144,7 @@ export interface PlayerBarProps {
 }
 
 export function PlayerBar(props: PlayerBarProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const dark = useKitScheme() === 'dark';
   const engineLoading = useLoading(props.engine ?? null) !== null;
@@ -189,7 +193,7 @@ export function PlayerBar(props: PlayerBarProps): React.ReactElement {
             <span style={{ fontFamily: fontName.head, fontSize: 14, color: palette.sub, flex: 'none' }}>{props.score}</span>
           ) : null}
           {props.thinking ? (
-            <span role="status" aria-label="Thinking" style={{ display: 'inline-flex', gap: 3, flex: 'none' }}>
+            <span role="status" aria-label={translate('Thinking')} style={{ display: 'inline-flex', gap: 3, flex: 'none' }}>
               <span className="pg-chess-dot" />
               <span className="pg-chess-dot" />
               <span className="pg-chess-dot" />
@@ -199,8 +203,8 @@ export function PlayerBar(props: PlayerBarProps): React.ReactElement {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 18, minWidth: 0 }}>
           {engineLoading ? (
             <>
-              <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub, whiteSpace: 'nowrap' }}>Getting ready</span>
-              <LoadBar task={props.engine ?? null} label="Loading the computer" hold={false} width={96} />
+              <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub, whiteSpace: 'nowrap' }}>{translate('Getting ready')}</span>
+              <LoadBar task={props.engine ?? null} label={translate('Loading the computer')} hold={false} width={96} />
             </>
           ) : props.status ? (
             <span

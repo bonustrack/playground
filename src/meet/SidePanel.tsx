@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
@@ -80,11 +81,11 @@ const GENERIC_ICONS: Record<GenericActivity, Parameters<typeof Glyph>[0]['icon']
 const COMPOSER_MAX_HEIGHT = 210;
 
 const TABS: { view: SidePanelView; label: string }[] = [
-  { view: 'chat', label: 'Chat' },
-  { view: 'people', label: 'People' },
-  { view: 'transcript', label: 'Transcript' },
-  { view: 'effects', label: 'Effects' },
-  { view: 'activities', label: 'Activities' },
+  { view: 'chat', get label() { return translate('Chat'); } },
+  { view: 'people', get label() { return translate('People'); } },
+  { view: 'transcript', get label() { return translate('Transcript'); } },
+  { view: 'effects', get label() { return translate('Effects'); } },
+  { view: 'activities', get label() { return translate('Activities'); } },
 ];
 
 export interface RaceSummary {
@@ -112,11 +113,12 @@ function minPlayers(players: string): number {
 
 function playersLabel(players: string): string {
   const [low, high] = players.split('–');
-  if (players.endsWith('+')) return `For ${Number.parseInt(players, 10)} or more players`;
-  return high ? `For ${low} to ${high} players` : `For ${players} players`;
+  if (players.endsWith('+')) return translate('For {0} or more players', Number.parseInt(players, 10));
+  return high ? translate('For {0} to {1} players', low, high) : translate('For {0} players', players);
 }
 
 function ActivityCard({ activity, icon, tint, detail, action, players, short, open, people, onSelect, onClose }: ActivityCardProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const name = ACTIVITY_NAMES[activity];
   return (
@@ -157,10 +159,10 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
             <Text text={players} size="3xs" color="secondary" />
           </div>
         </div>
-        <Text text={short > 0 ? `Needs ${short} more ${short === 1 ? 'person' : 'people'} in the call` : detail} size="3xs" color="secondary" truncate />
+        <Text text={short > 0 ? translate('Needs {0} more {1} in the call', short, short === 1 ? translate('person') : translate('people')) : detail} size="3xs" color="secondary" truncate />
       </div>
       {people.length > 0 ? (
-        <div style={{ display: 'flex', alignItems: 'center', flex: 'none' }} aria-label={`${people.length} in ${name}`}>
+        <div style={{ display: 'flex', alignItems: 'center', flex: 'none' }} aria-label={translate('{0} in {1}', people.length, name)}>
           {people.slice(0, 3).map((person, index) => (
             <div key={person.id} style={{ marginLeft: index === 0 ? 0 : -8, borderRadius: 999, border: `2px solid ${palette.bg}` }}>
               <Avatar address={person.avatar} name={person.name} color={person.color} size={24} />
@@ -174,8 +176,8 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
           variant="outline"
           color="secondary"
           pill
-          label="Close"
-          accessibility={{ label: `Close ${name}` }}
+          label={translate('Close')}
+          accessibility={{ label: translate('Close {0}', name) }}
           onPress={onClose}
         />
       ) : (
@@ -186,6 +188,7 @@ function ActivityCard({ activity, icon, tint, detail, action, players, short, op
 }
 
 const ChatHistory = memo(function ChatHistory({ messages, mySessionId }: { messages: ChatMessage[]; mySessionId: string | null }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <>
@@ -195,7 +198,7 @@ const ChatHistory = memo(function ChatHistory({ messages, mySessionId }: { messa
           <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
               <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link }}>
-                {message.authorId === mySessionId ? 'You' : message.name}
+                {message.authorId === mySessionId ? translate('You') : message.name}
               </span>
               <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>
                 {new Date(message.sentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -209,7 +212,7 @@ const ChatHistory = memo(function ChatHistory({ messages, mySessionId }: { messa
               </span>
             )}
             {message.files && message.files.length > 0 ? (
-              <Guard label="Files" look="inline">
+              <Guard label={translate('Files')} look="inline">
                 <Suspense fallback={<AttachmentsLoading count={message.files.length} />}>
                   <ChatAttachments keys={message.files} />
                 </Suspense>
@@ -233,6 +236,7 @@ function ChatView({
   connecting: boolean;
   onSend: (text: string) => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const [draft, setDraft] = useState('');
@@ -273,7 +277,7 @@ function ChatView({
           setAttachErrors(engine.addDraft(files));
         },
         (error: unknown) => {
-          setAttachErrors([error instanceof Error ? error.message : 'Files cannot be shared right now.']);
+          setAttachErrors([error instanceof Error ? error.message : translate('Files cannot be shared right now.')]);
         },
       )
       .finally(() => {
@@ -331,20 +335,20 @@ function ChatView({
       <div
         ref={historyRef}
         role="log"
-        aria-label="Room conversation"
+        aria-label={translate('Room conversation')}
         className="pg-scroll"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14, padding: '4px 2px' }}
       >
         {messages.length === 0 ? (
           <Text
-            text={connecting ? 'Connecting to the room...' : 'Messages are seen by everyone in the room while they are here.'}
+            text={connecting ? translate('Connecting to the room...') : translate('Messages are seen by everyone in the room while they are here.')}
             size="2xs"
             color="secondary"
           />
         ) : null}
         <ChatHistory messages={messages} mySessionId={mySessionId} />
         {outgoing > 0 ? (
-          <Guard label="Files" look="hidden">
+          <Guard label={translate('Files')} look="hidden">
             <Suspense fallback={null}>
               <ChatOutbox />
             </Suspense>
@@ -353,7 +357,7 @@ function ChatView({
       </div>
       <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', padding: '10px 11px', borderRadius: 8, backgroundColor: palette.border }}>
         {attached > 0 ? (
-          <Guard label="Files" look="hidden">
+          <Guard label={translate('Files')} look="hidden">
             <Suspense
               fallback={
                 <div
@@ -378,8 +382,8 @@ function ChatView({
         <textarea
           ref={inputRef}
           className="pg-chat-input"
-          aria-label="Chat message"
-          placeholder="Send a message"
+          aria-label={translate('Chat message')}
+          placeholder={translate('Send a message')}
           rows={1}
           value={draft}
           maxLength={MAX_CHAT_TEXT_LENGTH}
@@ -404,14 +408,14 @@ function ChatView({
           style={{ color: palette.link, fontFamily: fontName.sans, ['--pg-placeholder' as string]: palette.sub }}
         />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 40 }}>
-          <HoverTip label="Attach files">
+          <HoverTip label={translate('Attach files')}>
             <Button
               size="md"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'Attach files' }}
+              accessibility={{ label: translate('Attach files') }}
               onPress={() => {
                 pickerRef.current?.click();
               }}
@@ -419,14 +423,14 @@ function ChatView({
               <Glyph icon={IconPaperclip1} size={ICON_SIZE} color={palette.sub} />
             </Button>
           </HoverTip>
-          <HoverTip label="Send" shortcut="Enter">
+          <HoverTip label={translate('Send')} shortcut="Enter">
             <Button
               size="md"
               variant="primary"
               uniform
               pill
               disabled={attaching > 0 || (!draft.trim() && attached === 0)}
-              accessibility={{ label: 'Send message' }}
+              accessibility={{ label: translate('Send message') }}
               onPress={submit}
             >
               <Glyph icon={IconArrowUp} size={20} color={scheme === 'dark' ? '#000000' : '#ffffff'} />
@@ -438,7 +442,7 @@ function ChatView({
           type="file"
           multiple
           hidden
-          aria-label="Choose files to share"
+          aria-label={translate('Choose files to share')}
           onChange={(event) => {
             attach([...(event.target.files ?? [])]);
             event.target.value = '';
@@ -464,8 +468,8 @@ function ChatView({
           }}
         >
           <Glyph icon={IconPaperclip1} size={ICON_SIZE} color={palette.link} />
-          <span style={{ fontFamily: fontName.head, fontSize: 18, color: palette.link }}>Drop files to share them</span>
-          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>Up to 10 at once, 50 MB each</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, color: palette.link }}>{translate('Drop files to share them')}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{translate('Up to 10 at once, 50 MB each')}</span>
         </div>
       ) : null}
     </div>
@@ -483,6 +487,7 @@ function PeopleView({
   copied: boolean;
   onCopyLink: () => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -491,29 +496,29 @@ function PeopleView({
         variant="primary"
         pill
         iconStart={<Glyph icon={IconChainLink3} size={ICON_SIZE} color={palette.bg} />}
-        label={copied ? 'Link copied' : 'Copy the invite link'}
+        label={copied ? translate('Link copied') : translate('Copy the invite link')}
         onPress={onCopyLink}
       />
       {lobby.length > 0 ? (
         <>
-          <Text text={`In the lobby · ${lobby.length}`} size="2xs" fontWeight="semibold" color="secondary" />
-          <div role="list" aria-label="People in the lobby" style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <Text text={translate('In the lobby · {0}', lobby.length)} size="2xs" fontWeight="semibold" color="secondary" />
+          <div role="list" aria-label={translate('People in the lobby')} style={{ flex: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
             {lobby.map((person) => (
               <div key={person.id} role="listitem" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px' }}>
                 <Avatar address={person.avatar} name={person.name} color={person.color} size={32} />
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                   <Text text={person.name} size="sm" fontWeight="medium" color="link" truncate />
-                  <Text text="Getting ready to join" size="2xs" color="secondary" />
+                  <Text text={translate('Getting ready to join')} size="2xs" color="secondary" />
                 </div>
               </div>
             ))}
           </div>
         </>
       ) : null}
-      <Text text={`In the room · ${participants.length}`} size="2xs" fontWeight="semibold" color="secondary" />
+      <Text text={translate('In the room · {0}', participants.length)} size="2xs" fontWeight="semibold" color="secondary" />
       <div
         role="list"
-        aria-label="People in the room"
+        aria-label={translate('People in the room')}
         className="pg-scroll"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}
       >
@@ -521,16 +526,16 @@ function PeopleView({
           <div key={person.id} role="listitem" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px' }}>
             <Avatar address={person.avatar} name={person.name} color={person.color} size={32} />
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-              <Text text={person.isMe ? `${person.name} (You)` : person.name} size="sm" fontWeight="medium" color="link" truncate />
-              {person.activity ? <Text text={`In ${ACTIVITY_NAMES[person.activity]}`} size="2xs" color="secondary" /> : null}
+              <Text text={person.isMe ? translate('{0} (You)', person.name) : person.name} size="sm" fontWeight="medium" color="link" truncate />
+              {person.activity ? <Text text={translate('In {0}', ACTIVITY_NAMES[person.activity])} size="2xs" color="secondary" /> : null}
             </div>
             {person.hand ? (
-              <span role="img" aria-label={`${person.name} raised a hand`} style={{ fontSize: 18 }}>
+              <span role="img" aria-label={translate('{0} raised a hand', person.name)} style={{ fontSize: 18 }}>
                 ✋
               </span>
             ) : null}
             {person.micOn ? null : (
-              <span role="img" aria-label={`${person.name}'s microphone is off`} style={{ display: 'flex' }}>
+              <span role="img" aria-label={translate("{0}'s microphone is off", person.name)} style={{ display: 'flex' }}>
                 <Glyph icon={IconMicrophoneOff} size={ICON_SIZE} color={palette.sub} />
               </span>
             )}
@@ -588,22 +593,23 @@ export const SidePanel = memo(function SidePanel({
   showTranscriptTab,
   notice,
 }: SidePanelProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const inPlayground = participants.filter((person) => person.activity === 'playground');
   const inRace = participants.filter((person) => person.activity === 'race');
   const inWatch = participants.filter((person) => person.activity === 'watch');
   const inCity = participants.filter((person) => person.activity === 'city');
-  const playgroundDetail = inPlayground.length === 0 ? 'Draw, add photos and roll dice' : `${inPlayground.length} inside`;
+  const playgroundDetail = inPlayground.length === 0 ? translate('Draw, add photos and roll dice') : translate('{0} inside', inPlayground.length);
   const cards: Omit<ActivityCardProps, 'short' | 'open' | 'onSelect' | 'onClose'>[] = [
-    { activity: 'playground', players: '1+', icon: IconPaintBrush, tint: '#7b5cff', detail: playgroundDetail, action: 'Open', people: inPlayground },
+    { activity: 'playground', players: '1+', icon: IconPaintBrush, tint: '#7b5cff', detail: playgroundDetail, action: translate('Open'), people: inPlayground },
     { activity: 'watch', players: '1+', icon: IconYoutube, tint: '#ff3b30', detail: watch.detail, action: watch.action, people: inWatch },
     {
       activity: 'city',
       players: '1+',
       icon: IconGamepad,
       tint: '#ff8a3d',
-      detail: inCity.length === 0 ? 'Quick matches with your friends' : `${inCity.length} playing`,
-      action: 'Play',
+      detail: inCity.length === 0 ? translate('Quick matches with your friends') : translate('{0} playing', inCity.length),
+      action: translate('Play'),
       people: inCity,
     },
     { activity: 'race', players: '1+', icon: IconFlag1, tint: '#ff4f8b', detail: race.detail, action: race.action, people: inRace },
@@ -615,7 +621,7 @@ export const SidePanel = memo(function SidePanel({
         players: definition.players,
         icon: GENERIC_ICONS[id],
         tint: definition.tint,
-        detail: playing.length === 0 ? definition.detail : `${playing.length} ${definition.busy ?? 'playing'}`,
+        detail: playing.length === 0 ? definition.detail : `${playing.length} ${definition.busy ?? translate('playing')}`,
         action: definition.action,
         people: playing,
       };
@@ -629,7 +635,7 @@ export const SidePanel = memo(function SidePanel({
 
   return (
     <aside
-      aria-label="Side panel"
+      aria-label={translate('Side panel')}
       style={{
         position: overlay ? 'absolute' : 'relative',
         inset: overlay ? 0 : undefined,
@@ -648,7 +654,7 @@ export const SidePanel = memo(function SidePanel({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <div role="tablist" aria-label="Side panel" style={{ display: 'flex', gap: 2, minWidth: 0, overflowX: 'auto' }}>
+        <div role="tablist" aria-label={translate('Side panel')} style={{ display: 'flex', gap: 2, minWidth: 0, overflowX: 'auto' }}>
           {TABS.filter(
             (tab) => tab.view === view || (tab.view === 'transcript' ? showTranscriptTab : tab.view !== 'effects'),
           ).map((tab) => (
@@ -667,14 +673,14 @@ export const SidePanel = memo(function SidePanel({
             />
           ))}
         </div>
-        <HoverTip label="Close" shortcut="Esc">
+        <HoverTip label={translate('Close')} shortcut="Esc">
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             uniform
             pill
-            accessibility={{ label: 'Close the side panel' }}
+            accessibility={{ label: translate('Close the side panel') }}
             onPress={onClose}
           >
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />

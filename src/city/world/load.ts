@@ -1,3 +1,4 @@
+import { translate } from '../../language';
 import { LinearFilter, RepeatWrapping, SRGBColorSpace, Texture, type WebGLRenderer } from 'three';
 import { fontName } from '@stage-labs/kit/tokens';
 import assets from './assets.json';
@@ -8,7 +9,7 @@ type Progress = (fraction: number, label: string) => void;
 
 async function download(entry: Entry, signal: AbortSignal, track: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch('./city/saltworks/' + entry.file, { signal, mode: 'same-origin', redirect: 'error' });
-  if (!response.ok || !response.body) throw new Error('Missing Saltworks asset');
+  if (!response.ok || !response.body) throw new Error(translate('Missing Saltworks asset'));
   const reader = response.body.getReader();
   const bytes = new Uint8Array(entry.bytes);
   let offset = 0;
@@ -19,7 +20,7 @@ async function download(entry: Entry, signal: AbortSignal, track: (bytes: number
     offset += chunk.value.length;
     track(chunk.value.length);
   }
-  if (offset !== entry.bytes) throw new Error('Incomplete Saltworks download');
+  if (offset !== entry.bytes) throw new Error(translate('Incomplete Saltworks download'));
   return bytes;
 }
 
@@ -79,7 +80,7 @@ async function load(renderer: WebGLRenderer, tier: MapTier, signal: AbortSignal,
     const fraction = loaded / total;
     if (Math.floor(fraction * 100) !== percent) {
       percent = Math.floor(fraction * 100);
-      progress(0.12 + fraction * 0.56, `Loading Saltworks · ${(loaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB`);
+      progress(0.12 + fraction * 0.56, translate('Loading Saltworks · {0} / {1} MB', (loaded / 1e6).toFixed(1), (total / 1e6).toFixed(1)));
     }
   };
   const cells = await decodeCells(await download(assets.geometry, signal, track));
@@ -111,7 +112,7 @@ function retry(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<boolean>
   const panel = document.createElement('div');
   panel.setAttribute('role', 'alert');
   panel.style.cssText = `position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(9,20,27,.94);font:18px ${fontName.sans};color:white`;
-  panel.textContent = 'Saltworks could not load.';
+  panel.textContent = translate('Saltworks could not load.');
   canvas.after(panel);
   return new Promise((resolve) => {
     const cancel = () => finish(false);

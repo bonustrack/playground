@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconSkip } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSkip';
 import { IconVolumeOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconVolumeOff';
@@ -20,6 +21,7 @@ const TOP_CLEARANCE = 72;
 const EDGE = 16;
 
 function LinkForm({ action, onSubmit }: { action: string; onSubmit: (link: string) => boolean }): React.ReactElement {
+  useLanguage();
   const [link, setLink] = useState('');
   const [rejected, setRejected] = useState(false);
   const submit = (): void => {
@@ -35,11 +37,11 @@ function LinkForm({ action, onSubmit }: { action: string; onSubmit: (link: strin
           setRejected(false);
         }}
         onSubmit={submit}
-        placeholder="Paste a YouTube link"
+        placeholder={translate('Paste a YouTube link')}
         size="sm"
-        accessibility={{ label: 'YouTube link' }}
+        accessibility={{ label: translate('YouTube link') }}
       />
-      {rejected ? <Text text="That is not a link to a YouTube video." size="3xs" color="danger" /> : null}
+      {rejected ? <Text text={translate('That is not a link to a YouTube video.')} size="3xs" color="danger" /> : null}
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button size="sm" variant="primary" pill label={action} disabled={!link.trim()} onPress={submit} />
       </div>
@@ -56,6 +58,7 @@ function Player({
   onPlayback: (itemId: string, playing: boolean, position: number) => void;
   onPlayNext: (itemId: string, afterVideoId: string) => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { iframeRef, source, mutedToAutoplay, onIframeLoad } = useYouTubeSync(item, onPlayback, onPlayNext);
   const [ref, size] = useElementSize<HTMLDivElement>();
@@ -68,7 +71,7 @@ function Player({
     >
       <iframe
         ref={iframeRef}
-        title="YouTube video"
+        title={translate('YouTube video')}
         src={source}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
         allowFullScreen
@@ -95,7 +98,7 @@ function Player({
           }}
         >
           <Glyph icon={IconVolumeOff} size={ICON_SIZE} color={palette.sub} />
-          <Text text="Muted by your browser, unmute in the player" size="3xs" color="secondary" />
+          <Text text={translate('Muted by your browser, unmute in the player')} size="3xs" color="secondary" />
         </div>
       ) : null}
     </div>
@@ -121,6 +124,7 @@ export const WatchTogether = memo(function WatchTogether({
   onPlayback,
   onStop,
 }: WatchTogetherProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [ref, size] = useElementSize<HTMLDivElement>();
   const besides = size.width >= 900;
@@ -143,7 +147,7 @@ export const WatchTogether = memo(function WatchTogether({
         <>
           <Player key={item.id} item={item} onPlayback={onPlayback} onPlayNext={onPlayNext} />
           <aside
-            aria-label="Up next"
+            aria-label={translate('Up next')}
             style={{
               flex: 'none',
               width: besides ? RAIL_WIDTH : '100%',
@@ -160,7 +164,7 @@ export const WatchTogether = memo(function WatchTogether({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <Text text="Up next" size="xs" fontWeight="semibold" color="link" />
+              <Text text={translate('Up next')} size="xs" fontWeight="semibold" color="link" />
               {item.queue.length > 0 ? (
                 <Button
                   size="sm"
@@ -168,15 +172,15 @@ export const WatchTogether = memo(function WatchTogether({
                   color="secondary"
                   pill
                   iconStart={<Glyph icon={IconSkip} size={ICON_SIZE} color={palette.link} />}
-                  label="Play next"
-                  accessibility={{ label: 'Play the next video' }}
+                  label={translate('Play next')}
+                  accessibility={{ label: translate('Play the next video') }}
                   onPress={() => {
                     onPlayNext(item.id, item.videoId);
                   }}
                 />
               ) : null}
             </div>
-            {item.queue.length === 0 ? <Text text="Nothing queued yet. Anyone can add a video." size="3xs" color="secondary" /> : null}
+            {item.queue.length === 0 ? <Text text={translate('Nothing queued yet. Anyone can add a video.')} size="3xs" color="secondary" /> : null}
             {item.queue.map((videoId, index) => (
               <div key={`${index}-${videoId}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <img
@@ -188,20 +192,20 @@ export const WatchTogether = memo(function WatchTogether({
                   style={{ flex: 'none', borderRadius: 6, objectFit: 'cover', backgroundColor: palette.border }}
                 />
                 <Text
-                  text={`${index + 1}. youtu.be/${videoId}`}
+                  text={translate('{0}. youtu.be/{1}', index + 1, videoId)}
                   size="3xs"
                   color="secondary"
                   truncate
                   style={{ flexGrow: 1, flexShrink: 1 }}
                 />
-                <HoverTip label="Remove from the queue">
+                <HoverTip label={translate('Remove from the queue')}>
                   <Button
                     size="sm"
                     variant="ghost"
                     color="secondary"
                     uniform
                     pill
-                    accessibility={{ label: `Remove video ${index + 1} from the queue` }}
+                    accessibility={{ label: translate('Remove video {0} from the queue', index + 1) }}
                     onPress={() => {
                       onUnqueue(item.id, index);
                     }}
@@ -211,14 +215,14 @@ export const WatchTogether = memo(function WatchTogether({
                 </HoverTip>
               </div>
             ))}
-            <LinkForm action="Add to queue" onSubmit={(link) => onQueue(item.id, link)} />
+            <LinkForm action={translate('Add to queue')} onSubmit={(link) => onQueue(item.id, link)} />
             <div style={{ flex: 1 }} />
             <Button
               size="sm"
               variant="outline"
               color="secondary"
               pill
-              label="Stop watching for everyone"
+              label={translate('Stop watching for everyone')}
               onPress={() => {
                 onStop(item.id);
               }}
@@ -240,13 +244,13 @@ export const WatchTogether = memo(function WatchTogether({
           >
             <Glyph icon={IconYoutube} size={ICON_SIZE} color="#ffffff" />
           </div>
-          <Text text="Watch together" size="lg" fontWeight="semibold" color="link" />
+          <Text text={translate('Watch together')} size="lg" fontWeight="semibold" color="link" />
           <Text
-            text="Paste a YouTube link. It plays in sync for everyone here, and anyone can pause or queue the next one."
+            text={translate('Paste a YouTube link. It plays in sync for everyone here, and anyone can pause or queue the next one.')}
             size="2xs"
             color="secondary"
           />
-          <LinkForm action="Start watching" onSubmit={onStart} />
+          <LinkForm action={translate('Start watching')} onSubmit={onStart} />
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -864,7 +865,7 @@ export function useChess(props: ActivityProps, onJoinGame: (gid: string) => void
           const record = readSide(game, game.creator.s);
           if (record && record.ab === null) {
             writeSide({ ...record, ab: 0 });
-            setNotice('That challenge is no longer available');
+            setNotice(translate('That challenge is no longer available'));
           }
         }
       },
@@ -962,8 +963,8 @@ export function useChess(props: ActivityProps, onJoinGame: (gid: string) => void
           const current = currentRoom.seeks.find((seek) => seek.sid === currentMe.id);
           if (current?.id !== body.id || current.to !== from) return;
           setState(seekKey(currentMe.id), null);
-          const name = currentPeople.get(from)?.name ?? 'They';
-          setNotice(`${name} declined your challenge`);
+          const name = currentPeople.get(from)?.name ?? translate('They');
+          setNotice(translate('{0} declined your challenge', name));
           return;
         }
         if (body.t === 'look' && typeof body.g === 'string') {

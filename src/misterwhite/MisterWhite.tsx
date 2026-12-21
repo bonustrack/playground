@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { mayReveal } from '../secretFlows';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
 import { IconSettingsSliderThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsSliderThree';
@@ -120,6 +121,7 @@ function useWaited(ms: number): boolean {
 }
 
 export default function MisterWhite({ roomId, me, people, state, setState, compact }: ActivityProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [rootRef, size] = useSize();
   const ring = useKeyRing(roomId);
@@ -671,10 +673,10 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
     scores,
     canStart: myMember !== null && n >= MIN_PLAYERS && n <= MAX_PLAYERS && keys !== null,
     startHint: !myMember
-      ? 'Join to play, or just watch.'
+      ? translate('Join to play, or just watch.')
       : n < MIN_PLAYERS
-        ? `Waiting for ${MIN_PLAYERS - n} more ${MIN_PLAYERS - n === 1 ? 'player' : 'players'}.`
-        : `${n} players in. Anyone can start.`,
+        ? translate('Waiting for {0} more {1}.', MIN_PLAYERS - n, MIN_PLAYERS - n === 1 ? translate('player') : translate('players'))
+        : translate('{0} players in. Anyone can start.', n),
     starting,
     keysReady: keys !== null && keys !== false,
   };
@@ -694,7 +696,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
         }}
       >
         <span style={{ fontFamily: fontName.sans, fontSize: 17, color: look.sub, maxWidth: 360 }}>
-          Mister White needs a secure connection to keep the words secret. Open this call with an https link to play.
+          {translate('Mister White needs a secure connection to keep the words secret. Open this call with an https link to play.')}
         </span>
       </div>
     );
@@ -773,7 +775,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
       {ready && !showTable && keys !== false ? (
         <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 30 }}>
           <RoundButton
-            label="How to play"
+            label={translate('How to play')}
             icon={IconQuestionmarkCircle}
             onPress={() => {
               setSheet('rules');
@@ -781,7 +783,7 @@ export default function MisterWhite({ roomId, me, people, state, setState, compa
           />
           {inLobby && myMember ? (
             <RoundButton
-              label="Game settings"
+              label={translate('Game settings')}
               icon={IconSettingsSliderThree}
               onPress={() => {
                 setSheet('settings');

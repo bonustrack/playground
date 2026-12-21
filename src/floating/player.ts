@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { createCompositor, HIDDEN_VIDEO } from './composite';
 import type { FloatingCall, VideoSession } from './types';
 
@@ -151,7 +152,7 @@ export function prepareVideo(call: FloatingCall, options: { carryAudio: boolean;
       if (closed) return;
       if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') await video.requestPictureInPicture();
       else if (video.webkitSetPresentationMode) video.webkitSetPresentationMode('picture-in-picture');
-      else throw new Error('Picture-in-picture is not available');
+      else throw new Error(translate('Picture-in-picture is not available'));
       video.dataset.floatingPlayer = 'floating';
     },
   };

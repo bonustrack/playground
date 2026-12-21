@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import { CardFace, CARD_RATIO } from './cardArt';
 import { formatChips } from './state';
@@ -24,6 +25,7 @@ export interface PlayingCardProps {
 }
 
 export function PlayingCard({ card, width, fourColor, dim = false, highlight = false, label, flipDelay }: PlayingCardProps): React.ReactElement {
+  useLanguage();
   const height = width * CARD_RATIO;
   const radius = width * 0.075;
   const faceUp = card !== null;
@@ -39,7 +41,7 @@ export function PlayingCard({ card, width, fourColor, dim = false, highlight = f
   return (
     <div
       role={faceUp ? undefined : 'img'}
-      aria-label={faceUp ? undefined : (label ?? 'Face-down card')}
+      aria-label={faceUp ? undefined : (label ?? translate('Face-down card'))}
       style={{
         width,
         height,
@@ -184,10 +186,11 @@ export function Bet({ amount, unit, size, align = 'right' }: BetProps): React.Re
 }
 
 export function DealerButton({ size }: { size: number }): React.ReactElement {
+  useLanguage();
   return (
     <img
       src={asset('dealer.webp')}
-      alt="Dealer button"
+      alt={translate('Dealer button')}
       draggable={false}
       style={{ display: 'block', width: size, height: size * (104 / 112), filter: 'drop-shadow(0 2px 2px rgba(0,0,0,0.5))' }}
     />
@@ -210,7 +213,7 @@ function chanceText(value: number): string {
 
 function chanceLabel(chance: Chance): string {
   const split = chance.tie >= SPLIT_SHOWN ? `, ${chanceText(chance.tie)} chance to split` : '';
-  return `${chanceText(chance.win)} chance to win${split}`;
+  return translate('{0} chance to win{1}', chanceText(chance.win), split);
 }
 
 export interface WinChanceProps {
@@ -222,12 +225,13 @@ export interface WinChanceProps {
 }
 
 export function WinChance({ chance, words, size, label, tag }: WinChanceProps): React.ReactElement {
+  useLanguage();
   const line = Math.round(size * 1.4);
   const split = chance !== null && chance.tie >= SPLIT_SHOWN;
   return (
     <div
       role="img"
-      aria-label={chance ? `${label}: ${chanceLabel(chance)}` : `${label}: working out the chance to win`}
+      aria-label={chance ? `${label}: ${chanceLabel(chance)}` : translate('{0}: working out the chance to win', label)}
       data-odds={tag}
       data-state={chance ? 'ready' : 'loading'}
       style={{
@@ -250,8 +254,8 @@ export function WinChance({ chance, words, size, label, tag }: WinChanceProps): 
       {chance ? (
         <span key={`${chance.win}:${chance.tie}`} style={{ display: 'flex', gap: 5, animation: 'pk-odds-in 220ms ease-out both' }}>
           <span style={{ color: chance.lead ? '#f4c95d' : '#ffffff', fontVariantNumeric: 'tabular-nums' }}>{chanceText(chance.win)}</span>
-          {words ? <span style={{ fontFamily: fontName.sans, color: 'rgba(255,255,255,0.72)' }}>to win</span> : null}
-          {split ? <span style={{ fontFamily: fontName.sans, color: 'rgba(255,255,255,0.72)' }}>{`· Split ${chanceText(chance.tie)}`}</span> : null}
+          {words ? <span style={{ fontFamily: fontName.sans, color: 'rgba(255,255,255,0.72)' }}>{translate('to win')}</span> : null}
+          {split ? <span style={{ fontFamily: fontName.sans, color: 'rgba(255,255,255,0.72)' }}>{translate('· Split {0}', chanceText(chance.tie))}</span> : null}
         </span>
       ) : (
         <span style={{ display: 'flex', alignItems: 'center', height: line, width: Math.round(size * (words ? 4.6 : 2.2)) }}>

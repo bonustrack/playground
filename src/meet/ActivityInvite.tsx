@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
@@ -11,24 +12,24 @@ import type { ShownInvite } from './useActivityInvites';
 import { ACTIVITY_NAMES } from './types';
 
 const STARTED: Partial<Record<Activity, string>> = {
-  playground: 'opened the Playground',
-  race: 'opened an obstacle race',
-  files: 'opened the File explorer',
+  get playground() { return translate('opened the Playground'); },
+  get race() { return translate('opened an obstacle race'); },
+  get files() { return translate('opened the File explorer'); },
 };
 
 const TOGETHER: Partial<Record<Activity, string>> = {
-  playground: 'are in the Playground',
-  watch: 'are watching together',
-  race: 'are racing',
-  files: 'are in the File explorer',
+  get playground() { return translate('are in the Playground'); },
+  get watch() { return translate('are watching together'); },
+  get race() { return translate('are racing'); },
+  get files() { return translate('are in the File explorer'); },
 };
 
 function inviteText(invite: ShownInvite): string {
   const [first] = invite.people;
   const name = ACTIVITY_NAMES[invite.activity];
-  if (invite.people.length > 1) return `${listNames(invite.people)} ${TOGETHER[invite.activity] ?? `are playing ${name}`}`;
-  if (first?.id === invite.startedBy) return `${first.name} ${STARTED[invite.activity] ?? `started ${name}`}`;
-  return `${first?.name ?? 'Someone'} is in ${name}`;
+  if (invite.people.length > 1) return `${listNames(invite.people)} ${TOGETHER[invite.activity] ?? translate('are playing {0}', name)}`;
+  if (first?.id === invite.startedBy) return `${first.name} ${STARTED[invite.activity] ?? translate('started {0}', name)}`;
+  return translate('{0} is in {1}', first?.name ?? translate('Someone'), name);
 }
 
 export interface ActivityInviteProps {
@@ -40,6 +41,7 @@ export interface ActivityInviteProps {
 }
 
 export function ActivityInvite({ invite, narrow, onJoin, onDismiss, onHold }: ActivityInviteProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const name = ACTIVITY_NAMES[invite.activity];
   const text = inviteText(invite);
@@ -54,7 +56,7 @@ export function ActivityInvite({ invite, narrow, onJoin, onDismiss, onHold }: Ac
   return (
     <div
       role="group"
-      aria-label={`Invitation to ${name}`}
+      aria-label={translate('Invitation to {0}', name)}
       onMouseEnter={() => {
         onHold(true);
       }}
@@ -106,8 +108,8 @@ export function ActivityInvite({ invite, narrow, onJoin, onDismiss, onHold }: Ac
         size="sm"
         variant="primary"
         pill
-        label="Join"
-        accessibility={{ label: `Join ${name}` }}
+        label={translate('Join')}
+        accessibility={{ label: translate('Join {0}', name) }}
         onPress={() => {
           onJoin(invite.activity);
         }}
@@ -118,7 +120,7 @@ export function ActivityInvite({ invite, narrow, onJoin, onDismiss, onHold }: Ac
         color="secondary"
         uniform
         pill
-        accessibility={{ label: `Dismiss the invitation to ${name}` }}
+        accessibility={{ label: translate('Dismiss the invitation to {0}', name) }}
         onPress={onDismiss}
       >
         <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import { SuitMark } from '../poker/cardArt';
 import { partnerOf, SUITS, teamOf, type Problem, type Suit, type Team, type Trump } from './rules';
@@ -10,12 +11,12 @@ const GOLD = '#f2c14e';
 const BLUE = '#6cb6ff';
 
 export const TRUMP_NAMES: Record<Trump, string> = {
-  spades: 'Spades',
-  hearts: 'Hearts',
-  diamonds: 'Diamonds',
-  clubs: 'Clubs',
-  none: 'No trumps',
-  all: 'All trumps',
+  get spades() { return translate('Spades'); },
+  get hearts() { return translate('Hearts'); },
+  get diamonds() { return translate('Diamonds'); },
+  get clubs() { return translate('Clubs'); },
+  get none() { return translate('No trumps'); },
+  get all() { return translate('All trumps'); },
 };
 
 const SINGULAR: Record<Suit, string> = { spades: 'spade', hearts: 'heart', diamonds: 'diamond', clubs: 'club' };
@@ -32,21 +33,22 @@ export function SuitIcon({ suit, size, light = false }: { suit: Suit; size: numb
 }
 
 export function TrumpMark({ trump, size, light = false }: { trump: Trump; size: number; light?: boolean }): React.ReactElement {
+  useLanguage();
   if (trump !== 'none' && trump !== 'all') return <SuitIcon suit={trump} size={size} light={light} />;
   return (
     <span aria-hidden style={{ fontFamily: fontName.head, fontSize: Math.round(size * 0.78), lineHeight: `${size}px`, letterSpacing: 0.5 }}>
-      {trump === 'none' ? 'SA' : 'TA'}
+      {trump === 'none' ? translate('SA') : translate('TA')}
     </span>
   );
 }
 
 export function multiplier(coinche: number): string {
-  return coinche === 2 ? 'Surcoinche ×4' : coinche === 1 ? 'Coinche ×2' : '';
+  return coinche === 2 ? translate('Surcoinche ×4') : coinche === 1 ? translate('Coinche ×2') : '';
 }
 
 export function nameOf(game: GameRecord, seat: number, mySeat: number): string {
-  if (seat === mySeat) return 'You';
-  return game.seats[seat]?.nm ?? 'Player';
+  if (seat === mySeat) return translate('You');
+  return game.seats[seat]?.nm ?? translate('Player');
 }
 
 export function viewerTeam(mySeat: number): Team {
@@ -58,30 +60,30 @@ export function teamColor(team: Team, mySeat: number): string {
 }
 
 export function teamLabel(game: GameRecord, team: Team, mySeat: number): string {
-  if (mySeat >= 0) return team === teamOf(mySeat) ? 'Us' : 'Them';
+  if (mySeat >= 0) return team === teamOf(mySeat) ? translate('Us') : translate('Them');
   const first = team === 0 ? 0 : 1;
-  return `${game.seats[first]?.nm ?? 'Player'} & ${game.seats[partnerOf(first)]?.nm ?? 'Player'}`;
+  return `${game.seats[first]?.nm ?? translate('Player')} & ${game.seats[partnerOf(first)]?.nm ?? translate('Player')}`;
 }
 
 export function teamNames(game: GameRecord, team: Team, mySeat: number): string {
   const seats = [0, 1, 2, 3].filter((seat) => teamOf(seat) === team);
   if (mySeat >= 0 && teamOf(mySeat) === team) {
     const partner = partnerOf(mySeat);
-    return `You and ${game.seats[partner]?.nm ?? 'your partner'}`;
+    return translate('You and {0}', game.seats[partner]?.nm ?? translate('your partner'));
   }
-  return seats.map((seat) => game.seats[seat]?.nm ?? 'Player').join(' and ');
+  return seats.map((seat) => game.seats[seat]?.nm ?? translate('Player')).join(translate(' and '));
 }
 
 export function problemText(problem: Problem, ledCard: number | null, trump: Trump): string {
   const led = ledCard === null ? null : (SUITS[Math.floor(ledCard / 13)] ?? null);
-  if (problem === 'follow' && led) return `You have ${led}, so you must play one`;
-  if (problem === 'ruff' && led) return `You have no ${led}, so you must play a trump`;
+  if (problem === 'follow' && led) return translate('You have {0}, so you must play one', led);
+  if (problem === 'ruff' && led) return translate('You have no {0}, so you must play a trump', led);
   if (problem === 'overtrump') {
-    if (trump === 'all' && led) return `You must play a higher ${SINGULAR[led]} if you can`;
-    return 'You must play a higher trump if you can';
+    if (trump === 'all' && led) return translate('You must play a higher {0} if you can', SINGULAR[led]);
+    return translate('You must play a higher trump if you can');
   }
-  if (problem === 'turn' || problem === 'phase') return 'Wait for your turn';
-  return 'You cannot play this card';
+  if (problem === 'turn' || problem === 'phase') return translate('Wait for your turn');
+  return translate('You cannot play this card');
 }
 
 export function TurnRing({ start, now, seconds, size }: { start: number; now: number; seconds: number; size: number }): React.ReactElement {

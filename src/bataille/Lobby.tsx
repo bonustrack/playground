@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconPlusSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlusSmall';
 import { IconRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconRobot';
@@ -24,11 +25,12 @@ function heroHeight(narrow: boolean, short: boolean, height: number): number {
 }
 
 export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <div
       role="status"
-      aria-label="Loading Bataille corse"
+      aria-label={translate('Loading Bataille corse')}
       style={{
         position: 'absolute',
         inset: 0,
@@ -53,6 +55,7 @@ export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boole
 }
 
 function Hero({ height, narrow, short }: { height: number; narrow: boolean; short: boolean }): React.ReactElement {
+  useLanguage();
   const card = short ? 54 : narrow ? 62 : 86;
   const fan = [
     { card: 46, x: 0, y: 10, r: -18 },
@@ -121,8 +124,8 @@ function Hero({ height, narrow, short }: { height: number; narrow: boolean; shor
           }}
         >
           {short
-            ? 'Spot the double, slap first.'
-            : 'Flip in turn. Spot a double or a sandwich and slap the pile first. Win every card to win.'}
+            ? translate('Spot the double, slap first.')
+            : translate('Flip in turn. Spot a double or a sandwich and slap the pile first. Win every card to win.')}
         </div>
       </div>
     </div>
@@ -130,11 +133,12 @@ function Hero({ height, narrow, short }: { height: number; narrow: boolean; shor
 }
 
 function Tile({ player, onRemove }: { player: LobbyPlayer; onRemove: (() => void) | null }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <div
       role="listitem"
-      aria-label={player.isMe ? `${player.name} (you)` : player.bot ? `${player.name}, ${BOT_PROFILES[player.bot].name} bot` : player.name}
+      aria-label={player.isMe ? translate('{0} (you)', player.name) : player.bot ? translate('{0}, {1} bot', player.name, BOT_PROFILES[player.bot].name) : player.name}
       className="bc-rise"
       style={{
         position: 'relative',
@@ -161,14 +165,14 @@ function Tile({ player, onRemove }: { player: LobbyPlayer; onRemove: (() => void
           textOverflow: 'ellipsis',
         }}
       >
-        {player.isMe ? `${player.name} (you)` : player.name}
+        {player.isMe ? translate('{0} (you)', player.name) : player.name}
       </span>
       {player.bot ? (
         <span
           style={{ marginTop: -8, display: 'flex', alignItems: 'center', gap: 4, fontFamily: fontName.sans, fontSize: 14, color: look.sub }}
         >
           <Glyph icon={IconRobot} size={ICON_SIZE} color={look.sub} />
-          {BOT_PROFILES[player.bot].name} bot
+          {BOT_PROFILES[player.bot].name} {translate('bot')}
         </span>
       ) : null}
       {onRemove ? (
@@ -179,7 +183,7 @@ function Tile({ player, onRemove }: { player: LobbyPlayer; onRemove: (() => void
             color="secondary"
             uniform
             pill
-            accessibility={{ label: `Remove ${player.name}` }}
+            accessibility={{ label: translate('Remove {0}', player.name) }}
             onPress={onRemove}
           >
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={look.sub} />
@@ -250,6 +254,7 @@ function AddTile({
 }
 
 function BotMenu({ disabled, onAdd }: { disabled: boolean; onAdd: (level: BotLevel) => void }): React.ReactElement {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -271,7 +276,7 @@ function BotMenu({ disabled, onAdd }: { disabled: boolean; onAdd: (level: BotLev
   return (
     <div ref={rootRef} style={{ position: 'relative' }}>
       <AddTile
-        label="Add a bot"
+        label={translate('Add a bot')}
         icon={IconRobot}
         disabled={disabled}
         expanded={open}
@@ -282,7 +287,7 @@ function BotMenu({ disabled, onAdd }: { disabled: boolean; onAdd: (level: BotLev
       {open ? (
         <div
           role="menu"
-          aria-label="Add a bot"
+          aria-label={translate('Add a bot')}
           style={{ position: 'absolute', top: '100%', left: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 240 }}
         >
           <DropdownMenu style={FLAT_MENU}>
@@ -320,6 +325,7 @@ export interface LobbyProps {
 }
 
 export function Lobby(props: LobbyProps): React.ReactElement {
+  useLanguage();
   const { players, watchers, joined, canStart, settings, width, height } = props;
   const look = useLook();
   const narrow = width < 600;
@@ -327,21 +333,21 @@ export function Lobby(props: LobbyProps): React.ReactElement {
   const full = players.length >= MAX_PLAYERS;
   const humans = players.filter((player) => player.bot === 0).length;
   const hint = !joined
-    ? 'Join to play, or just watch.'
+    ? translate('Join to play, or just watch.')
     : players.length < MIN_PLAYERS
-      ? 'Waiting for one more player. Add a bot to play now.'
-      : `${players.length} players in. Anyone can start.`;
+      ? translate('Waiting for one more player. Add a bot to play now.')
+      : translate('{0} players in. Anyone can start.', players.length);
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ height: TOP_BAND, flex: 'none' }} />
       <div className="bc-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: narrow ? '0 12px 20px' : '0 20px 24px' }}>
         <div style={{ maxWidth: 980, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: narrow || short ? 18 : 24 }}>
           <Hero height={heroHeight(narrow, short, height)} narrow={narrow} short={short} />
-          <section aria-label="Players" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <section aria-label={translate('Players')} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Players</span>
+              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Players')}</span>
               <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                {players.length} of {MAX_PLAYERS}
+                {players.length} {translate('of')} {MAX_PLAYERS}
               </span>
             </div>
             <div
@@ -361,7 +367,7 @@ export function Lobby(props: LobbyProps): React.ReactElement {
                   }
                 />
               ))}
-              {joined ? null : <AddTile label="Join" icon={IconPlusSmall} disabled={full} onPress={props.onJoin} />}
+              {joined ? null : <AddTile label={translate('Join')} icon={IconPlusSmall} disabled={full} onPress={props.onJoin} />}
               {joined && !full ? <BotMenu disabled={full} onAdd={props.onAddBot} /> : null}
             </div>
             {watchers.length > 0 ? (
@@ -377,22 +383,22 @@ export function Lobby(props: LobbyProps): React.ReactElement {
                   ))}
                 </div>
                 <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                  {watchers.length === 1 ? `${watchers[0]?.name ?? ''} is watching` : `${watchers.length} people are watching`}
+                  {watchers.length === 1 ? translate('{0} is watching', watchers[0]?.name ?? '') : translate('{0} people are watching', watchers.length)}
                 </span>
               </div>
             ) : null}
           </section>
-          <section aria-label="Table rules" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <section aria-label={translate('Table rules')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 20, color: look.text }}>Table rules</span>
+              <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Table rules')}</span>
               {joined ? (
                 <Button
                   size="sm"
                   variant="soft"
                   color="secondary"
                   pill
-                  label="Change"
-                  accessibility={{ label: 'Change the table rules' }}
+                  label={translate('Change')}
+                  accessibility={{ label: translate('Change the table rules') }}
                   onPress={props.onSettings}
                 />
               ) : null}
@@ -403,8 +409,7 @@ export function Lobby(props: LobbyProps): React.ReactElement {
               ))}
             </div>
             <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: 1.4, color: look.sub }}>
-              An ace gives the next player 4 tries to play an honour, a king 3, a queen 2 and a jack 1. Fail, and whoever laid the honour
-              takes the pile.
+              {translate('An ace gives the next player 4 tries to play an honour, a king 3, a queen 2 and a jack 1. Fail, and whoever laid the honour takes the pile.')}
             </span>
           </section>
         </div>
@@ -441,22 +446,22 @@ export function Lobby(props: LobbyProps): React.ReactElement {
               variant="ghost"
               color="secondary"
               pill
-              label="Leave"
-              accessibility={{ label: 'Leave the game' }}
+              label={translate('Leave')}
+              accessibility={{ label: translate('Leave the game') }}
               onPress={props.onLeave}
             />
             <Button
               size="lg"
               variant="primary"
               pill
-              label="Start game"
-              accessibility={{ label: 'Start the game' }}
+              label={translate('Start game')}
+              accessibility={{ label: translate('Start the game') }}
               disabled={!canStart || humans < 1}
               onPress={props.onStart}
             />
           </>
         ) : (
-          <Button size="lg" variant="primary" pill label="Join the game" disabled={full} onPress={props.onJoin} />
+          <Button size="lg" variant="primary" pill label={translate('Join the game')} disabled={full} onPress={props.onJoin} />
         )}
       </footer>
     </div>

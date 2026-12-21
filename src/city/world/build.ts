@@ -1,3 +1,4 @@
+import { translate } from '../../language';
 import { LOD, Mesh, Object3D, type Scene, type Vector3, type WebGLRenderer } from 'three';
 import type { Owned } from '../../race/visuals';
 import { addHarbor } from '../render/environment';
@@ -50,7 +51,7 @@ export async function buildMap(
     }
   }
   addHarbor(owned, scene, depot.sky, depot.relief, depot.surface, depot.reflections);
-  progress(0.69, 'Preparing the harbor');
+  progress(0.69, translate('Preparing the harbor'));
   if (small || !pipeline || signal.aborted) return;
   let pending: AbortController | undefined;
   let requested = initial;

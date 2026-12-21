@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconHistory } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconHistory';
@@ -132,19 +133,19 @@ const lower = (text: string): string => `${text.charAt(0).toLowerCase()}${text.s
 
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+  return translate('{0} and {1}', names.slice(0, -1).join(', '), names.at(-1) ?? '');
 }
 
 function configNotice(before: TableConfig, after: TableConfig): string | null {
   const parts: string[] = [];
   if (before.sb !== after.sb || before.bb !== after.bb) parts.push(`blinds ${formatChips(after.sb)}/${formatChips(after.bb)}`);
-  if (before.ante !== after.ante) parts.push(after.ante > 0 ? `ante ${formatChips(after.ante)}` : 'no ante');
-  if (before.buyIn !== after.buyIn) parts.push(`buy-in ${after.buyIn} big blinds`);
-  if (before.timer !== after.timer) parts.push(`${after.timer} seconds to act`);
-  if (before.bank !== after.bank) parts.push(after.bank > 0 ? `${after.bank} second time bank` : 'no time bank');
-  if (before.rise !== after.rise) parts.push(after.rise > 0 ? `blinds go up every ${after.rise} minutes` : 'blinds stay the same');
+  if (before.ante !== after.ante) parts.push(after.ante > 0 ? `ante ${formatChips(after.ante)}` : translate('no ante'));
+  if (before.buyIn !== after.buyIn) parts.push(translate('buy-in {0} big blinds', after.buyIn));
+  if (before.timer !== after.timer) parts.push(translate('{0} seconds to act', after.timer));
+  if (before.bank !== after.bank) parts.push(after.bank > 0 ? translate('{0} second time bank', after.bank) : translate('no time bank'));
+  if (before.rise !== after.rise) parts.push(after.rise > 0 ? translate('blinds go up every {0} minutes', after.rise) : translate('blinds stay the same'));
   if (parts.length === 0) return null;
-  return `${after.by || 'Someone'} changed the table: ${parts.join(', ')}. This starts with the next hand.`;
+  return translate('{0} changed the table: {1}. This starts with the next hand.', after.by || translate('Someone'), parts.join(', '));
 }
 
 function IconButton({ label, icon, onPress, active = false }: { label: string; icon: React.ComponentProps<typeof Glyph>['icon']; onPress: () => void; active?: boolean }): React.ReactElement {
@@ -179,6 +180,7 @@ interface SceneProps {
 }
 
 function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableLoaded, onSit }: SceneProps): React.ReactElement {
+  useLanguage();
   const { view, game, mySeat, board, shown, clock, now, stage } = table;
   const [botMenu, setBotMenu] = useState<number | null>(null);
   const closeBotMenu = useCallback((): void => {
@@ -234,7 +236,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
   if (botMenu !== null && !menuSeat && mySeat === null) {
     botMenuView = (
       <BotMenu
-        label={`Add a bot at seat ${botMenu + 1}`}
+        label={translate('Add a bot at seat {0}', botMenu + 1)}
         style={botMenuAt(menuAt, (layout.avatar + 8) / 2, 3, layout.width, layout.height)}
         onPick={(level) => {
           table.addBot(level, botMenu);
@@ -245,9 +247,9 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
   } else if (botMenu !== null && menuSeat?.lv) {
     botMenuView = (
       <BotMenu
-        label={`${menuSeat.nm} level`}
+        label={translate('{0} level', menuSeat.nm)}
         current={menuSeat.lv}
-        removeLabel={menuSeat.out ? `${menuSeat.nm} leaves after this hand` : `Remove ${menuSeat.nm}`}
+        removeLabel={menuSeat.out ? translate('{0} leaves after this hand', menuSeat.nm) : translate('Remove {0}', menuSeat.nm)}
         style={botMenuAt(menuAt, layout.avatar / 2 + layout.plate.height / 2, 5, layout.width, layout.height)}
         onPick={(level) => {
           table.setBotLevel(botMenu, level);
@@ -297,7 +299,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
         <>
           <div
             role="group"
-            aria-label={board.some((card) => card !== null) ? 'Community cards' : 'Community cards, none dealt yet'}
+            aria-label={board.some((card) => card !== null) ? translate('Community cards') : translate('Community cards, none dealt yet')}
             style={{
               position: 'absolute',
               left: layout.board.x,
@@ -378,7 +380,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
           {potTotal > 0 && !done ? (
             <div
               role="group"
-              aria-label={pots.length > 1 ? pots.map((pot, index) => `${index === 0 ? 'Main pot' : `Side pot ${index}`} ${formatChips(pot.amount)}`).join(', ') : `Pot ${formatChips(potTotal)}`}
+              aria-label={pots.length > 1 ? pots.map((pot, index) => `${index === 0 ? translate('Main pot') : translate('Side pot {0}', index)} ${formatChips(pot.amount)}`).join(', ') : translate('Pot {0}', formatChips(potTotal))}
               style={{
                 position: 'absolute',
                 left: layout.pot.x,
@@ -405,7 +407,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {pots.length > 1 ? `${index === 0 ? 'Main' : `Side ${index}`} ${formatChips(pot.amount)}` : `Pot ${formatChips(pot.amount)}`}
+                    {pots.length > 1 ? `${index === 0 ? translate('Main') : translate('Side {0}', index)} ${formatChips(pot.amount)}` : translate('Pot {0}', formatChips(pot.amount))}
                   </span>
                 </div>
               ))}
@@ -455,12 +457,12 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                 .map((player) => {
                   const at = pointFor(layout.bets, player.seat);
                   const from = pointFor(layout.seats, player.seat);
-                  const name = hand?.seats.find((snap) => snap.s === player.seat)?.nm ?? 'Player';
+                  const name = hand?.seats.find((snap) => snap.s === player.seat)?.nm ?? translate('Player');
                   return (
                     <div
                       key={`bet-${player.seat}-${game.street}-${player.bet}`}
                       role="img"
-                      aria-label={`${player.seat === mySeat ? 'Your' : `${name}'s`} bet ${formatChips(player.bet)}`}
+                      aria-label={translate('{0} bet {1}', player.seat === mySeat ? translate('Your') : `${name}'s`, formatChips(player.bet))}
                       style={{ position: 'absolute', left: at.x, top: at.y, transform: 'translate(-50%, -50%)', zIndex: 4, pointerEvents: 'none' }}
                     >
                       <div className="pk-deal-in" style={offset(from, at)}>
@@ -503,7 +505,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                   key={seat}
                   type="button"
                   className="pk-sit"
-                  aria-label={`Sit at seat ${seat + 1}`}
+                  aria-label={translate('Sit at seat {0}', seat + 1)}
                   onClick={() => {
                     onSit(seat);
                   }}
@@ -531,7 +533,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                   <span aria-hidden style={{ fontSize: layout.avatar <= 32 ? 16 : layout.small ? 20 : 24, lineHeight: layout.avatar <= 32 ? '14px' : layout.small ? '20px' : '24px', fontFamily: fontName.sans }}>
                     +
                   </span>
-                  Sit
+                  {translate('Sit')}
                 </button>
               );
             }
@@ -566,7 +568,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                 inHand={inHand}
                 folded={player?.folded ?? false}
                 allIn={(player?.allIn ?? false) && !done}
-                labelText={done && winAmount > 0 ? (result?.uncontested ? 'Wins' : 'Winner') : (label?.text ?? null)}
+                labelText={done && winAmount > 0 ? (result?.uncontested ? translate('Wins') : translate('Winner')) : (label?.text ?? null)}
                 labelTone={done && winAmount > 0 ? 'win' : (label?.tone ?? 'neutral')}
                 turn={turn}
                 clock={game?.toAct === seat ? clock : null}
@@ -598,7 +600,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                   type="button"
                   data-bot-trigger
                   className="pk-sit"
-                  aria-label={`Add a bot at seat ${seat + 1}`}
+                  aria-label={translate('Add a bot at seat {0}', seat + 1)}
                   aria-haspopup="menu"
                   aria-expanded={botMenu === seat}
                   onClick={() => {
@@ -631,7 +633,7 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
                 key={seat}
                 type="button"
                 data-bot-trigger
-                aria-label={`${stored.nm}, ${BOT_LEVEL_NAMES[stored.lv].toLowerCase()} bot. Change level or remove`}
+                aria-label={translate('{0}, {1} bot. Change level or remove', stored.nm, BOT_LEVEL_NAMES[stored.lv].toLowerCase())}
                 aria-haspopup="menu"
                 aria-expanded={botMenu === seat}
                 onClick={() => {
@@ -664,59 +666,60 @@ function Scene({ table, layout, slots, fourColor, chances, tableLoaded, onTableL
 function statusText(table: PokerTable, seatedCount: number, viewerSeated: boolean): string | null {
   const { stage, game, view, shuffleProgress, startsAt, now, doneAt, waiting } = table;
   const nameOf = (seat: number | null): string =>
-    seat === null ? '' : (view.seats[seat]?.nm ?? view.hand?.seats.find((snap) => snap.s === seat)?.nm ?? 'a player');
+    seat === null ? '' : (view.seats[seat]?.nm ?? view.hand?.seats.find((snap) => snap.s === seat)?.nm ?? translate('a player'));
   const showingResult = stage === 'done' && doneAt !== null && now - doneAt < RESULT_SHOWN_MS;
   const humans = view.seats.filter((record, seat) => record && record.lv === undefined && table.present(seat)).length;
   if (stage === 'idle' || (stage === 'done' && startsAt === null && !showingResult)) {
-    if (seatedCount === 0) return 'Pick a seat to start a game';
-    if (humans === 0) return 'The bots are waiting for a player. Take a seat to play';
-    if (seatedCount === 1) return viewerSeated ? 'Waiting for one more player to sit down' : 'One player is waiting. Take a seat to play';
-    if (startsAt !== null) return `Next hand in ${Math.max(1, Math.ceil((startsAt - now) / 1000))}`;
+    if (seatedCount === 0) return translate('Pick a seat to start a game');
+    if (humans === 0) return translate('The bots are waiting for a player. Take a seat to play');
+    if (seatedCount === 1) return viewerSeated ? translate('Waiting for one more player to sit down') : translate('One player is waiting. Take a seat to play');
+    if (startsAt !== null) return translate('Next hand in {0}', Math.max(1, Math.ceil((startsAt - now) / 1000)));
     const busted = view.seats.filter((record, seat) => record && table.stackOf(seat) <= 0).length;
     const away = view.seats.filter((record, seat) => record && (!table.present(seat) || record.out)).length;
-    if (busted > 0) return 'Waiting for a second player, someone can rebuy or take a seat';
-    return away > 0 ? 'Waiting for a second player, the others are away or sitting out' : 'Waiting for a second player';
+    if (busted > 0) return translate('Waiting for a second player, someone can rebuy or take a seat');
+    return away > 0 ? translate('Waiting for a second player, the others are away or sitting out') : translate('Waiting for a second player');
   }
   if (waiting && waiting.seat !== table.mySeat && (waiting.away || now - waiting.since > SLOW_WAIT_MS)) {
     const seconds = Math.max(0, Math.ceil((waiting.at - now) / 1000));
-    const outcome = waiting.outcome === 'fold' ? 'folds' : waiting.outcome === 'muck' ? 'cards mucked' : 'hand cancels';
-    const who = table.isBot(waiting.seat) ? 'the player running the bots' : nameOf(waiting.seat);
-    return waiting.away ? `Waiting for ${who}, away · ${outcome} in ${seconds}s` : `Waiting for ${who}`;
+    const outcome = waiting.outcome === 'fold' ? 'folds' : waiting.outcome === 'muck' ? translate('cards mucked') : translate('hand cancels');
+    const who = table.isBot(waiting.seat) ? translate('the player running the bots') : nameOf(waiting.seat);
+    return waiting.away ? translate('Waiting for {0}, away · {1} in {2}s', who, outcome, seconds) : translate('Waiting for {0}', who);
   }
   if (stage === 'shuffling') {
     const turn = shuffleProgress.waiting;
-    return turn !== null && turn === table.mySeat ? 'Locking and shuffling the deck' : `Shuffling the locked deck${turn !== null ? `, ${nameOf(turn)}'s turn` : ''}`;
+    return turn !== null && turn === table.mySeat ? translate('Locking and shuffling the deck') : translate('Shuffling the locked deck{0}', turn !== null ? translate(", {0}'s turn", nameOf(turn)) : '');
   }
-  if (stage === 'dealing') return 'Dealing';
+  if (stage === 'dealing') return translate('Dealing');
   if (stage === 'done' && game?.phase === 'aborted') {
-    if (view.abort === 'card') return 'A card could not be unlocked, so the hand was cancelled and every chip went back';
+    if (view.abort === 'card') return translate('A card could not be unlocked, so the hand was cancelled and every chip went back');
     const who = view.abortSeat !== null ? nameOf(view.abortSeat) : view.hand?.seats.find((snap) => snap.pid === view.abortedBy)?.nm;
     if (view.abortSeat !== null && table.isBot(view.abortSeat)) {
       return view.abort === 'stuck'
-        ? 'The device running the bots stopped responding, so the hand was cancelled and every chip went back'
-        : 'The player running the bots left, so the hand was cancelled and every chip went back';
+        ? translate('The device running the bots stopped responding, so the hand was cancelled and every chip went back')
+        : translate('The player running the bots left, so the hand was cancelled and every chip went back');
     }
-    if (view.abort === 'stuck') return `${who ?? 'A player'}'s device stopped responding, so the hand was cancelled and every chip went back`;
-    return `${who ?? 'A player'} left mid-hand, so the hand was cancelled and every chip went back`;
+    if (view.abort === 'stuck') return translate("{0}'s device stopped responding, so the hand was cancelled and every chip went back", who ?? translate('A player'));
+    return translate('{0} left mid-hand, so the hand was cancelled and every chip went back', who ?? translate('A player'));
   }
   if (stage === 'done' && game?.result) {
     const notes = new Map(game.result.pots.map((pot) => [pot.winners.join(), pot.note]));
     return potLines(game.result.pots, game.result.uncontested)
       .filter((line) => !line.returned || !game.result?.uncontested)
       .map((line) => {
-        const names = line.winners.map((seat) => (seat === table.mySeat ? 'You' : nameOf(seat)));
-        if (line.returned) return `${formatChips(line.amount)} not called went back to ${names[0] === 'You' ? 'you' : joinNames(names)}`;
-        const who = names.length > 1 ? `${joinNames(names)} split ${formatChips(line.amount)}` : `${names[0] ?? ''} ${names[0] === 'You' ? 'win' : 'wins'} ${formatChips(line.amount)}`;
+        const names = line.winners.map((seat) => (seat === table.mySeat ? translate('You') : nameOf(seat)));
+        if (line.returned) return translate('{0} not called went back to {1}', formatChips(line.amount), line.winners[0] === table.mySeat ? translate('you') : joinNames(names));
+        const who = names.length > 1 ? translate('{0} split {1}', joinNames(names), formatChips(line.amount)) : `${names[0] ?? ''} ${line.winners[0] === table.mySeat ? translate('win') : translate('wins')} ${formatChips(line.amount)}`;
         const note = notes.get(line.winners.join()) ?? '';
-        return line.hand ? `${who} with ${handPhrase(line.hand)}${note ? `, ${lower(note)}` : ''}` : who;
+        return line.hand ? translate('{0} with {1}{2}', who, handPhrase(line.hand), note ? `, ${lower(note)}` : '') : who;
       })
       .join('  ·  ');
   }
-  if (game?.phase === 'showdown') return game.runout ? 'All in. Running the board' : 'Showdown';
+  if (game?.phase === 'showdown') return game.runout ? translate('All in. Running the board') : translate('Showdown');
   return null;
 }
 
 export default function Poker(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const { compact, scheme } = props;
   const palette = useKitPalette();
   const table = usePokerTable(props);
@@ -933,7 +936,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
 
   const status = layout.mode === 'short' && seatChances.size > 0 ? null : statusText(table, seatedCount, mySeat !== null);
   const botNote = view.seats.some((record) => record?.lv)
-    ? " Bots are played by one player's browser, and the next player keeps a copy to take over, so those two could see the bots' cards."
+    ? translate(" Bots are played by one player's browser, and the next player keeps a copy to take over, so those two could see the bots' cards.")
     : '';
   const blinds = blindsFor(view.cfg, table.now);
   const unseatedPrompt = mySeat === null && seatedCount < SEAT_COUNT;
@@ -945,9 +948,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
   const bestSeats = freeSeats.filter((seat) => spacing(seat) === widest);
   const firstFree = bestSeats[(table.now >> 10) % Math.max(1, bestSeats.length)] ?? freeSeats[0] ?? null;
   const liveHand = inHand && me !== null && !me.folded && !done && !table.iLeftHand;
-  const blindsText = `Blinds ${formatChips(hand?.sb ?? blinds.sb)}/${formatChips(hand?.bb ?? blinds.bb)}${hand ? ` · Hand ${hand.n}` : ''}${
-    blinds.nextAt !== null ? ` · Up in ${Math.max(1, Math.ceil((blinds.nextAt - table.now) / 60_000))} min` : ''
-  }`;
+  const blindsText = translate('Blinds {0}/{1}{2}{3}', formatChips(hand?.sb ?? blinds.sb), formatChips(hand?.bb ?? blinds.bb), hand ? translate(' · Hand {0}', hand.n) : '', blinds.nextAt !== null ? translate(' · Up in {0} min', Math.max(1, Math.ceil((blinds.nextAt - table.now) / 60_000))) : '');
 
   const heroCards = inHand && me !== null && !me.folded && (stage === 'dealing' || stage === 'playing' || done);
   const heroWinning = (card: number | undefined): boolean =>
@@ -970,7 +971,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
       />
     );
   } else if (table.iLeftHand) {
-    controls = <PromptCard text="You stepped away, so this hand folds. You are back in from the next hand." column={column} />;
+    controls = <PromptCard text={translate('You stepped away, so this hand folds. You are back in from the next hand.')} column={column} />;
   } else if (liveHand && me && !me.allIn && stage === 'playing' && game?.phase === 'betting' && handSeat !== null) {
     controls = (
       <PreActions
@@ -983,12 +984,12 @@ export default function Poker(props: ActivityProps): React.ReactElement {
       />
     );
   } else if (mySeat !== null && view.seats[mySeat]?.out) {
-    controls = <PromptCard text="You are sitting out" action="I'm back" onPress={() => table.setSittingOut(false)} column={column} />;
+    controls = <PromptCard text={translate('You are sitting out')} action={translate("I'm back")} onPress={() => table.setSittingOut(false)} column={column} />;
   } else if (mySeat !== null && myStack <= 0 && (done || !inHand)) {
     controls = (
       <PromptCard
-        text="You are out of chips"
-        action={`Rebuy ${formatChips(view.cfg.buyIn * bigBlind)}`}
+        text={translate('You are out of chips')}
+        action={translate('Rebuy {0}', formatChips(view.cfg.buyIn * bigBlind))}
         onPress={() => setBuyIn({ topUp: true })}
         column={column}
       />
@@ -997,29 +998,29 @@ export default function Poker(props: ActivityProps): React.ReactElement {
     const won = handSeat !== null && (game?.result?.net[handSeat] ?? 0) > 0;
     controls = (
       <PromptCard
-        text={won && game?.result?.uncontested ? 'Everyone folded. Want to show your cards?' : 'Want to show your cards?'}
-        action="Show cards"
+        text={won && game?.result?.uncontested ? translate('Everyone folded. Want to show your cards?') : translate('Want to show your cards?')}
+        action={translate('Show cards')}
         onPress={table.showCards}
         column={column}
       />
     );
   } else if (mySeat !== null && hand && !inHand && !done && myStack > 0) {
-    controls = <PromptCard text="You are in from the next hand" column={column} />;
+    controls = <PromptCard text={translate('You are in from the next hand')} column={column} />;
   } else if (mySeat !== null && table.startsAt === null && (!hand || done) && freeSeats.length > 0 && ready) {
     controls = (
       <PromptCard
-        text={seatedCount <= 1 ? 'Nobody else is here yet. Play against bots, or wait for friends.' : 'Add a bot to fill a seat.'}
+        text={seatedCount <= 1 ? translate('Nobody else is here yet. Play against bots, or wait for friends.') : translate('Add a bot to fill a seat.')}
         extra={<AddBotButton onPick={(level) => table.addBot(level)} />}
         column={column}
       />
     );
   } else if (mySeat === null && seatedCount >= SEAT_COUNT && ready) {
-    controls = <PromptCard text="The table is full, you are watching" column={column} />;
+    controls = <PromptCard text={translate('The table is full, you are watching')} column={column} />;
   } else if (unseatedPrompt && ready && firstFree !== null) {
     controls = (
       <PromptCard
-        text={seatedCount === 0 ? 'Start a table for the people in this call' : 'Join the game, or keep watching'}
-        action="Take a seat"
+        text={seatedCount === 0 ? translate('Start a table for the people in this call') : translate('Join the game, or keep watching')}
+        action={translate('Take a seat')}
         onPress={() => setBuyIn({ seat: firstFree })}
         column={column}
       />
@@ -1056,7 +1057,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
           {tableLoaded && heroCards && hand ? (
             <div
               role="group"
-              aria-label={myHole ? 'Your cards' : 'Your cards, still locked'}
+              aria-label={myHole ? translate('Your cards') : translate('Your cards, still locked')}
               style={{
                 position: 'absolute',
                 left: layout.heroCards.x,
@@ -1083,7 +1084,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                       fourColor={fourColor}
                       highlight={heroWinning(myHole?.[index])}
                       dim={done && game?.phase === 'complete' && !game.result?.uncontested && myHole !== null && !heroWinning(myHole[index])}
-                      label="Your card, still locked"
+                      label={translate('Your card, still locked')}
                     />
                   </div>
                 </div>
@@ -1123,7 +1124,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
               </div>
               {heroChance !== undefined ? (
                 <div style={layout.mode === 'short' ? undefined : { position: 'absolute', left: '50%', bottom: '100%', marginBottom: 5, transform: 'translateX(-50%)' }}>
-                  <WinChance chance={heroChance} words size={layout.small ? 13 : 14} label="Your hand" tag="hero" />
+                  <WinChance chance={heroChance} words size={layout.small ? 13 : 14} label={translate('Your hand')} tag="hero" />
                 </div>
               ) : null}
             </div>
@@ -1236,10 +1237,10 @@ export default function Poker(props: ActivityProps): React.ReactElement {
 
           {tableLoaded && layout.pill ? (
             <div style={{ position: 'absolute', left: 16, bottom: 16, zIndex: 20 }}>
-              <HoverTip label={`Every player's device locks and shuffles the deck, so nobody can see other hands or the next cards.${botNote}`} placement="above">
+              <HoverTip label={translate("Every player's device locks and shuffles the deck, so nobody can see other hands or the next cards.{0}", botNote)} placement="above">
                 <div
                   role="note"
-                  aria-label={`Locked deck: every player's device locks and shuffles the deck, so nobody can see other hands or the next cards.${botNote}`}
+                  aria-label={translate("Locked deck: every player's device locks and shuffles the deck, so nobody can see other hands or the next cards.{0}", botNote)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1254,7 +1255,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                   }}
                 >
                   <Glyph icon={IconLock} size={ICON_SIZE} color={palette.sub} />
-                  <span>Locked deck</span>
+                  <span>{translate('Locked deck')}</span>
                 </div>
               </HoverTip>
             </div>
@@ -1271,11 +1272,11 @@ export default function Poker(props: ActivityProps): React.ReactElement {
               zIndex: 20,
             }}
           >
-            {!tight ? <IconButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} /> : null}
-            <IconButton label="Hand history" icon={IconHistory} active={sheet === 'history'} onPress={() => setSheet(sheet === 'history' ? null : 'history')} />
+            {!tight ? <IconButton label={muted ? translate('Turn sounds on') : translate('Mute sounds')} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} /> : null}
+            <IconButton label={translate('Hand history')} icon={IconHistory} active={sheet === 'history'} onPress={() => setSheet(sheet === 'history' ? null : 'history')} />
             {!tight ? (
               <IconButton
-                label="Table settings"
+                label={translate('Table settings')}
                 icon={IconSettingsSliderThree}
                 active={sheet === 'settings'}
                 onPress={() => setSheet(sheet === 'settings' ? null : 'settings')}
@@ -1283,23 +1284,23 @@ export default function Poker(props: ActivityProps): React.ReactElement {
             ) : null}
             {mySeat !== null || tight ? (
               <div ref={menuRef} style={{ position: 'relative' }}>
-                <IconButton label="Poker menu" icon={IconDotGrid1x3Horizontal} active={sheet === 'menu'} onPress={() => setSheet(sheet === 'menu' ? null : 'menu')} />
+                <IconButton label={translate('Poker menu')} icon={IconDotGrid1x3Horizontal} active={sheet === 'menu'} onPress={() => setSheet(sheet === 'menu' ? null : 'menu')} />
                 {sheet === 'menu' ? (
-                  <div role="menu" aria-label="Poker menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 30, display: 'flex', minWidth: 220 }}>
+                  <div role="menu" aria-label={translate('Poker menu')} style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 30, display: 'flex', minWidth: 220 }}>
                     <DropdownMenu style={FLAT_MENU}>
                       {tight ? (
                         <DropdownMenuItem
-                          label={muted ? 'Turn sounds on' : 'Mute sounds'}
+                          label={muted ? translate('Turn sounds on') : translate('Mute sounds')}
                           onPress={() => {
                             toggleMute();
                             setSheet(null);
                           }}
                         />
                       ) : null}
-                      {tight ? <DropdownMenuItem label={`Table settings · ${blindsText}`} onPress={() => setSheet('settings')} /> : null}
+                      {tight ? <DropdownMenuItem label={translate('Table settings · {0}', blindsText)} onPress={() => setSheet('settings')} /> : null}
                       {mySeat !== null ? (
                         <DropdownMenuItem
-                          label={view.seats[mySeat]?.out ? "I'm back" : 'Sit out next hand'}
+                          label={view.seats[mySeat]?.out ? translate("I'm back") : translate('Sit out next hand')}
                           onPress={() => {
                             table.setSittingOut(!view.seats[mySeat]?.out);
                             setSheet(null);
@@ -1308,7 +1309,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                       ) : null}
                       {freeSeats.length > 0 && (mySeat !== null || tight) ? (
                         <DropdownMenuItem
-                          label="Add a bot"
+                          label={translate('Add a bot')}
                           iconName={IconCuteRobot}
                           onPress={() => {
                             setSheet('bots');
@@ -1317,7 +1318,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                       ) : null}
                       {mySeat !== null ? (
                         <DropdownMenuItem
-                          label="Add chips"
+                          label={translate('Add chips')}
                           onPress={() => {
                             setBuyIn({ topUp: true });
                             setSheet(null);
@@ -1326,7 +1327,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                       ) : null}
                       {mySeat !== null ? (
                         <DropdownMenuItem
-                          label="Leave the table"
+                          label={translate('Leave the table')}
                           onPress={() => {
                             if (liveHand) setSheet('leave');
                             else {
@@ -1341,7 +1342,7 @@ export default function Poker(props: ActivityProps): React.ReactElement {
                 ) : null}
                 {sheet === 'bots' ? (
                   <BotMenu
-                    label="Pick a bot level"
+                    label={translate('Pick a bot level')}
                     style={{ top: '100%', right: 0, marginTop: 8, width: BOT_MENU_WIDTH }}
                     onPick={(level) => {
                       table.addBot(level);
@@ -1430,17 +1431,17 @@ export default function Poker(props: ActivityProps): React.ReactElement {
           ) : null}
           {sheet === 'leave' ? (
             <ConfirmSheet
-              title="Leave the table?"
-              text="Your hand will be folded and your seat opens up for someone else."
-              action="Leave"
+              title={translate('Leave the table?')}
+              text={translate('Your hand will be folded and your seat opens up for someone else.')}
+              action={translate('Leave')}
               onConfirm={table.leave}
               onClose={() => setSheet(null)}
             />
           ) : null}
           {buyIn ? (
             <BuyInSheet
-              title={'seat' in buyIn ? `Take seat ${buyIn.seat + 1}` : myStack > 0 ? 'Add chips' : 'Rebuy'}
-              action={'seat' in buyIn ? 'Sit down' : myStack > 0 ? 'Add chips' : 'Rebuy'}
+              title={'seat' in buyIn ? translate('Take seat {0}', buyIn.seat + 1) : myStack > 0 ? translate('Add chips') : translate('Rebuy')}
+              action={'seat' in buyIn ? translate('Sit down') : myStack > 0 ? translate('Add chips') : translate('Rebuy')}
               bigBlind={bigBlind}
               min={'seat' in buyIn ? bigBlind * 20 : bigBlind}
               max={'seat' in buyIn ? bigBlind * 250 : Math.max(bigBlind, bigBlind * 250 - myStack)}

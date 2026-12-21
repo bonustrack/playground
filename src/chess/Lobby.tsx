@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconClock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClock';
 import { IconFire1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconFire1';
 import { IconInfinity } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconInfinity';
@@ -71,21 +72,22 @@ function KingIcon({ color }: { color: SeekColor }): React.ReactElement {
 }
 
 function colorLabel(color: SeekColor): string {
-  return color === 'r' ? 'Random' : sideName(color);
+  return color === 'r' ? translate('Random') : sideName(color);
 }
 
 function TimeControlPicker({ value, onChange }: { value: number; onChange: (index: number) => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const categories = ['Bullet', 'Blitz', 'Rapid', 'Unlimited'] as const;
   return (
-    <div role="radiogroup" aria-label="Time control" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div role="radiogroup" aria-label={translate('Time control')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {categories.map((category) => {
         const options = TIME_CONTROLS.map((tc, index) => ({ tc, index })).filter((option) => tcCategory(option.tc) === category);
         return (
           <div key={category} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: palette.sub }}>
               <Glyph icon={CATEGORY_ICON[category]} size={ICON_SIZE} color={palette.sub} />
-              <span style={{ fontFamily: fontName.sans, fontSize: 13 }}>{category === 'Unlimited' ? 'Casual' : category}</span>
+              <span style={{ fontFamily: fontName.sans, fontSize: 13 }}>{category === 'Unlimited' ? translate('Casual') : translate(category)}</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
               {options.map((option) => {
@@ -153,11 +155,12 @@ function PersonRow({
 }
 
 function seekSummary(seek: SeekRecord, forMe: boolean): string {
-  const color = seek.side === 'r' ? 'random colors' : forMe ? `you play ${sideName(seek.side === 'w' ? 'b' : 'w').toLowerCase()}` : `${seek.name} plays ${sideName(seek.side).toLowerCase()}`;
+  const color = seek.side === 'r' ? translate('random colors') : forMe ? translate('you play {0}', sideName(seek.side === 'w' ? 'b' : 'w').toLowerCase()) : translate('{0} plays {1}', seek.name, sideName(seek.side).toLowerCase());
   return `${tcLabel(seek.tc)} · ${color}`;
 }
 
 export function Challenges({ controller, onOpenGame }: { controller: ChessController; onOpenGame: (gid: string) => void }): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   if (controller.incoming.length === 0) return null;
   return (
@@ -166,7 +169,7 @@ export function Challenges({ controller, onOpenGame }: { controller: ChessContro
         <div key={seek.id} className="pg-chess-rise" style={{ borderRadius: 14, padding: 6, backgroundColor: withAlpha('#1f9d57', 0.1) }}>
           <PersonRow
             person={seek}
-            status={`Challenges you · ${seekSummary(seek, true)}`}
+            status={translate('Challenges you · {0}', seekSummary(seek, true))}
             action={
               <>
                 <Button
@@ -174,7 +177,7 @@ export function Challenges({ controller, onOpenGame }: { controller: ChessContro
                   variant="ghost"
                   color="secondary"
                   pill
-                  label="Decline"
+                  label={translate('Decline')}
                   onPress={() => {
                     controller.declineSeek(seek);
                   }}
@@ -183,7 +186,7 @@ export function Challenges({ controller, onOpenGame }: { controller: ChessContro
                   size="sm"
                   variant="primary"
                   pill
-                  label="Accept"
+                  label={translate('Accept')}
                   onPress={() => {
                     onOpenGame(controller.acceptSeek(seek));
                   }}
@@ -199,13 +202,14 @@ export function Challenges({ controller, onOpenGame }: { controller: ChessContro
 }
 
 export function IncomingCard({ controller, onOpenGame }: { controller: ChessController; onOpenGame: (gid: string) => void }): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   const seek = controller.incoming[0];
   if (!seek) return null;
   return (
     <div
       role="alertdialog"
-      aria-label={`${seek.name} challenges you`}
+      aria-label={translate('{0} challenges you', seek.name)}
       className="pg-chess-rise"
       style={{
         display: 'flex',
@@ -220,7 +224,7 @@ export function IncomingCard({ controller, onOpenGame }: { controller: ChessCont
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <PersonAvatar name={seek.name} color={seek.color} avatar={seek.avatar} kind="person" size={32} />
         <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link }}>{seek.name} challenges you</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 16, color: palette.link }}>{seek.name} {translate('challenges you')}</span>
           <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{seekSummary(seek, true)}</span>
         </div>
       </div>
@@ -231,7 +235,7 @@ export function IncomingCard({ controller, onOpenGame }: { controller: ChessCont
           color="secondary"
           pill
           block
-          label="Decline"
+          label={translate('Decline')}
           onPress={() => {
             controller.declineSeek(seek);
           }}
@@ -241,7 +245,7 @@ export function IncomingCard({ controller, onOpenGame }: { controller: ChessCont
           variant="primary"
           pill
           block
-          label="Accept"
+          label={translate('Accept')}
           onPress={() => {
             onOpenGame(controller.acceptSeek(seek));
           }}
@@ -262,6 +266,7 @@ export interface PlayPanelProps {
 }
 
 export function PlayPanel({ controller, people, compact, mode, onModeChange, onOpenGame }: PlayPanelProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [tcIndex, setTcIndex] = useState(choices.tc);
   const [color, setColor] = useState<SeekColor>(choices.color);
@@ -275,7 +280,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
     const seek = controller.othersChallenges.find((item) => item.sid === personId);
     if (!seek) return null;
     const target = people.find((person) => person.id === seek.to);
-    return target ? `Challenging ${target.name}` : null;
+    return target ? translate('Challenging {0}', target.name) : null;
   };
 
   const colorOptions = (['w', 'r', 'b'] as const).map((value) => ({ value, label: colorLabel(value), icon: <KingIcon color={value} /> }));
@@ -283,12 +288,12 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <Segmented
-        label="Opponent"
+        label={translate('Opponent')}
         value={mode}
         large
         options={[
-          { value: 'friend', label: 'Play a friend' },
-          { value: 'computer', label: 'Computer' },
+          { value: 'friend', label: translate('Play a friend') },
+          { value: 'computer', label: translate('Computer') },
         ]}
         onChange={onModeChange}
       />
@@ -302,9 +307,9 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
             }}
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <SectionTitle text="I play" />
+            <SectionTitle text={translate('I play')} />
             <Segmented
-              label="Your color"
+              label={translate('Your color')}
               value={color}
               options={colorOptions}
               onChange={(next) => {
@@ -314,10 +319,10 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
             />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <SectionTitle text="Challenge someone in the call" />
+            <SectionTitle text={translate('Challenge someone in the call')} />
             {others.length === 0 ? (
               <div style={{ padding: '10px 6px', fontFamily: fontName.sans, fontSize: 14, color: palette.sub, lineHeight: '20px' }}>
-                Nobody else is here yet. Invite a friend to the call, or play the computer.
+                {translate('Nobody else is here yet. Invite a friend to the call, or play the computer.')}
               </div>
             ) : null}
             {others.map((person) => {
@@ -325,14 +330,14 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
               const playing = busyIn(person.id);
               const status = waiting
                 ? person.activity === 'chess'
-                  ? 'Waiting for them to accept'
-                  : 'They will see it when they open Chess'
+                  ? translate('Waiting for them to accept')
+                  : translate('They will see it when they open Chess')
                 : playing
                   ? playing.bot
-                    ? 'Playing the computer'
-                    : 'Playing a game'
+                    ? translate('Playing the computer')
+                    : translate('Playing a game')
                   : (challenging(person.id) ??
-                    (person.activity === 'chess' ? 'Here in Chess' : person.activity ? `In ${ACTIVITY_NAMES[person.activity]}` : 'In the call'));
+                    (person.activity === 'chess' ? translate('Here in Chess') : person.activity ? translate('In {0}', ACTIVITY_NAMES[person.activity]) : translate('In the call')));
               return (
                 <PersonRow
                   key={person.id}
@@ -340,15 +345,15 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
                   status={status}
                   action={
                     waiting ? (
-                      <Button size="sm" variant="ghost" color="secondary" pill label="Cancel" onPress={controller.cancelSeek} />
+                      <Button size="sm" variant="ghost" color="secondary" pill label={translate('Cancel')} onPress={controller.cancelSeek} />
                     ) : (
                       <Button
                         size="sm"
                         variant="outline"
                         color="secondary"
                         pill
-                        label="Challenge"
-                        accessibility={{ label: `Challenge ${person.name}` }}
+                        label={translate('Challenge')}
+                        accessibility={{ label: translate('Challenge {0}', person.name) }}
                         onPress={() => {
                           controller.createSeek(tc, color, person.id);
                         }}
@@ -364,9 +369,9 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, backgroundColor: palette.inputBg }}>
                 <span className="pg-chess-live-dot" style={{ width: 8, height: 8, borderRadius: 999, backgroundColor: '#1f9d57', flex: 'none' }} />
                 <span style={{ flex: 1, fontFamily: fontName.sans, fontSize: 14, color: palette.link }}>
-                  Open challenge, {tcLabel(seek.tc)}. Anyone can accept
+                  {translate('Open challenge,')} {tcLabel(seek.tc)}{translate('. Anyone can accept')}
                 </span>
-                <Button size="sm" variant="ghost" color="secondary" pill label="Cancel" onPress={controller.cancelSeek} />
+                <Button size="sm" variant="ghost" color="secondary" pill label={translate('Cancel')} onPress={controller.cancelSeek} />
               </div>
             ) : (
               <Button
@@ -374,7 +379,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
                 variant="primary"
                 pill
                 block
-                label="Create an open challenge"
+                label={translate('Create an open challenge')}
                 onPress={() => {
                   controller.createSeek(tc, color, '');
                 }}
@@ -383,7 +388,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
           </div>
           {controller.openSeeks.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <SectionTitle text="Open challenges" />
+              <SectionTitle text={translate('Open challenges')} />
               {controller.openSeeks.map((open) => (
                 <PersonRow
                   key={open.id}
@@ -394,8 +399,8 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
                       size="sm"
                       variant="primary"
                       pill
-                      label="Accept"
-                      accessibility={{ label: `Accept ${open.name}'s challenge` }}
+                      label={translate('Accept')}
+                      accessibility={{ label: translate("Accept {0}'s challenge", open.name) }}
                       onPress={() => {
                         onOpenGame(controller.acceptSeek(open));
                       }}
@@ -408,7 +413,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
         </>
       ) : (
         <>
-          <div role="radiogroup" aria-label="Computer level" style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(2, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+          <div role="radiogroup" aria-label={translate('Computer level')} style={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(2, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
             {BOT_LEVELS.map((bot) => {
               const selected = bot.level === level;
               return (
@@ -417,7 +422,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  aria-label={`Level ${bot.level}, ${bot.name}, about ${bot.elo}`}
+                  aria-label={translate('Level {0}, {1}, about {2}', bot.level, bot.name, bot.elo)}
                   className="pg-chess-press pg-chess-chip"
                   onClick={() => {
                     choices.level = bot.level;
@@ -441,7 +446,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
                     <span style={{ fontFamily: fontName.head, fontSize: 15 }}>{bot.name}</span>
                     <span style={{ fontFamily: fontName.sans, fontSize: 13, opacity: 0.7 }}>{bot.level}</span>
                   </span>
-                  <span style={{ fontFamily: fontName.sans, fontSize: 13, opacity: 0.7 }}>About {bot.elo}</span>
+                  <span style={{ fontFamily: fontName.sans, fontSize: 13, opacity: 0.7 }}>{translate('About')} {bot.elo}</span>
                 </button>
               );
             })}
@@ -450,9 +455,9 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
             {BOT_LEVELS.find((bot) => bot.level === level)?.detail}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <SectionTitle text="I play" />
+            <SectionTitle text={translate('I play')} />
             <Segmented
-              label="Your color"
+              label={translate('Your color')}
               value={color}
               options={colorOptions}
               onChange={(next) => {
@@ -463,7 +468,7 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
           </div>
           <div style={{ margin: '0 -12px' }}>
             <Toggle
-              label="Hints and takebacks"
+              label={translate('Hints and takebacks')}
               on={hints}
               onChange={(next) => {
                 choices.hints = next;
@@ -476,8 +481,8 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
             variant="primary"
             pill
             block
-            label="Play"
-            accessibility={{ label: 'Play the computer' }}
+            label={translate('Play')}
+            accessibility={{ label: translate('Play the computer') }}
             onPress={() => {
               onOpenGame(controller.playBot(level, color, hints));
             }}
@@ -489,13 +494,13 @@ export function PlayPanel({ controller, people, compact, mode, onModeChange, onO
 }
 
 function gameStatus(game: Game): string {
-  if (game.status === 'pending') return `${tcLabel(game.tc)} · Starting`;
+  if (game.status === 'pending') return translate('{0} · Starting', tcLabel(game.tc));
   if (game.status === 'over') {
     const result = game.result;
-    const score = !result || result.reason === 'abort' ? 'Aborted' : result.winner === 'w' ? '1-0' : result.winner === 'b' ? '0-1' : '½-½';
-    return `${score} · ${Math.ceil(game.moves.length / 2)} moves`;
+    const score = !result || result.reason === 'abort' ? translate('Aborted') : result.winner === 'w' ? '1-0' : result.winner === 'b' ? '0-1' : '½-½';
+    return translate('{0} · {1} moves', score, Math.ceil(game.moves.length / 2));
   }
-  return `${game.bot ? 'Computer' : tcLabel(game.tc)} · Move ${Math.floor(game.moves.length / 2) + 1}`;
+  return translate('{0} · Move {1}', game.bot ? translate('Computer') : tcLabel(game.tc), Math.floor(game.moves.length / 2) + 1);
 }
 
 export function GamesPanel({
@@ -507,6 +512,7 @@ export function GamesPanel({
   focusGid: string | null;
   onOpenGame: (gid: string) => void;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const live = controller.games.filter((game) => game.status !== 'over' && controller.attended(game));
   const finished = controller.games.filter((game) => game.status === 'over' && game.result?.reason !== 'abort').slice(0, 12);
@@ -519,7 +525,7 @@ export function GamesPanel({
         key={game.gid}
         type="button"
         className="pg-chess-row"
-        aria-label={`${game.w?.name ?? 'White'} versus ${game.b?.name ?? 'Black'}`}
+        aria-label={translate('{0} versus {1}', game.w?.name ?? translate('White'), game.b?.name ?? translate('Black'))}
         onClick={() => {
           onOpenGame(game.gid);
         }}
@@ -537,14 +543,14 @@ export function GamesPanel({
         }}
       >
         <div style={{ display: 'flex', flex: 'none' }}>
-          <PersonAvatar name={game.w?.name ?? 'White'} color={white.color} avatar={white.avatar} kind={game.w?.bot ? 'bot' : 'person'} size={32} />
+          <PersonAvatar name={game.w?.name ?? translate('White')} color={white.color} avatar={white.avatar} kind={game.w?.bot ? 'bot' : 'person'} size={32} />
           <div style={{ marginLeft: -10, borderRadius: 999, border: `2px solid ${palette.bg}`, display: 'flex' }}>
-            <PersonAvatar name={game.b?.name ?? 'Black'} color={black.color} avatar={black.avatar} kind={game.b?.bot ? 'bot' : 'person'} size={32} />
+            <PersonAvatar name={game.b?.name ?? translate('Black')} color={black.color} avatar={black.avatar} kind={game.b?.bot ? 'bot' : 'person'} size={32} />
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
           <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.link, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {game.w?.name ?? (game.creator.s === 'w' ? game.creator.name : game.creator.vsName)} vs{' '}
+            {game.w?.name ?? (game.creator.s === 'w' ? game.creator.name : game.creator.vsName)} {translate('vs')}{' '}
             {game.b?.name ?? (game.creator.s === 'b' ? game.creator.name : game.creator.vsName)}
           </span>
           <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{gameStatus(game)}</span>
@@ -557,7 +563,7 @@ export function GamesPanel({
   };
   if (!controller.settled) {
     return (
-      <div role="status" aria-label="Loading games" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '6px 10px' }}>
+      <div role="status" aria-label={translate('Loading games')} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '6px 10px' }}>
         {[0, 1, 2].map((index) => (
           <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Skeleton width={54} height={32} radius={999} />
@@ -573,16 +579,16 @@ export function GamesPanel({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <SectionTitle text="Live now" />
+        <SectionTitle text={translate('Live now')} />
         {live.length === 0 ? (
-          <div style={{ padding: '8px 0', fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>No games are being played right now.</div>
+          <div style={{ padding: '8px 0', fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{translate('No games are being played right now.')}</div>
         ) : (
           live.map(row)
         )}
       </div>
       {finished.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <SectionTitle text="Finished" />
+          <SectionTitle text={translate('Finished')} />
           {finished.map(row)}
         </div>
       ) : null}

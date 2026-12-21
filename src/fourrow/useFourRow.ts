@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ActivityProps, JsonValue } from '../activities/types';
 import type { Participant } from '../meet/types';
@@ -539,7 +540,7 @@ export function useFourRow(props: ActivityProps, onJoinGame: (gid: string) => vo
         return table.gid;
       }
       if (table && table.creator.sid !== me.id) {
-        setNotice(`${table.creator.name} is already sitting there`);
+        setNotice(translate('{0} is already sitting there', table.creator.name));
         return null;
       }
       if (table) return null;
@@ -744,7 +745,7 @@ export function useFourRow(props: ActivityProps, onJoinGame: (gid: string) => vo
         const [, gid, side] = key.split(':');
         const game = latest.current.games.find((item) => item.gid === gid);
         const record = game && (side === 'a' || side === 'b') ? game[side] : null;
-        if (record && record.sid !== latest.current.me.id) setNotice(`${record.name} took that seat first`);
+        if (record && record.sid !== latest.current.me.id) setNotice(translate('{0} took that seat first', record.name));
       }
     }, SEAT_CHECK_MS + 50);
     return () => {
@@ -806,7 +807,7 @@ export function useFourRow(props: ActivityProps, onJoinGame: (gid: string) => vo
           const record = readSide(game, game.creator.s);
           if (record && record.ab === null) {
             writeSide({ ...record, ab: 0 });
-            setNotice(`${game.creator.vsName || 'Your opponent'} is no longer here`);
+            setNotice(translate('{0} is no longer here', game.creator.vsName || translate('Your opponent')));
           }
         }
       },

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconLock } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconLock';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
@@ -33,6 +34,7 @@ function preload(): void {
 }
 
 export default function Bataille(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [rootRef, size] = useSize();
   const model = useBataille(props);
@@ -140,12 +142,12 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
       {ready ? (
         <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 45 }}>
           <RoundButton
-            label={muted ? 'Turn sounds on' : 'Mute sounds'}
+            label={muted ? translate('Turn sounds on') : translate('Mute sounds')}
             icon={muted ? IconVolumeOff : IconVolumeFull}
             onPress={toggleMute}
           />
           <RoundButton
-            label="How to play"
+            label={translate('How to play')}
             icon={IconQuestionmarkCircle}
             active={sheet === 'rules'}
             onPress={() => {
@@ -154,7 +156,7 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
           />
           {inLobby && model.joined ? (
             <RoundButton
-              label="Table rules"
+              label={translate('Table rules')}
               icon={IconSettingsSliderThree}
               active={sheet === 'settings'}
               onPress={() => {
@@ -165,7 +167,7 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
           {inGame ? (
             <div ref={menuRef} style={{ position: 'relative' }}>
               <RoundButton
-                label="Game menu"
+                label={translate('Game menu')}
                 icon={IconDotGrid1x3Horizontal}
                 active={sheet === 'menu'}
                 onPress={() => {
@@ -175,12 +177,12 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
               {sheet === 'menu' ? (
                 <div
                   role="menu"
-                  aria-label="Game menu"
+                  aria-label={translate('Game menu')}
                   style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 50, display: 'flex', minWidth: 220 }}
                 >
                   <DropdownMenu style={FLAT_MENU}>
                     <DropdownMenuItem
-                      label="Leave the game"
+                      label={translate('Leave the game')}
                       danger
                       onPress={() => {
                         actions.quit();
@@ -213,9 +215,9 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
           }}
         >
           <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-            {model.joined ? 'You are in the next game' : 'Watching'}
+            {model.joined ? translate('You are in the next game') : translate('Watching')}
           </span>
-          {model.joined ? null : <Button size="sm" variant="primary" pill label="Join next game" onPress={actions.join} />}
+          {model.joined ? null : <Button size="sm" variant="primary" pill label={translate('Join next game')} onPress={actions.join} />}
         </div>
       ) : null}
       {ready && game && playing && model.verdict && narrow ? (
@@ -272,7 +274,7 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
             color: look.sub,
           }}
         >
-          <Key label="Space" /> slap <Key label="F" /> flip
+          <Key label={translate('Space')} /> {translate('slap')} <Key label="F" /> {translate('flip')}
         </div>
       ) : null}
       {sheet === 'rules' ? (
@@ -297,18 +299,18 @@ export default function Bataille(props: ActivityProps): React.ReactElement {
 }
 
 function verdictTitle(verdict: Verdict): string {
-  return verdict === 'ok' ? 'Fair shuffle' : verdict === 'rigged' ? 'Test deal' : 'Shuffle not verified';
+  return verdict === 'ok' ? translate('Fair shuffle') : verdict === 'rigged' ? translate('Test deal') : translate('Shuffle not verified');
 }
 
 function verdictDetail(verdict: Verdict, seated: boolean): string {
-  if (verdict === 'rigged') return 'This deal was set up for testing';
+  if (verdict === 'rigged') return translate('This deal was set up for testing');
   if (verdict === 'ok')
     return seated
-      ? 'Your secret number is in this shuffle, locked in before anyone showed theirs, and this browser checked the deal'
-      : 'The players mixed their secret numbers into this shuffle, and this browser checked the deal';
+      ? translate('Your secret number is in this shuffle, locked in before anyone showed theirs, and this browser checked the deal')
+      : translate('The players mixed their secret numbers into this shuffle, and this browser checked the deal');
   return seated
-    ? 'This browser could not confirm that your secret number was mixed into this shuffle'
-    : 'This browser could not match the deal to the shuffle';
+    ? translate('This browser could not confirm that your secret number was mixed into this shuffle')
+    : translate('This browser could not match the deal to the shuffle');
 }
 
 function Key({ label }: { label: string }): React.ReactElement {

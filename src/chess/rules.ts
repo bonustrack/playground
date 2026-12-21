@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { callCache } from '../history';
 
@@ -51,7 +52,7 @@ function remember<T>(cache: Map<string, T>, key: string, value: T, limit: number
 
 export const isUci = (value: string): boolean => UCI.test(value);
 export const other = (side: Side): Side => (side === 'w' ? 'b' : 'w');
-export const sideName = (side: Side): string => (side === 'w' ? 'White' : 'Black');
+export const sideName = (side: Side): string => (side === 'w' ? translate('White') : translate('Black'));
 
 function positionEnd(chess: Chess): PositionEnd | null {
   if (chess.isCheckmate()) return 'checkmate';

@@ -1,3 +1,4 @@
+import { translate } from '../../language';
 import { isBotId } from '../bots/roster';
 import { createBots } from '../bots/host';
 import { loadNavigation } from '../bots/load';
@@ -472,19 +473,19 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     }, pipeline);
     if (stopped) return;
     if (config.host === ctx.myId && config.bots.length) {
-      options.onProgress(0.5, 'Planning bot routes');
+      options.onProgress(0.5, translate('Planning bot routes'));
       const routes = await loadNavigation(world);
       if (stopped) return;
       bots = createBots(ctx, routes, remotes, actors);
     }
-    options.onProgress(0.5, 'Loading the players');
+    options.onProgress(0.5, translate('Loading the players'));
     const assets = await loadCharacters(
       pipeline.renderer,
       compact,
       looksOf(config),
       lookOf(config, session.myId),
       (fraction) => {
-        if (!stopped) options.onProgress(0.5 + fraction * 0.2, 'Loading the players');
+        if (!stopped) options.onProgress(0.5 + fraction * 0.2, translate('Loading the players'));
       },
       loading.signal,
     );
@@ -501,18 +502,18 @@ function buildEngine(options: EngineOptions, teardown: (() => void)[]): Engine |
     scene.add(localBody.root);
     resize();
     camera.position.set(0, 2, 0);
-    options.onProgress(0.74, 'Warming up the graphics');
+    options.onProgress(0.74, translate('Warming up the graphics'));
     await pipeline.renderer.compileAsync(scene, camera).catch(() => undefined);
     if (stopped) return;
     await pipeline.renderer.compileAsync(viewmodel.scene, viewmodel.camera).catch(() => undefined);
     if (stopped) return;
     environment.setShadows(QUALITY[pipeline.level].shadowSize);
     pipeline.render(viewmodel);
-    options.onProgress(0.85, 'Tuning the sound');
+    options.onProgress(0.85, translate('Tuning the sound'));
     await audio.warm(compact ? 2500 : 1500);
     if (stopped) return;
     frame = requestAnimationFrame(draw);
-    options.onProgress(1, 'Ready');
+    options.onProgress(1, translate('Ready'));
   })();
 
   if (import.meta.env.DEV) {

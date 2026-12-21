@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconBulletList } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBulletList';
@@ -36,7 +37,7 @@ import {
   SkeletonGrid,
   type ItemHandlers,
 } from './ExplorerParts';
-import { formatBytes, LIMIT_TEXT, type FileKind } from './model';
+import { formatBytes, limitText, type FileKind } from './model';
 import { IconButton, ProgressBar, useFiles, Viewer } from './parts';
 import { useRoomFilesContext } from './useRoomFiles';
 
@@ -51,27 +52,27 @@ type Dialog =
 
 const VIEW_KEY = 'playground.files.view';
 const COLUMNS: { key: SortKey; label: string; width: number | null }[] = [
-  { key: 'name', label: 'Name', width: null },
-  { key: 'uploader', label: 'Uploader', width: COLUMN_WIDTHS.uploader },
-  { key: 'date', label: 'Added', width: COLUMN_WIDTHS.date },
-  { key: 'size', label: 'Size', width: COLUMN_WIDTHS.size },
+  { key: 'name', get label() { return translate('Name'); }, width: null },
+  { key: 'uploader', get label() { return translate('Uploader'); }, width: COLUMN_WIDTHS.uploader },
+  { key: 'date', get label() { return translate('Added'); }, width: COLUMN_WIDTHS.date },
+  { key: 'size', get label() { return translate('Size'); }, width: COLUMN_WIDTHS.size },
 ];
 const NOTHING: ReadonlySet<string> = new Set();
 const NARROW_BELOW = 640;
 const NOTICE_MS = 8000;
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'image', label: 'Images' },
-  { value: 'video', label: 'Videos' },
-  { value: 'audio', label: 'Audio' },
-  { value: 'document', label: 'Documents' },
-  { value: 'other', label: 'Other' },
+  { value: 'all', get label() { return translate('All'); } },
+  { value: 'image', get label() { return translate('Images'); } },
+  { value: 'video', get label() { return translate('Videos'); } },
+  { value: 'audio', get label() { return translate('Audio'); } },
+  { value: 'document', get label() { return translate('Documents'); } },
+  { value: 'other', get label() { return translate('Other'); } },
 ];
 const SORTS: { value: SortKey; label: string }[] = [
-  { value: 'date', label: 'Date' },
-  { value: 'name', label: 'Name' },
-  { value: 'size', label: 'Size' },
-  { value: 'uploader', label: 'Uploader' },
+  { value: 'date', get label() { return translate('Date'); } },
+  { value: 'name', get label() { return translate('Name'); } },
+  { value: 'size', get label() { return translate('Size'); } },
+  { value: 'uploader', get label() { return translate('Uploader'); } },
 ];
 
 function readView(): 'grid' | 'list' {
@@ -105,6 +106,7 @@ function compare(sort: SortKey): (a: FileEntry, b: FileEntry) => number {
 }
 
 export default function Explorer({ compact: compactLayout }: ActivityProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { ensure } = useRoomFilesContext();
   const { engine, snap } = useFiles();
@@ -132,7 +134,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
 
   useEffect(() => {
     void ensure().catch((error: unknown) => {
-      setLoadError(error instanceof Error ? error.message : 'Files are not available right now.');
+      setLoadError(error instanceof Error ? error.message : translate('Files are not available right now.'));
     });
   }, [ensure]);
 
@@ -302,7 +304,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   };
 
   const selectEntry = (key: string): MenuEntry => ({
-    label: selected.has(key) ? 'Deselect' : 'Select',
+    label: selected.has(key) ? translate('Deselect') : translate('Select'),
     icon: IconCircleCheck,
     onPress: () => {
       toggle(key);
@@ -312,7 +314,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   const fileMenu = (entry: FileEntry): MenuEntry[] => {
     const entries: MenuEntry[] = [
       {
-        label: 'Open',
+        label: translate('Open'),
         icon: IconEyeOpen,
         onPress: () => {
           setPreview(entry.key);
@@ -320,7 +322,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
       },
       selectEntry(entry.key),
       {
-        label: 'Download',
+        label: translate('Download'),
         icon: IconArrowDown,
         onPress: () => {
           downloadEntries([entry]);
@@ -329,7 +331,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
     ];
     if (entry.recorded) {
       entries.push({
-        label: 'Move to…',
+        label: translate('Move to…'),
         icon: IconMoveFolder,
         onPress: () => {
           setDialog({ kind: 'move', keys: [entry.key] });
@@ -339,7 +341,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
     if (entry.mine) {
       entries.push(
         {
-          label: 'Rename',
+          label: translate('Rename'),
           icon: IconPencil,
           onPress: () => {
             setDialog({ kind: 'rename', key: entry.key });
@@ -347,7 +349,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
         },
         'separator',
         {
-          label: 'Delete',
+          label: translate('Delete'),
           icon: IconTrashCan,
           danger: true,
           onPress: () => {
@@ -362,7 +364,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   const folderMenu = (folder: FolderEntry): MenuEntry[] => {
     const entries: MenuEntry[] = [
       {
-        label: 'Open',
+        label: translate('Open'),
         icon: IconEyeOpen,
         onPress: () => {
           setDir(folder.key);
@@ -370,14 +372,14 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
       },
       selectEntry(folder.key),
       {
-        label: 'Download',
+        label: translate('Download'),
         icon: IconArrowDown,
         onPress: () => {
           downloadEntries(filesUnder([folder.key]));
         },
       },
       {
-        label: 'Move to…',
+        label: translate('Move to…'),
         icon: IconMoveFolder,
         onPress: () => {
           setDialog({ kind: 'move', keys: [folder.key] });
@@ -387,7 +389,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
     if (folder.mine) {
       entries.push(
         {
-          label: 'Rename',
+          label: translate('Rename'),
           icon: IconPencil,
           onPress: () => {
             setDialog({ kind: 'renameFolder', key: folder.key });
@@ -395,7 +397,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
         },
         'separator',
         {
-          label: 'Delete',
+          label: translate('Delete'),
           icon: IconTrashCan,
           danger: true,
           onPress: () => {
@@ -461,7 +463,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   const previewEntry = preview ? (snap.byKey.get(preview) ?? null) : null;
   const ready = snap.ready && engine !== null;
   const empty = ready && shownFiles.length === 0 && shownFolders.length === 0;
-  const dirName = path.at(-1)?.name ?? 'Room files';
+  const dirName = path.at(-1)?.name ?? translate('Room files');
 
   const crumbDrop = (key: string): React.HTMLAttributes<HTMLButtonElement> => ({
     onDragOver: (event) => {
@@ -500,8 +502,8 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
       <input
         type="search"
         className="pg-chat-input"
-        aria-label="Search files"
-        placeholder="Search files"
+        aria-label={translate('Search files')}
+        placeholder={translate('Search files')}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -527,7 +529,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           color="secondary"
           uniform
           pill
-          accessibility={{ label: 'Clear the search' }}
+          accessibility={{ label: translate('Clear the search') }}
           onPress={() => {
             setQuery('');
           }}
@@ -540,7 +542,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
 
   const viewToggle = (
     <IconButton
-      label={view === 'grid' ? 'Show as a list' : 'Show as a grid'}
+      label={view === 'grid' ? translate('Show as a list') : translate('Show as a grid')}
       icon={view === 'grid' ? IconBulletList : IconLayoutGrid1}
       onPress={() => {
         setView(view === 'grid' ? 'list' : 'grid');
@@ -551,7 +553,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   const sortControls = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       <Select
-        label="Sort by"
+        label={translate('Sort by')}
         compact
         options={SORTS}
         value={sort}
@@ -562,7 +564,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
         }}
       />
       <IconButton
-        label={descending ? 'Descending order' : 'Ascending order'}
+        label={descending ? translate('Descending order') : translate('Ascending order')}
         icon={descending ? IconArrowDown : IconArrowUp}
         onPress={() => {
           setDescending(!descending);
@@ -572,13 +574,13 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   );
 
   const uploadButton = compact ? (
-    <HoverTip label="Upload files">
+    <HoverTip label={translate('Upload files')}>
       <Button
         size="md"
         variant="primary"
         uniform
         pill
-        accessibility={{ label: 'Upload files' }}
+        accessibility={{ label: translate('Upload files') }}
         onPress={() => {
           pickerRef.current?.click();
         }}
@@ -591,9 +593,9 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
       size="md"
       variant="primary"
       pill
-      label="Upload"
+      label={translate('Upload')}
       iconStart={<Glyph icon={IconFolderUpload} size={ICON_SIZE} color={palette.bg} />}
-      accessibility={{ label: 'Upload files' }}
+      accessibility={{ label: translate('Upload files') }}
       onPress={() => {
         pickerRef.current?.click();
       }}
@@ -602,7 +604,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
 
   const newFolderButton = (
     <IconButton
-      label="New folder"
+      label={translate('New folder')}
       icon={IconFolderAddLeft}
       onPress={() => {
         setDialog({ kind: 'folder' });
@@ -611,13 +613,13 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   );
 
   const breadcrumb = (
-    <nav aria-label="Folder path" style={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0, flex: 1, overflowX: 'auto' }}>
+    <nav aria-label={translate('Folder path')} style={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0, flex: 1, overflowX: 'auto' }}>
       {searching ? (
         <span style={{ fontFamily: fontName.head, fontSize: 18, color: palette.link, whiteSpace: 'nowrap', padding: '4px 8px' }}>
-          {shownFiles.length + shownFolders.length} {shownFiles.length + shownFolders.length === 1 ? 'result' : 'results'} in all folders
+          {shownFiles.length + shownFolders.length} {shownFiles.length + shownFolders.length === 1 ? 'result' : 'results'} {translate('in all folders')}
         </span>
       ) : (
-        [{ key: '', name: 'Room files' }, ...path].map((crumb, index, all) => {
+        [{ key: '', name: translate('Room files') }, ...path].map((crumb, index, all) => {
           const last = index === all.length - 1;
           return (
             <span
@@ -657,7 +659,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
   );
 
   const filterChips = (
-    <div role="group" aria-label="File type" style={{ display: 'flex', gap: 4, overflowX: 'auto', flex: 'none', maxWidth: '100%' }}>
+    <div role="group" aria-label={translate('File type')} style={{ display: 'flex', gap: 4, overflowX: 'auto', flex: 'none', maxWidth: '100%' }}>
       {FILTERS.map((option) => (
         <Button
           key={option.value}
@@ -667,7 +669,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           pill
           style={{ paddingHorizontal: 12 }}
           label={option.label}
-          accessibility={{ label: option.label, description: filter === option.value ? 'Selected' : undefined }}
+          accessibility={{ label: option.label, description: filter === option.value ? translate('Selected') : undefined }}
           onPress={() => {
             setFilter(option.value);
           }}
@@ -678,24 +680,24 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
 
   let content: React.ReactNode;
   if (loadError) {
-    content = <EmptyState title="Files are not available" detail={loadError} />;
+    content = <EmptyState title={translate('Files are not available')} detail={loadError} />;
   } else if (!ready) {
     content = <SkeletonGrid list={view === 'list'} />;
   } else if (empty) {
     content = searching ? (
-      <EmptyState title={needle ? `No files match “${query.trim()}”` : 'No files of this type'} detail="Try another search or type." />
+      <EmptyState title={needle ? translate('No files match “{0}”', query.trim()) : translate('No files of this type')} detail={translate('Try another search or type.')} />
     ) : currentDir ? (
-      <EmptyState title="This folder is empty" detail="Upload files or drop them here, or drag files onto this folder." />
+      <EmptyState title={translate('This folder is empty')} detail={translate('Upload files or drop them here, or drag files onto this folder.')} />
     ) : (
       <EmptyState
-        title="No files yet"
-        detail={`Upload files or drop them here. Files shared in the chat and photos added to the Playground show up here too. ${LIMIT_TEXT}`}
+        title={translate('No files yet')}
+        detail={translate('Upload files or drop them here. Files shared in the chat and photos added to the Playground show up here too. {0}', limitText())}
       >
         <Button
           size="md"
           variant="primary"
           pill
-          label="Upload files"
+          label={translate('Upload files')}
           onPress={() => {
             pickerRef.current?.click();
           }}
@@ -742,7 +744,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           {folderItems.length > 0 ? (
             <div
               role="list"
-              aria-label="Folders"
+              aria-label={translate('Folders')}
               style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${compact ? 240 : 200}px, 1fr))`, gap: 10 }}
             >
               {folderItems}
@@ -751,7 +753,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           {fileItems.length > 0 ? (
             <div
               role="list"
-              aria-label="Files"
+              aria-label={translate('Files')}
               style={{
                 display: 'grid',
                 gridTemplateColumns: compact ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(176px, 1fr))',
@@ -763,7 +765,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           ) : null}
         </div>
       ) : (
-        <div role="list" aria-label="Files" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div role="list" aria-label={translate('Files')} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {compact ? null : (
             <div
               style={{
@@ -780,7 +782,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
                 <button
                   key={column.key}
                   type="button"
-                  aria-label={`Sort by ${column.label}`}
+                  aria-label={translate('Sort by {0}', column.label)}
                   onClick={() => {
                     if (sort === column.key) setDescending(!descending);
                     else {
@@ -818,12 +820,12 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
     if (dialog.kind === 'folder') {
       return (
         <NameSheet
-          title="New folder"
-          label="Folder name"
+          title={translate('New folder')}
+          label={translate('Folder name')}
           initial=""
-          action="Create"
+          action={translate('Create')}
           onSubmit={(name) => {
-            if (!engine.createFolder(name, currentDir)) setNotices(['This room already has 100 folders.']);
+            if (!engine.createFolder(name, currentDir)) setNotices([translate('This room already has 100 folders.')]);
           }}
           onClose={() => {
             setDialog(null);
@@ -835,10 +837,10 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
       const name = dialog.kind === 'rename' ? snap.byKey.get(dialog.key)?.name : folderMap.get(dialog.key)?.name;
       return (
         <NameSheet
-          title={dialog.kind === 'rename' ? 'Rename file' : 'Rename folder'}
-          label="Name"
+          title={dialog.kind === 'rename' ? translate('Rename file') : translate('Rename folder')}
+          label={translate('Name')}
           initial={name ?? ''}
-          action="Rename"
+          action={translate('Rename')}
           onSubmit={(next) => {
             if (dialog.kind === 'rename') engine.rename(dialog.key, next);
             else engine.renameFolder(dialog.key, next);
@@ -871,15 +873,15 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
     const playground = files.some((key) => snap.byKey.get(key)?.asset);
     return (
       <ConfirmSheet
-        title={single ? `Delete ${single}?` : `Delete ${dialog.keys.length} items?`}
+        title={single ? translate('Delete {0}?', single) : translate('Delete {0} items?', dialog.keys.length)}
         detail={[
-          folders.length > 0 ? 'Files inside deleted folders move up one level.' : '',
-          files.length > 0 ? 'Deleted files are removed for everyone in the room.' : '',
-          playground ? 'Photos are removed from the Playground too.' : '',
+          folders.length > 0 ? translate('Files inside deleted folders move up one level.') : '',
+          files.length > 0 ? translate('Deleted files are removed for everyone in the room.') : '',
+          playground ? translate('Photos are removed from the Playground too.') : '',
         ]
           .filter(Boolean)
           .join(' ')}
-        action="Delete"
+        action={translate('Delete')}
         onConfirm={() => {
           engine.remove(files);
           for (const key of folders) engine.removeFolder(key);
@@ -896,7 +898,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
     <div
       ref={rootRef}
       role="application"
-      aria-label="File explorer"
+      aria-label={translate('File explorer')}
       style={{
         position: 'absolute',
         inset: 0,
@@ -984,7 +986,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
       {selection.length > 0 ? (
         <div
           role="toolbar"
-          aria-label="Selected files"
+          aria-label={translate('Selected files')}
           style={{
             flex: 'none',
             display: 'flex',
@@ -996,16 +998,16 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
             backgroundColor: withAlpha(palette.link, 0.06),
           }}
         >
-          <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{selection.length} selected</span>
+          <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{selection.length} {translate('selected')}</span>
           <IconButton
-            label="Download selected"
+            label={translate('Download selected')}
             icon={IconArrowDown}
             onPress={() => {
               downloadEntries([...selectedFiles, ...filesUnder(selectedFolders.map((folder) => folder.key))]);
             }}
           />
           <IconButton
-            label="Move selected"
+            label={translate('Move selected')}
             icon={IconMoveFolder}
             disabled={selectedFiles.some((file) => !file.recorded)}
             onPress={() => {
@@ -1014,7 +1016,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           />
           {ownSelection ? (
             <IconButton
-              label="Delete selected"
+              label={translate('Delete selected')}
               icon={IconTrashCan}
               color={palette.danger}
               onPress={() => {
@@ -1023,7 +1025,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
             />
           ) : null}
           <IconButton
-            label="Clear the selection"
+            label={translate('Clear the selection')}
             icon={IconCrossSmall}
             onPress={() => {
               setSelected(new Set());
@@ -1060,7 +1062,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
             ))}
           </span>
           <IconButton
-            label="Dismiss"
+            label={translate('Dismiss')}
             icon={IconCrossSmall}
             onPress={() => {
               setNotices([]);
@@ -1087,8 +1089,8 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
           }}
         >
           <Glyph icon={IconFolderUpload} size={ICON_SIZE} color={palette.link} />
-          <span style={{ fontFamily: fontName.head, fontSize: 20, color: palette.link }}>Drop to upload to {dirName}</span>
-          <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>{LIMIT_TEXT}</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 20, color: palette.link }}>{translate('Drop to upload to')} {dirName}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>{limitText()}</span>
         </div>
       ) : null}
       {previewEntry ? (
@@ -1105,14 +1107,14 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
             previewEntry.mine ? (
               <>
                 <IconButton
-                  label="Rename"
+                  label={translate('Rename')}
                   icon={IconPencil}
                   onPress={() => {
                     setDialog({ kind: 'rename', key: previewEntry.key });
                   }}
                 />
                 <IconButton
-                  label="Delete"
+                  label={translate('Delete')}
                   icon={IconTrashCan}
                   onPress={() => {
                     setPreview(null);
@@ -1139,7 +1141,7 @@ export default function Explorer({ compact: compactLayout }: ActivityProps): Rea
         type="file"
         multiple
         hidden
-        aria-label="Choose files to upload"
+        aria-label={translate('Choose files to upload')}
         onChange={(event) => {
           upload([...(event.target.files ?? [])]);
           event.target.value = '';
@@ -1161,12 +1163,13 @@ function EmptyState({ title, detail, children }: { title: string; detail: string
 }
 
 function UploadTray(): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { engine, snap } = useFiles();
   return (
     <div
       role="status"
-      aria-label="Uploads"
+      aria-label={translate('Uploads')}
       style={{
         position: 'absolute',
         right: 16,
@@ -1205,7 +1208,7 @@ function UploadTray(): React.ReactElement {
             </span>
             {upload.error ? (
               <IconButton
-                label={`Dismiss ${upload.name}`}
+                label={translate('Dismiss {0}', upload.name)}
                 icon={IconCrossSmall}
                 onPress={() => {
                   engine?.dismissUpload(upload.id);

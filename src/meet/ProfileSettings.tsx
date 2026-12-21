@@ -1,3 +1,5 @@
+import { translate, useLanguage } from '../language';
+import { LanguageSelect } from '../components/LanguageSelect';
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { IconChainLink3 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChainLink3';
 import { IconClipboard } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconClipboard';
@@ -68,6 +70,7 @@ export function MoreMenu({
   onCopyDetails,
   onToggleScheme,
 }: MoreMenuProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const details = useCopied(onCopyDetails);
@@ -80,25 +83,25 @@ export function MoreMenu({
     />
   );
   return (
-    <div role="menu" aria-label="More options" style={{ display: 'flex', maxWidth: 'calc(100vw - 32px)' }}>
+    <div role="menu" aria-label={translate('More options')} style={{ display: 'flex', maxWidth: 'calc(100vw - 32px)' }}>
       <DropdownMenu style={FLAT_MENU}>
         {onShowPeople
           ? row(
               IconPeople,
-              `People in the room (${peopleCount ?? 1})${lobbyCount > 0 ? `, ${lobbyCount} in the lobby` : ''}`,
+              translate('People in the room ({0}){1}', peopleCount ?? 1, lobbyCount > 0 ? translate(', {0} in the lobby', lobbyCount) : ''),
               onShowPeople,
             )
           : null}
-        {onTogglePresent ? row(IconShareScreen, presenting ? 'Stop presenting' : 'Present your screen', onTogglePresent) : null}
-        {floating ? row(IconPictureInPicture, floating.on ? 'Close the floating window' : 'Floating window', floating.onToggle) : null}
-        {row(IconPencil, 'Your name and avatar', onEditProfile)}
-        {row(IconSettingsGear1, 'Audio and video settings', onOpenDevices)}
-        {row(IconSparkle, 'Visual effects', onOpenEffects)}
-        {row(IconLayoutDashboard, 'Change layout', onChangeLayout)}
-        {row(IconClosedCaptioning, transcriptOn ? 'Stop the transcript' : 'Start a transcript', onToggleTranscript)}
-        {row(IconChainLink3, copied ? 'Invite link copied' : 'Copy the invite link', onCopyLink)}
-        {details.onCopy ? row(IconClipboard, details.copied ? 'Connection details copied' : 'Copy connection details', details.onCopy) : null}
-        {row(scheme === 'dark' ? IconSun : IconMoon, scheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', onToggleScheme)}
+        {onTogglePresent ? row(IconShareScreen, presenting ? translate('Stop presenting') : translate('Present your screen'), onTogglePresent) : null}
+        {floating ? row(IconPictureInPicture, floating.on ? translate('Close the floating window') : translate('Floating window'), floating.onToggle) : null}
+        {row(IconPencil, translate('Name, avatar and language'), onEditProfile)}
+        {row(IconSettingsGear1, translate('Audio and video settings'), onOpenDevices)}
+        {row(IconSparkle, translate('Visual effects'), onOpenEffects)}
+        {row(IconLayoutDashboard, translate('Change layout'), onChangeLayout)}
+        {row(IconClosedCaptioning, transcriptOn ? translate('Stop the transcript') : translate('Start a transcript'), onToggleTranscript)}
+        {row(IconChainLink3, copied ? translate('Invite link copied') : translate('Copy the invite link'), onCopyLink)}
+        {details.onCopy ? row(IconClipboard, details.copied ? translate('Connection details copied') : translate('Copy connection details'), details.onCopy) : null}
+        {row(scheme === 'dark' ? IconSun : IconMoon, scheme === 'dark' ? translate('Switch to light mode') : translate('Switch to dark mode'), onToggleScheme)}
       </DropdownMenu>
     </div>
   );
@@ -112,6 +115,7 @@ export interface ProfileSettingsProps {
 }
 
 export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onClose }: ProfileSettingsProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [nameDraft, setNameDraft] = useState(profile.name);
@@ -125,7 +129,7 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
   return (
     <div
       role="dialog"
-      aria-label="Your profile"
+      aria-label={translate('Your profile')}
       style={{ width: 320, maxWidth: 'calc(100vw - 32px)', maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}
       onDragOver={(event) => {
         event.preventDefault();
@@ -141,15 +145,15 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
       <Card size="md" background={palette.bg}>
         <Column gap={12}>
           <Row align="center" justify="spaceBetween">
-            <Text text="Your profile" size="xs" fontWeight="semibold" color="link" />
-            <HoverTip label="Close" shortcut="Esc" placement="below">
+            <Text text={translate('Your profile')} size="xs" fontWeight="semibold" color="link" />
+            <HoverTip label={translate('Close')} shortcut="Esc" placement="below">
               <Button
                 size="sm"
                 variant="ghost"
                 color="secondary"
                 uniform
                 pill
-                accessibility={{ label: 'Close settings' }}
+                accessibility={{ label: translate('Close settings') }}
                 onPress={onClose}
               >
                 <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
@@ -160,15 +164,15 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
           <Row align="center" gap={12}>
             <Avatar address={profile.avatar} name={profile.name} color={profile.color} size={64} />
             <Column gap={6} align="start" weight={1}>
-              <Text text="Avatar, or drop an image here" size="3xs" color="secondary" />
+              <Text text={translate('Avatar, or drop an image here')} size="3xs" color="secondary" />
               <Row gap={6} wrap>
                 <Button
                   size="sm"
                   variant="outline"
                   color="secondary"
                   iconStart={<Glyph icon={IconArrowUp} size={ICON_SIZE} color={palette.link} />}
-                  label="Upload"
-                  accessibility={{ label: 'Upload an image as your avatar' }}
+                  label={translate('Upload')}
+                  accessibility={{ label: translate('Upload an image as your avatar') }}
                   onPress={() => avatarInputRef.current?.click()}
                 />
                 <Button
@@ -176,8 +180,8 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
                   variant="outline"
                   color="secondary"
                   iconStart={<Glyph icon={IconShuffle} size={ICON_SIZE} color={palette.link} />}
-                  label="Random"
-                  accessibility={{ label: 'Use a new random avatar' }}
+                  label={translate('Random')}
+                  accessibility={{ label: translate('Use a new random avatar') }}
                   onPress={() => {
                     onUpdateProfile({ ...profile, avatar: generateAvatar(), avatarImage: undefined });
                   }}
@@ -186,23 +190,24 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
             </Column>
           </Row>
 
+          <LanguageSelect />
           <TextField
-            label="Display name"
+            label={translate('Display name')}
             value={nameDraft}
             onChangeText={setNameDraft}
-            placeholder="Your name"
+            placeholder={translate('Your name')}
             maxLength={24}
             onSubmit={applySettings}
           />
 
           <Column gap={6}>
-            <Text text="Color" size="3xs" color="secondary" />
+            <Text text={translate('Color')} size="3xs" color="secondary" />
             <Row align="center" gap={8} wrap>
               {CURSOR_COLORS.map((swatch) => (
                 <Pressable
                   key={swatch}
                   accessibilityRole="button"
-                  accessibilityLabel={`Select color ${swatch}`}
+                  accessibilityLabel={translate('Select color {0}', swatch)}
                   onPress={() => {
                     onUpdateProfile({ ...profile, color: swatch });
                   }}
@@ -224,7 +229,7 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
               size="sm"
               variant="ghost"
               color="secondary"
-              label="Random name"
+              label={translate('Random name')}
               onPress={() => {
                 const nextName = generateRandomName();
                 setNameDraft(nextName);
@@ -232,8 +237,8 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
               }}
             />
             <Row gap={8}>
-              <Button size="sm" variant="ghost" color="secondary" label="Cancel" onPress={onClose} />
-              <Button size="sm" variant="primary" label="Save" onPress={applySettings} />
+              <Button size="sm" variant="ghost" color="secondary" label={translate('Cancel')} onPress={onClose} />
+              <Button size="sm" variant="primary" label={translate('Save')} onPress={applySettings} />
             </Row>
           </Row>
         </Column>
@@ -243,7 +248,7 @@ export function ProfileSettings({ profile, onUpdateProfile, onUploadAvatar, onCl
         type="file"
         accept="image/*"
         hidden
-        aria-label="Choose an image for your avatar"
+        aria-label={translate('Choose an image for your avatar')}
         onChange={(event) => {
           const image = event.target.files?.[0];
           if (image) onUploadAvatar(image);

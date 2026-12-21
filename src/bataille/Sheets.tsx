@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -6,15 +7,15 @@ import { Field, Segmented, Sheet, Toggle, useLook } from './parts';
 import { standings, totalCards, type Game, type Penalty, type Settings } from './rules';
 
 export function settingsSummary(settings: Settings): string[] {
-  const items = [`${settings.deck} cards`, 'Doubles'];
-  if (settings.sandwich) items.push('Sandwiches');
-  if (settings.bigmac) items.push('Big Macs');
-  if (settings.ten) items.push('Tens');
-  if (settings.topbottom) items.push('Top and bottom');
+  const items = [translate('{0} cards', settings.deck), translate('Doubles')];
+  if (settings.sandwich) items.push(translate('Sandwiches'));
+  if (settings.bigmac) items.push(translate('Big Macs'));
+  if (settings.ten) items.push(translate('Tens'));
+  if (settings.topbottom) items.push(translate('Top and bottom'));
   items.push(
-    settings.penalty === 0 ? 'No false slap penalty' : `False slap: ${settings.penalty} ${settings.penalty === 1 ? 'card' : 'cards'}`,
+    settings.penalty === 0 ? translate('No false slap penalty') : translate('False slap: {0} {1}', settings.penalty, settings.penalty === 1 ? translate('card') : translate('cards')),
   );
-  items.push(settings.back ? 'Slap back in' : 'No slapping back in');
+  items.push(settings.back ? translate('Slap back in') : translate('No slapping back in'));
   return items;
 }
 
@@ -27,56 +28,57 @@ export function SettingsSheet({
   onChange: (next: Settings) => void;
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   const set = <K extends keyof Settings>(key: K, value: Settings[K]): void => {
     onChange({ ...settings, [key]: value });
   };
   return (
-    <Sheet title="Table rules" onClose={onClose}>
-      <Field label="Deck" hint="The short game uses 32 cards, from seven to ace.">
+    <Sheet title={translate('Table rules')} onClose={onClose}>
+      <Field label={translate('Deck')} hint={translate('The short game uses 32 cards, from seven to ace.')}>
         <Segmented
-          label="Deck"
+          label={translate('Deck')}
           value={settings.deck}
           options={[
-            { value: 52, label: '52 cards' },
-            { value: 32, label: '32 cards' },
+            { value: 52, label: translate('52 cards') },
+            { value: 32, label: translate('32 cards') },
           ]}
           onChange={(value) => {
             set('deck', value);
           }}
         />
       </Field>
-      <Field label="Slap on" hint="A double, two cards of the same value in a row, can always be slapped.">
+      <Field label={translate('Slap on')} hint={translate('A double, two cards of the same value in a row, can always be slapped.')}>
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <Toggle
-            label="Sandwich"
-            hint="Same value with one card in between"
+            label={translate('Sandwich')}
+            hint={translate('Same value with one card in between')}
             on={settings.sandwich}
             onChange={(on) => set('sandwich', on)}
           />
-          <Toggle label="Big Mac" hint="Same value with two cards in between" on={settings.bigmac} onChange={(on) => set('bigmac', on)} />
+          <Toggle label="Big Mac" hint={translate('Same value with two cards in between')} on={settings.bigmac} onChange={(on) => set('bigmac', on)} />
           <Toggle
-            label="Ten"
-            hint="Two cards in a row that add up to 10, an ace counts as 1"
+            label={translate('Ten')}
+            hint={translate('Two cards in a row that add up to 10, an ace counts as 1')}
             on={settings.ten}
             onChange={(on) => set('ten', on)}
           />
           <Toggle
-            label="Top and bottom"
-            hint="The new card matches the first card of the pile"
+            label={translate('Top and bottom')}
+            hint={translate('The new card matches the first card of the pile')}
             on={settings.topbottom}
             onChange={(on) => set('topbottom', on)}
           />
         </div>
       </Field>
-      <Field label="False slap" hint="Cards a wrong slap costs, slid face down under the pile.">
+      <Field label={translate('False slap')} hint={translate('Cards a wrong slap costs, slid face down under the pile.')}>
         <Segmented<Penalty>
-          label="False slap penalty"
+          label={translate('False slap penalty')}
           value={settings.penalty}
           options={[
-            { value: 0, label: 'None' },
-            { value: 1, label: '1 card' },
-            { value: 2, label: '2 cards' },
-            { value: 3, label: '3 cards' },
+            { value: 0, label: translate('None') },
+            { value: 1, label: translate('1 card') },
+            { value: 2, label: translate('2 cards') },
+            { value: 3, label: translate('3 cards') },
           ]}
           onChange={(value) => {
             set('penalty', value);
@@ -84,8 +86,8 @@ export function SettingsSheet({
         />
       </Field>
       <Toggle
-        label="Slap back in"
-        hint="Players with no cards stay at the table and can win a pile back"
+        label={translate('Slap back in')}
+        hint={translate('Players with no cards stay at the table and can win a pile back')}
         on={settings.back}
         onChange={(on) => {
           set('back', on);
@@ -106,53 +108,46 @@ function Rule({ title, children }: { title: string; children: React.ReactNode })
 }
 
 export function RulesSheet({ settings, onClose }: { settings: Settings; onClose: () => void }): React.ReactElement {
-  const slaps = ['a double (two cards of the same value in a row)'];
-  if (settings.sandwich) slaps.push('a sandwich (same value with one card between)');
-  if (settings.bigmac) slaps.push('a Big Mac (same value with two cards between)');
-  if (settings.ten) slaps.push('two cards in a row adding up to 10');
-  if (settings.topbottom) slaps.push('a card matching the first card of the pile');
+  useLanguage();
+  const slaps = [translate('a double (two cards of the same value in a row)')];
+  if (settings.sandwich) slaps.push(translate('a sandwich (same value with one card between)'));
+  if (settings.bigmac) slaps.push(translate('a Big Mac (same value with two cards between)'));
+  if (settings.ten) slaps.push(translate('two cards in a row adding up to 10'));
+  if (settings.topbottom) slaps.push(translate('a card matching the first card of the pile'));
   return (
-    <Sheet title="How to play" onClose={onClose}>
-      <Rule title="Goal">Win every card. The {settings.deck} cards are dealt face down and nobody looks at their own stack.</Rule>
-      <Rule title="Flip">
-        In turn, each player flips the top card of their stack onto the pile, so everyone sees it at the same moment. Play goes to the left.
+    <Sheet title={translate('How to play')} onClose={onClose}>
+      <Rule title={translate('Goal')}>{translate('Win every card. The')} {settings.deck} {translate('cards are dealt face down and nobody looks at their own stack.')}</Rule>
+      <Rule title={translate('Flip')}>
+        {translate('In turn, each player flips the top card of their stack onto the pile, so everyone sees it at the same moment. Play goes to the left.')}
       </Rule>
-      <Rule title="Honours">
-        An ace gives the next player 4 tries to play an honour, a king 3, a queen 2 and a jack 1. If they play one, the next player has to
-        answer it. If they run out of tries, whoever laid the last honour takes the pile and starts again.
+      <Rule title={translate('Honours')}>
+        {translate('An ace gives the next player 4 tries to play an honour, a king 3, a queen 2 and a jack 1. If they play one, the next player has to answer it. If they run out of tries, whoever laid the last honour takes the pile and starts again.')}
       </Rule>
-      <Rule title="Slap">
-        Slap the pile on {slaps.join(', ')}. The first hand on the pile takes it and starts the next round, even in the middle of an honour.
+      <Rule title={translate('Slap')}>
+        {translate('Slap the pile on')} {slaps.join(', ')}{translate('. The first hand on the pile takes it and starts the next round, even in the middle of an honour.')}
       </Rule>
-      <Rule title="False slap">
+      <Rule title={translate('False slap')}>
         {settings.penalty === 0
-          ? 'A wrong slap costs nothing at this table.'
-          : `A wrong slap, or one before the card has landed, costs ${settings.penalty === 1 ? 'a card' : `${settings.penalty} cards`}, slid face down under the pile.`}
+          ? translate('A wrong slap costs nothing at this table.')
+          : translate('A wrong slap, or one before the card has landed, costs {0}, slid face down under the pile.', settings.penalty === 1 ? translate('a card') : translate('{0} cards', settings.penalty))}
       </Rule>
-      <Rule title="No cards left">
+      <Rule title={translate('No cards left')}>
         {settings.back
-          ? 'You stay at the table and can slap back in. Slap wrong with no cards and your hand goes under the pile until someone wins it.'
-          : 'You are out of the game.'}
+          ? translate('You stay at the table and can slap back in. Slap wrong with no cards and your hand goes under the pile until someone wins it.')
+          : translate('You are out of the game.')}
       </Rule>
-      <Rule title="Controls">Space to slap and F or Enter to flip. On a phone, tap the pile to slap and tap your cards to flip.</Rule>
-      <Rule title="Leaving">
-        If someone leaves, their turns are skipped and they get their seat back when they return. After 30 seconds away, their cards go face
-        down under the pile. If you do not flip within 10 seconds, your card is flipped for you.
+      <Rule title={translate('Controls')}>{translate('Space to slap and F or Enter to flip. On a phone, tap the pile to slap and tap your cards to flip.')}</Rule>
+      <Rule title={translate('Leaving')}>
+        {translate('If someone leaves, their turns are skipped and they get their seat back when they return. After 30 seconds away, their cards go face down under the pile. If you do not flip within 10 seconds, your card is flipped for you.')}
       </Rule>
-      <Rule title="Fair slaps">
-        Your reaction is timed on your own screen, from the moment the card lands face up to your slap. The fastest reaction wins, not the
-        fastest connection: one player's browser referees, waits for every slap to arrive, and holds the next card back while a slap could
-        still beat it. It waits up to 1.5 seconds, so on a very slow connection a faster slap can still arrive too late. If it does, you are
-        told.
+      <Rule title={translate('Fair slaps')}>
+        {translate("Your reaction is timed on your own screen, from the moment the card lands face up to your slap. The fastest reaction wins, not the fastest connection: one player's browser referees, waits for every slap to arrive, and holds the next card back while a slap could still beat it. It waits up to 1.5 seconds, so on a very slow connection a faster slap can still arrive too late. If it does, you are told.")}
       </Rule>
-      <Rule title="Fair shuffle">
-        Each player's browser sends the referee a sealed secret number, and opens it only once every number is sealed. The cards are
-        shuffled from all of them together, and your browser checks that your own number is in the shuffle and that the deal matches.
-        Someone who does not open their number in time sits that game out.
+      <Rule title={translate('Fair shuffle')}>
+        {translate("Each player's browser sends the referee a sealed secret number, and opens it only once every number is sealed. The cards are shuffled from all of them together, and your browser checks that your own number is in the shuffle and that the deal matches. Someone who does not open their number in time sits that game out.")}
       </Rule>
-      <Rule title="Known limits">
-        The referee's browser decides who slapped first. Someone who modifies their browser could take over as referee, report a fake
-        reaction time, read the next cards or rewrite the shared game. Play with people you trust.
+      <Rule title={translate('Known limits')}>
+        {translate("The referee's browser decides who slapped first. Someone who modifies their browser could take over as referee, report a fake reaction time, read the next cards or rewrite the shared game. Play with people you trust.")}
       </Rule>
     </Sheet>
   );
@@ -176,14 +171,15 @@ export function Results({
   onReplay: () => void;
   onLobby: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const winner = game.win === null ? null : (game.seats[game.win] ?? null);
-  const title = !winner ? 'Game stopped' : game.win === mySeat ? 'You win!' : `${winner.n} wins!`;
+  const title = !winner ? translate('Game stopped') : game.win === mySeat ? translate('You win!') : translate('{0} wins!', winner.n);
   const subtitle = winner
-    ? `All ${totalCards(game)} cards after ${duration(game.end - game.at)}`
+    ? translate('All {0} cards after {1}', totalCards(game), duration(game.end - game.at))
     : game.n === 0
-      ? 'Not enough players shared a secret number for the shuffle.'
-      : 'Everyone left the table.';
+      ? translate('Not enough players shared a secret number for the shuffle.')
+      : translate('Everyone left the table.');
   const order = standings(game);
   return (
     <div
@@ -192,7 +188,7 @@ export function Results({
       <div className="bc-fade" style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(5, 8, 18, 0.45)' }} />
       <section
         role="dialog"
-        aria-label="Results"
+        aria-label={translate('Results')}
         className="bc-rise"
         style={{
           position: 'relative',
@@ -228,7 +224,7 @@ export function Results({
             if (!info || !stat) return null;
             const parts = [`${stat.w} ${stat.w === 1 ? 'slap' : 'slaps'}`];
             if (stat.best > 0) parts.push(`best ${stat.best} ms`);
-            if (stat.f > 0) parts.push(`${stat.f} false`);
+            if (stat.f > 0) parts.push(translate('{0} false', stat.f));
             return (
               <li
                 key={seat}
@@ -266,7 +262,7 @@ export function Results({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {seat === mySeat ? `${info.n} (you)` : info.n}
+                  {seat === mySeat ? translate('{0} (you)', info.n) : info.n}
                 </span>
                 <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, whiteSpace: 'nowrap' }}>{parts.join(', ')}</span>
               </li>
@@ -279,16 +275,16 @@ export function Results({
             variant="ghost"
             color="secondary"
             pill
-            label="Lobby"
-            accessibility={{ label: 'Back to the lobby' }}
+            label={translate('Lobby')}
+            accessibility={{ label: translate('Back to the lobby') }}
             onPress={onLobby}
           />
           <Button
             size="lg"
             variant="primary"
             pill
-            label="Play again"
-            accessibility={{ label: 'Play again' }}
+            label={translate('Play again')}
+            accessibility={{ label: translate('Play again') }}
             disabled={!canReplay}
             onPress={onReplay}
           />

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { Body, Box, ContactMaterial, Cylinder, Material, Sphere, Vec3, World } from 'cannon-es';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { Text } from '@stage-labs/kit/react-native/text';
@@ -180,6 +181,7 @@ function BeanRace({
   onRaceAgain,
   onLeave,
 }: BeanRaceProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const raceRef = useRef(race);
@@ -960,7 +962,7 @@ function BeanRace({
   return (
     <div
       role="application"
-      aria-label="Obstacle race"
+      aria-label={translate('Obstacle race')}
       style={{ position: 'fixed', inset: 0, zIndex: 27, userSelect: 'none', touchAction: 'none' }}
     >
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
@@ -972,7 +974,7 @@ function BeanRace({
           color="secondary"
           uniform
           pill
-          accessibility={{ label: muted ? 'Turn the game sound on' : 'Mute the game' }}
+          accessibility={{ label: muted ? translate('Turn the game sound on') : translate('Mute the game') }}
           onPress={() => {
             setMuted((current) => !current);
           }}
@@ -1000,7 +1002,7 @@ function BeanRace({
             whiteSpace: 'nowrap',
           }}
         >
-          {`${formatTime(hud.raceTime)}  ·  ${finishes.length}/${everyoneIn.length} finished`}
+          {translate('{0}  ·  {1}/{2} finished', formatTime(hud.raceTime), finishes.length, everyoneIn.length)}
         </div>
       ) : null}
 
@@ -1020,7 +1022,7 @@ function BeanRace({
             textShadow: '0 4px 0 #7b5cff',
           }}
         >
-          {!Number.isFinite(hud.raceTime) ? '' : hud.raceTime < 0 ? String(Math.ceil(-hud.raceTime)) : 'GO!'}
+          {!Number.isFinite(hud.raceTime) ? '' : hud.raceTime < 0 ? String(Math.ceil(-hud.raceTime)) : translate('GO!')}
         </div>
       ) : null}
 
@@ -1040,7 +1042,7 @@ function BeanRace({
             whiteSpace: 'nowrap',
           }}
         >
-          {myPlace >= 0 ? `Finished ${placeLabel(myPlace)}` : 'Finished!'}
+          {myPlace >= 0 ? translate('Finished {0}', placeLabel(myPlace)) : translate('Finished!')}
         </div>
       ) : null}
 
@@ -1061,7 +1063,7 @@ function BeanRace({
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 auto', minWidth: 0 }}>
             <Text
-              text={`Obstacle race · ${lobbyPeople.map((person) => person.name).join(', ')}`}
+              text={translate('Obstacle race · {0}', lobbyPeople.map((person) => person.name).join(', '))}
               size="sm"
               fontWeight="semibold"
               color="link"
@@ -1069,14 +1071,14 @@ function BeanRace({
             <Text
               text={
                 POINTER_CAN_HOVER
-                  ? 'WASD or arrows to move, Space to jump, Shift to dive. A new course every race.'
-                  : 'Stick to move, buttons to jump and dive. A new course every race.'
+                  ? translate('WASD or arrows to move, Space to jump, Shift to dive. A new course every race.')
+                  : translate('Stick to move, buttons to jump and dive. A new course every race.')
               }
               size="2xs"
               color="secondary"
             />
           </div>
-          <Button size="md" variant="primary" pill label="Start the race" onPress={onStart} />
+          <Button size="md" variant="primary" pill label={translate('Start the race')} onPress={onStart} />
         </div>
       ) : null}
 
@@ -1091,14 +1093,14 @@ function BeanRace({
             backgroundColor: 'rgba(20, 21, 23, 0.35)',
           }}
         >
-          <div role="dialog" aria-label="Race results" style={panel}>
-            <Text text="Results" size="lg" fontWeight="semibold" color="link" />
+          <div role="dialog" aria-label={translate('Race results')} style={panel}>
+            <Text text={translate('Results')} size="lg" fontWeight="semibold" color="link" />
             {finishes.map((finish, index) => (
               <div key={finish.playerId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ width: 32, fontSize: 22, textAlign: 'center' }}>{placeLabel(index)}</span>
                 <span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: finish.color, flex: 'none' }} />
                 <Text
-                  text={finish.playerId === me.id ? `${finish.name} (you)` : finish.name}
+                  text={finish.playerId === me.id ? translate('{0} (you)', finish.name) : finish.name}
                   size="sm"
                   color="link"
                   style={{ flexGrow: 1 }}
@@ -1111,17 +1113,17 @@ function BeanRace({
                 <span style={{ width: 32, textAlign: 'center' }}>–</span>
                 <span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: person.color, flex: 'none' }} />
                 <Text
-                  text={person.id === me.id ? `${person.name} (you)` : person.name}
+                  text={person.id === me.id ? translate('{0} (you)', person.name) : person.name}
                   size="sm"
                   color="secondary"
                   style={{ flexGrow: 1 }}
                 />
-                <Text text="Did not finish" size="sm" color="secondary" />
+                <Text text={translate('Did not finish')} size="sm" color="secondary" />
               </div>
             ))}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <Button size="md" variant="outline" color="secondary" pill label="Leave the race" onPress={onLeave} />
-              <Button size="md" variant="primary" pill label="Race again" onPress={onRaceAgain} />
+              <Button size="md" variant="outline" color="secondary" pill label={translate('Leave the race')} onPress={onLeave} />
+              <Button size="md" variant="primary" pill label={translate('Race again')} onPress={onRaceAgain} />
             </div>
           </div>
         </div>
@@ -1130,7 +1132,7 @@ function BeanRace({
       {POINTER_CAN_HOVER ? null : (
         <>
           <div
-            aria-label="Move"
+            aria-label={translate('Move')}
             onPointerDown={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -1187,7 +1189,7 @@ function BeanRace({
               <button
                 key={action}
                 type="button"
-                aria-label={action === 'jump' ? 'Jump' : 'Dive'}
+                aria-label={action === 'jump' ? translate('Jump') : translate('Dive')}
                 onPointerDown={() => {
                   touchRef.current[action] = true;
                 }}
@@ -1202,7 +1204,7 @@ function BeanRace({
                   fontSize: 16,
                 }}
               >
-                {action === 'jump' ? 'Jump' : 'Dive'}
+                {action === 'jump' ? translate('Jump') : translate('Dive')}
               </button>
             ))}
           </div>

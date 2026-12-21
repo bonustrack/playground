@@ -1,3 +1,4 @@
+import { useText } from './language';
 import { IconPlusSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlusSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Downloads } from './Downloads';
@@ -19,11 +20,12 @@ function heroHeight(narrow: boolean, short: boolean, height: number): number {
 }
 
 export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boolean }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   return (
     <div
       role="status"
-      aria-label="Loading Croquis"
+      aria-label={translate('Loading Croquis')}
       style={{
         position: 'absolute',
         inset: 0,
@@ -53,12 +55,13 @@ export function LobbySkeleton({ narrow, short }: { narrow: boolean; short: boole
 }
 
 function PlayerTile({ model, member, ring }: { model: CroquisModel; member: Member; ring?: string }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const isMe = member.id === model.me.id;
   return (
     <div
       role="listitem"
-      aria-label={isMe ? `${member.n} (you)` : member.n}
+      aria-label={isMe ? `${member.n} (${translate('you')})` : member.n}
       className="cq-pop"
       style={{
         position: 'relative',
@@ -93,13 +96,14 @@ function PlayerTile({ model, member, ring }: { model: CroquisModel; member: Memb
           textOverflow: 'ellipsis',
         }}
       >
-        {isMe ? `${member.n} (you)` : member.n}
+        {isMe ? `${member.n} (${translate('you')})` : member.n}
       </span>
     </div>
   );
 }
 
 function JoinTile({ disabled, label, onJoin }: { disabled: boolean; label: string; onJoin: () => void }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   return (
     <button
@@ -137,7 +141,7 @@ function JoinTile({ disabled, label, onJoin }: { disabled: boolean; label: strin
       >
         <Glyph icon={IconPlusSmall} size={ICON_SIZE} color={look.text} />
       </span>
-      Join
+      {translate('Join')}
     </button>
   );
 }
@@ -153,12 +157,13 @@ function ModeCard({
   disabled: boolean;
   onPick: () => void;
 }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
-  const title = mode === 'ffa' ? 'Free for all' : 'Teams';
+  const title = mode === 'ffa' ? translate('Free for all') : translate('Teams');
   const detail =
     mode === 'ffa'
-      ? 'Everyone draws in turn. Guess fast to score more.'
-      : 'Red against Blue, with category squares and Everyone plays rounds.';
+      ? translate('Everyone draws in turn. Guess fast to score more.')
+      : translate('Red against Blue, with category squares and Everyone plays rounds.');
   return (
     <button
       type="button"
@@ -199,11 +204,12 @@ function TeamColumn({
   members: Member[];
   canPick: boolean;
 }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const mine = model.myMember?.t === team;
   return (
     <section
-      aria-label={TEAM_NAMES[team]}
+      aria-label={translate(TEAM_NAMES[team])}
       style={{
         flex: 1,
         minWidth: 0,
@@ -217,14 +223,14 @@ function TeamColumn({
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 34 }}>
         <span style={{ width: 12, height: 12, borderRadius: 999, backgroundColor: look.team[team] }} />
-        <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 17, color: look.team[team] }}>{TEAM_NAMES[team]}</span>
+        <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 17, color: look.team[team] }}>{translate(TEAM_NAMES[team])}</span>
         {canPick && !mine ? (
           <Button
             size="sm"
             variant="soft"
             color="secondary"
             pill
-            label={`Join ${team === 0 ? 'Red' : 'Blue'}`}
+            label={translate(team === 0 ? 'Join Red' : 'Join Blue')}
             onPress={() => model.actions.pickTeam(team)}
           />
         ) : null}
@@ -233,13 +239,16 @@ function TeamColumn({
         {members.map((member) => (
           <PlayerTile key={member.id} model={model} member={member} ring={look.team[team]} />
         ))}
-        {members.length === 0 ? <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>Nobody yet.</span> : null}
+        {members.length === 0 ? (
+          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{translate('Nobody yet.')}</span>
+        ) : null}
       </div>
     </section>
   );
 }
 
 export function Lobby({ model, width, height }: { model: CroquisModel; width: number; height: number }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const [balanceSeed] = useState(() => Math.floor(Math.random() * 2));
   const narrow = width < 600;
@@ -253,20 +262,20 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
   );
   const canStart = joined && total >= need && !model.starting;
   const hint = !joined
-    ? 'Join to play, or just watch.'
+    ? translate('Join to play, or just watch.')
     : total < need
-      ? `Waiting for ${need - total} more ${need - total === 1 ? 'player' : 'players'}${settings.mode === 'teams' ? ' (4 for Teams)' : ''}.`
-      : `${total} players in. Anyone can start.`;
+      ? translate('Players needed: {0}', need - total)
+      : translate('{0} players in. Anyone can start.', total);
   const lang = settings.lang ?? browserLang();
   const placed = settings.mode === 'teams' ? balanceTeams(lobbyPlayers, balanceSeed) : null;
   const teamMembers = (team: Team): Member[] => lobbyPlayers.filter((member) => member.t === team);
   const autoMembers = lobbyPlayers.filter((member) => member.t === null);
   const summary = [
-    `${settings.time} s to draw`,
-    settings.mode === 'ffa' ? `${settings.rounds} ${settings.rounds === 1 ? 'round' : 'rounds'}` : `${settings.turns} turns per team`,
-    settings.hints ? 'Letter hints' : 'No hints',
-    lang === 'fr' ? 'French words' : 'English words',
-    settings.theme,
+    `${translate('Time to draw')}: ${settings.time} s`,
+    settings.mode === 'ffa' ? `${translate('Rounds')}: ${settings.rounds}` : `${translate('Turns per team')}: ${settings.turns}`,
+    settings.hints ? translate('Letter hints') : translate('No hints'),
+    lang === 'fr' ? translate('French words') : translate('English words'),
+    translate(settings.theme),
   ];
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
@@ -328,13 +337,17 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
                   maxWidth: 400,
                 }}
               >
-                Draw a secret word while everyone races to guess it. Quick sketches, wild guesses.
+                {translate('Draw a secret word while everyone races to guess it. Quick sketches, wild guesses.')}
               </div>
             </div>
           </div>
-          <section aria-label="Game mode" style={{ display: 'flex', flexDirection: 'column', gap: 10, order: narrow ? 2 : 1 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Mode</span>
-            <div role="radiogroup" aria-label="Game mode" style={{ display: 'flex', gap: 10, flexDirection: narrow ? 'column' : 'row' }}>
+          <section aria-label={translate('Game mode')} style={{ display: 'flex', flexDirection: 'column', gap: 10, order: narrow ? 2 : 1 }}>
+            <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Mode')}</span>
+            <div
+              role="radiogroup"
+              aria-label={translate('Game mode')}
+              style={{ display: 'flex', gap: 10, flexDirection: narrow ? 'column' : 'row' }}
+            >
               {(['ffa', 'teams'] as const).map((mode) => (
                 <ModeCard
                   key={mode}
@@ -368,11 +381,11 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
               ))}
             </div>
           </section>
-          <section aria-label="Players" style={{ display: 'flex', flexDirection: 'column', gap: 12, order: narrow ? 1 : 2 }}>
+          <section aria-label={translate('Players')} style={{ display: 'flex', flexDirection: 'column', gap: 12, order: narrow ? 1 : 2 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>Players</span>
+              <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{translate('Players')}</span>
               <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                {total} of {MAX_PLAYERS}
+                {total} / {MAX_PLAYERS}
               </span>
             </div>
             {settings.mode === 'teams' ? (
@@ -384,7 +397,7 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
                 {autoMembers.length > 0 || !joined ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>
-                      {autoMembers.length > 0 ? 'Not picked yet. They join the smaller team at the start.' : ''}
+                      {autoMembers.length > 0 ? translate('Not picked yet. They join the smaller team at the start.') : ''}
                     </span>
                     <div
                       role="list"
@@ -401,7 +414,9 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
                           />
                         );
                       })}
-                      {joined ? null : <JoinTile disabled={total >= MAX_PLAYERS} label="Join the game" onJoin={model.actions.join} />}
+                      {joined ? null : (
+                        <JoinTile disabled={total >= MAX_PLAYERS} label={translate('Join the game')} onJoin={model.actions.join} />
+                      )}
                     </div>
                   </div>
                 ) : null}
@@ -414,7 +429,9 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
                 {lobbyPlayers.map((member) => (
                   <PlayerTile key={member.id} model={model} member={member} />
                 ))}
-                {joined ? null : <JoinTile disabled={total >= MAX_PLAYERS} label="Join the game" onJoin={model.actions.join} />}
+                {joined ? null : (
+                  <JoinTile disabled={total >= MAX_PLAYERS} label={translate('Join the game')} onJoin={model.actions.join} />
+                )}
               </div>
             )}
             {watchers.length > 0 ? (
@@ -430,7 +447,9 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
                   ))}
                 </div>
                 <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-                  {watchers.length === 1 ? `${watchers[0]?.name ?? ''} is watching` : `${watchers.length} people are watching`}
+                  {watchers.length === 1
+                    ? translate('{0} is watching', watchers[0]?.name ?? '')
+                    : `${translate('Spectators')}: ${watchers.length}`}
                 </span>
               </div>
             ) : null}
@@ -470,22 +489,29 @@ export function Lobby({ model, width, height }: { model: CroquisModel; width: nu
               variant="ghost"
               color="secondary"
               pill
-              label="Leave"
-              accessibility={{ label: 'Leave the game' }}
+              label={translate('Leave')}
+              accessibility={{ label: translate('Leave the game') }}
               onPress={model.actions.leave}
             />
             <Button
               size="lg"
               variant="primary"
               pill
-              label={model.starting ? 'Starting…' : 'Start game'}
-              accessibility={{ label: 'Start the game' }}
+              label={model.starting ? translate('Starting…') : translate('Start game')}
+              accessibility={{ label: translate('Start the game') }}
               disabled={!canStart}
               onPress={model.actions.start}
             />
           </>
         ) : (
-          <Button size="lg" variant="primary" pill label="Join the game" disabled={total >= MAX_PLAYERS} onPress={model.actions.join} />
+          <Button
+            size="lg"
+            variant="primary"
+            pill
+            label={translate('Join the game')}
+            disabled={total >= MAX_PLAYERS}
+            onPress={model.actions.join}
+          />
         )}
       </footer>
     </div>

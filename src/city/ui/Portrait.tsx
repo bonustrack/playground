@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { readableForeground } from '@stage-labs/kit/tokens';
 import { useState } from 'react';
 import { StreamVideo } from '../../meet/media';
@@ -7,6 +8,7 @@ import { HUD_HEAD } from './styles';
 export type PortraitSize = 24 | 32 | 48 | 64;
 
 export function Portrait({ face, name, color, size, me }: { face: FaceInput | undefined; name: string; color: string; size: PortraitSize; me: boolean }): React.ReactElement {
+  useLanguage();
   const [loaded, setLoaded] = useState<string | null>(null);
   const stream = face?.stream && face.stream.getVideoTracks().length > 0 ? face.stream : null;
   const image = face?.image ?? null;
@@ -39,7 +41,7 @@ export function Portrait({ face, name, color, size, me }: { face: FaceInput | un
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: loaded === image ? 1 : 0 }}
         />
       ) : null}
-      {stream ? <StreamVideo stream={stream} mirrored={me} label={`${name} camera`} /> : null}
+      {stream ? <StreamVideo stream={stream} mirrored={me} label={translate('{0} camera', name)} /> : null}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { translate } from '../language';
 export type Team = 0 | 1;
 export type Format = 'single' | 'double' | 'triple';
 export type Target = 11 | 13;
@@ -10,9 +11,9 @@ export interface FormatInfo {
 }
 
 export const FORMATS: Record<Format, FormatInfo> = {
-  single: { players: 1, boules: 3, name: 'Tête-à-tête', short: '1 v 1' },
-  double: { players: 2, boules: 3, name: 'Doublette', short: '2 v 2' },
-  triple: { players: 3, boules: 2, name: 'Triplette', short: '3 v 3' },
+  single: { players: 1, boules: 3, get name() { return translate('Tête-à-tête'); }, short: '1 v 1' },
+  double: { players: 2, boules: 3, get name() { return translate('Doublette'); }, short: '2 v 2' },
+  triple: { players: 3, boules: 2, get name() { return translate('Triplette'); }, short: '3 v 3' },
 };
 export const FORMAT_IDS: readonly Format[] = ['single', 'double', 'triple'];
 export const TARGETS: readonly Target[] = [13, 11];

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { fontName } from '@stage-labs/kit/tokens';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,8 +34,8 @@ function offsetVars(from: Point, to: Point, extra: Record<string, string> = {}):
 }
 
 export function nameOf(game: GameRecord, seat: number, mySeat: number): string {
-  if (seat === mySeat) return 'You';
-  return game.seats[seat]?.nm ?? 'Player';
+  if (seat === mySeat) return translate('You');
+  return game.seats[seat]?.nm ?? translate('Player');
 }
 
 function TurnRing({ start, now, seconds, size }: { start: number; now: number; seconds: number; size: number }): React.ReactElement {
@@ -84,6 +85,7 @@ interface SeatProps {
 }
 
 const SeatSpot = memo(function SeatSpot({ seat, at, inward, layout, name, info, person, count, role, names, turn, turnStart, now, timer, passed, place, status, isMe, showBacks, dark }: SeatProps): React.ReactElement {
+  useLanguage();
   const size = layout.avatar;
   const small = size <= 32;
   const backs = Math.min(count, small ? 4 : 6);
@@ -91,8 +93,8 @@ const SeatSpot = memo(function SeatSpot({ seat, at, inward, layout, name, info, 
   const vertical = Math.abs(inward.y) > Math.abs(inward.x) * 1.4;
   const fanReach = size * 0.5 + backWidth * 0.9;
   const fanAt = vertical ? { x: size * 0.5 + backWidth * (0.55 + backs * 0.14), y: inward.y * size * 0.12 } : { x: inward.x * fanReach, y: inward.y * fanReach };
-  const statusText = status === 'auto' ? 'Bot playing' : status === 'away' ? 'Away' : status === 'stalled' ? (info.bot ? 'Waiting' : 'Disconnected') : null;
-  const described = [isMe ? `${info.nm} (you)` : info.nm, info.bot ? 'computer player' : null, role ? roleName(role, names) : null, `${count} ${count === 1 ? 'card' : 'cards'}`, passed ? 'passed' : null, turn ? 'to play' : null, statusText?.toLowerCase() ?? null, place > 0 ? `finished ${place}` : null].filter(Boolean);
+  const statusText = status === 'auto' ? translate('Bot playing') : status === 'away' ? translate('Away') : status === 'stalled' ? (info.bot ? translate('Waiting') : translate('Disconnected')) : null;
+  const described = [isMe ? `${info.nm} (you)` : info.nm, info.bot ? translate('computer player') : null, role ? roleName(role, names) : null, `${count} ${count === 1 ? translate('card') : translate('cards')}`, passed ? 'passed' : null, turn ? translate('to play') : null, statusText?.toLowerCase() ?? null, place > 0 ? `finished ${place}` : null].filter(Boolean);
   return (
     <div
       data-seat={seat}
@@ -130,7 +132,7 @@ const SeatSpot = memo(function SeatSpot({ seat, at, inward, layout, name, info, 
         {passed && !turn ? (
           <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', pointerEvents: 'none' }}>
             <span className="pr-pop" style={{ display: 'block', padding: '0 9px', borderRadius: 999, backgroundColor: 'rgba(12,14,17,0.82)', color: '#ffffff', fontFamily: fontName.head, fontSize: small ? 11 : 13, lineHeight: small ? '18px' : '22px', whiteSpace: 'nowrap' }}>
-              Pass
+              {translate('Pass')}
             </span>
           </span>
         ) : null}
@@ -155,7 +157,7 @@ const SeatSpot = memo(function SeatSpot({ seat, at, inward, layout, name, info, 
       >
         <span style={{ fontFamily: fontName.head, fontSize: small ? 12 : 14, lineHeight: small ? '16px' : '18px', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{name}</span>
         <span style={{ fontFamily: fontName.sans, fontSize: small ? 11 : 12, lineHeight: small ? '14px' : '16px', color: 'rgba(255,255,255,0.72)' }}>
-          {statusText ?? (count === 0 ? 'Out' : `${count} ${count === 1 ? 'card' : 'cards'}`)}
+          {statusText ?? (count === 0 ? translate('Out') : `${count} ${count === 1 ? translate('card') : translate('cards')}`)}
         </span>
       </div>
     </div>
@@ -221,13 +223,13 @@ function trickLine(t: PresidentTable, game: GameRecord): string {
   const top = r.trick.top;
   if (r.done) return '';
   if (!top) {
-    const lead = r.turn === t.mySeat ? 'your lead' : `${nameOf(game, r.turn, t.mySeat)} leads`;
-    const why = r.closed?.why === 'two' ? `${r.rev ? 'A 3' : 'A 2'} closes the trick` : r.closed?.why === 'four' ? 'Four of a kind closes the trick' : r.closed ? 'Everyone passed' : '';
+    const lead = r.turn === t.mySeat ? translate('your lead') : translate('{0} leads', nameOf(game, r.turn, t.mySeat));
+    const why = r.closed?.why === 'two' ? translate('{0} closes the trick', r.rev ? 'A 3' : 'A 2') : r.closed?.why === 'four' ? translate('Four of a kind closes the trick') : r.closed ? translate('Everyone passed') : '';
     return why ? `${why}, ${lead}` : `${lead.charAt(0).toUpperCase()}${lead.slice(1)}`;
   }
   const combo = comboName(top.v, top.n);
   const base = `${combo.charAt(0).toUpperCase()}${combo.slice(1)}`;
-  return r.trick.lock !== null ? `${base}, ${valueLabel(r.trick.lock)} ou rien` : base;
+  return r.trick.lock !== null ? translate('{0}, {1} ou rien', base, valueLabel(r.trick.lock)) : base;
 }
 
 export interface HandProps {
@@ -242,6 +244,7 @@ export interface HandProps {
 }
 
 export function Hand({ cards, selected, received, layout, canPlay, dealKey, onTap, onDragPlay }: HandProps): React.ReactElement {
+  useLanguage();
   const width = layout.handCard;
   const starts = cards.map((card, index) => index === 0 || valueOf(cards[index - 1] ?? 0) !== valueOf(card));
   const slots = fanSlots(cards.length, width, layout.handWidth, starts);
@@ -252,7 +255,7 @@ export function Hand({ cards, selected, received, layout, canPlay, dealKey, onTa
   const lift = Math.round(width * 0.22);
   const dragged = offset !== null;
   return (
-    <div role="group" aria-label={`Your hand, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`} style={{ position: 'absolute', left: 0, right: 0, top: layout.handTop, bottom: 0, zIndex: 20, pointerEvents: 'none' }}>
+    <div role="group" aria-label={translate('Your hand, {0} {1}', cards.length, cards.length === 1 ? translate('card') : translate('cards'))} style={{ position: 'absolute', left: 0, right: 0, top: layout.handTop, bottom: 0, zIndex: 20, pointerEvents: 'none' }}>
       {cards.map((card, index) => {
         const slot = slots[index] ?? { x: 0, y: 0, rotate: 0 };
         const isSelected = selected.includes(card);
@@ -269,7 +272,7 @@ export function Hand({ cards, selected, received, layout, canPlay, dealKey, onTa
               type="button"
               className="pr-card"
               data-playable={canPlay ? 'true' : 'false'}
-              aria-label={`${valueLabel(valueOf(card))} of ${['spades', 'hearts', 'diamonds', 'clubs'][Math.floor(card / 13)] ?? ''}${isSelected ? ', selected' : ''}`}
+              aria-label={translate('{0} of {1}{2}', valueLabel(valueOf(card)), ['spades', 'hearts', 'diamonds', 'clubs'][Math.floor(card / 13)] ?? '', isSelected ? translate(', selected') : '')}
               aria-pressed={isSelected}
               onPointerDown={(event) => {
                 drag.current = { card, x: event.clientX, y: event.clientY, moved: false, id: event.pointerId };
@@ -332,6 +335,7 @@ export interface TableProps {
 }
 
 export function TableView({ t, layout, personFor }: TableProps): React.ReactElement | null {
+  useLanguage();
   const { game, flow } = t;
   const look = useLook();
   const [loaded, setLoaded] = useState(false);
@@ -355,7 +359,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
   if (!game || !flow) return null;
   const giving = t.myGift !== null && !t.myGift.best;
   const top = r?.trick.top ?? null;
-  const legal = r && t.myTurn && selected.length > 0 ? illegalReason(r, t.mySeat, selected) : 'Pick cards';
+  const legal = r && t.myTurn && selected.length > 0 ? illegalReason(r, t.mySeat, selected) : translate('Pick cards');
   const playing = flow.ph === 'play' && r !== null && !r.done;
   const seatPoint = (seat: number): Point => (seat === t.mySeat ? { x: layout.width / 2, y: layout.handTop + layout.handCard * 0.6 } : (layout.seats[seat] ?? layout.center));
 
@@ -425,14 +429,14 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
           : null;
   const dealing = flow.ph === 'deal' || (flow.ph !== 'end' && t.mySeat >= 0 && !t.handReady);
   const status = (() => {
-    if (flow.ph === 'deal') return 'Shuffling the locked deck';
-    if (t.myGift?.best) return `Your ${t.myGift.n === 1 ? 'best card goes' : `${t.myGift.n} best cards go`} to ${nameOf(game, t.myGift.to, t.mySeat)}`;
-    if (giving && t.myGift) return `Pick ${t.myGift.n === 1 ? 'a card' : `${t.myGift.n} cards`} to give to ${nameOf(game, t.myGift.to, t.mySeat)}`;
-    if (flow.ph === 'swap') return 'Card exchange';
+    if (flow.ph === 'deal') return translate('Shuffling the locked deck');
+    if (t.myGift?.best) return translate('Your {0} to {1}', t.myGift.n === 1 ? translate('best card goes') : translate('{0} best cards go', t.myGift.n), nameOf(game, t.myGift.to, t.mySeat));
+    if (giving && t.myGift) return translate('Pick {0} to give to {1}', t.myGift.n === 1 ? translate('a card') : translate('{0} cards', t.myGift.n), nameOf(game, t.myGift.to, t.mySeat));
+    if (flow.ph === 'swap') return translate('Card exchange');
     if (!r || r.done) return '';
-    if (t.myTurn) return top ? (legal && legal !== 'Pick cards' ? legal : 'Your turn') : 'Your lead';
-    if (t.mySeat >= 0 && (r.left[t.mySeat] ?? 0) === 0) return 'You are out, well played';
-    return `${nameOf(game, r.turn, t.mySeat)} ${r.turn === t.mySeat ? 'play' : 'is playing'}`;
+    if (t.myTurn) return top ? (legal && legal !== 'Pick cards' ? legal : translate('Your turn')) : translate('Your lead');
+    if (t.mySeat >= 0 && (r.left[t.mySeat] ?? 0) === 0) return translate('You are out, well played');
+    return `${nameOf(game, r.turn, t.mySeat)} ${r.turn === t.mySeat ? 'play' : translate('is playing')}`;
   })();
 
   return (
@@ -456,7 +460,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
         <>
           {r?.rev ? (
             <div style={{ position: 'absolute', left: layout.center.x, top: layout.center.y - layout.pileCard * CARD_RATIO * 0.5 - 30, transform: 'translate(-50%, -50%)', padding: '2px 10px', borderRadius: 999, backgroundColor: '#e5484d', color: '#ffffff', fontFamily: fontName.head, fontSize: 13, lineHeight: '20px', zIndex: 3 }}>
-              Révolution: 3 is the best card
+              {translate('Révolution: 3 is the best card')}
             </div>
           ) : null}
           {dealing ? (
@@ -539,7 +543,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
           ) : null}
           {t.mySeat < 0 ? (
             <div style={{ position: 'absolute', left: layout.width / 2, bottom: layout.short ? 8 : 16, transform: 'translateX(-50%)', padding: '6px 14px', borderRadius: 999, backgroundColor: PLATE, border: plateBorder(look.dark), color: '#ffffff', fontFamily: fontName.sans, fontSize: 14, whiteSpace: 'nowrap', zIndex: 20 }}>
-              {t.benched ? 'You left this game. A bot plays your cards.' : 'You are watching. Hands stay hidden.'}
+              {t.benched ? translate('You left this game. A bot plays your cards.') : translate('You are watching. Hands stay hidden.')}
             </div>
           ) : null}
         </>
@@ -588,7 +592,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
           ) : null}
           {giving && t.myGift ? (
             <PillButton
-              label={selected.length === t.myGift.n ? `Give ${selected.length === 1 ? 'this card' : `these ${selected.length}`}` : 'Give'}
+              label={selected.length === t.myGift.n ? translate('Give {0}', selected.length === 1 ? translate('this card') : translate('these {0}', selected.length)) : translate('Give')}
               tone="gold"
               size={layout.short ? 'sm' : 'md'}
               disabled={selected.length !== t.myGift.n}
@@ -600,7 +604,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
           ) : null}
           {t.myTurn && top ? (
             <PillButton
-              label="Pass"
+              label={translate('Pass')}
               tone="secondary"
               size={layout.short ? 'sm' : 'md'}
               onPress={() => {
@@ -611,7 +615,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
           ) : null}
           {t.myTurn ? (
             <PillButton
-              label={legal === null ? `Play ${comboName(sameValue(selected) ?? 0, selected.length)}` : 'Play'}
+              label={legal === null ? translate('Play {0}', comboName(sameValue(selected) ?? 0, selected.length)) : translate('Play')}
               tone="primary"
               size={layout.short ? 'sm' : 'md'}
               disabled={legal !== null}
@@ -627,6 +631,7 @@ export function TableView({ t, layout, personFor }: TableProps): React.ReactElem
 }
 
 function MySpot({ t, dark, layout, person, role, turn, timer, passed, place }: { t: PresidentTable; dark: boolean; layout: Layout; person: Participant | null; role: Role | null; turn: boolean; timer: number; passed: boolean; place: number }): React.ReactElement | null {
+  useLanguage();
   const game = t.game;
   if (!game) return null;
   const info = game.seats[t.mySeat];
@@ -640,7 +645,7 @@ function MySpot({ t, dark, layout, person, role, turn, timer, passed, place }: {
           <SeatAvatar person={person} name={info.nm} color={info.co} avatar={info.av} bot={false} size={size} video={false} />
         </div>
       </div>
-      <span style={{ fontFamily: fontName.head, fontSize: 14, color: '#ffffff', whiteSpace: 'nowrap' }}>{place > 0 ? `You finished ${place}${place === 1 ? 'st' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th'}` : passed ? 'You passed' : 'You'}</span>
+      <span style={{ fontFamily: fontName.head, fontSize: 14, color: '#ffffff', whiteSpace: 'nowrap' }}>{place > 0 ? translate('You finished {0}{1}', place, place === 1 ? 'st' : place === 2 ? 'nd' : place === 3 ? 'rd' : 'th') : passed ? translate('You passed') : translate('You')}</span>
       {role ? <RoleBadge role={role} names={game.cfg.names} small /> : null}
     </div>
   );
@@ -654,6 +659,7 @@ interface Dock {
 }
 
 function SwapPanel({ t, game, layout, dock, dark }: { t: PresidentTable; game: GameRecord; layout: Layout; dock: Dock | null; dark: boolean }): React.ReactElement | null {
+  useLanguage();
   const flow = t.flow;
   if (!flow) return null;
   const names = game.cfg.names;
@@ -674,16 +680,16 @@ function SwapPanel({ t, game, layout, dock, dark }: { t: PresidentTable; game: G
       <div
         className="pr-rise"
         role="status"
-        aria-label="Card exchange"
+        aria-label={translate('Card exchange')}
         style={{ width: dock ? dock.width : Math.min(layout.table.width * (layout.narrow ? 0.8 : layout.portrait ? 0.84 : layout.short ? 0.7 : 0.66), layout.narrow ? 220 : 380), boxSizing: 'border-box', ...(dock?.columns === 2 ? { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 4 } : { display: 'flex', flexDirection: 'column', gap: layout.narrow || dock ? 4 : 6 }), padding: layout.short || layout.narrow ? '8px 12px' : '12px 16px', borderRadius: 16, backgroundColor: 'rgba(12,14,17,0.84)', border: plateBorder(dark), color: '#ffffff' }}
       >
-        {dock ? null : <span style={{ fontFamily: fontName.head, fontSize: layout.short || layout.narrow ? 14 : 16 }}>Card exchange</span>}
+        {dock ? null : <span style={{ fontFamily: fontName.head, fontSize: layout.short || layout.narrow ? 14 : 16 }}>{translate('Card exchange')}</span>}
         {flow.sw.map((gift, index) => {
           const done = gift.p !== null;
           const waiting = !done && giftOpen(flow, gift);
-          const skipped = done && gift.p?.length === 0 ? ', skipped' : '';
+          const skipped = done && gift.p?.length === 0 ? translate(', skipped') : '';
           const to = gift.to === t.mySeat ? 'you' : nameOf(game, gift.to, t.mySeat);
-          const what = gift.best ? (gift.n === 1 ? 'best card' : `${gift.n} best`) : gift.n === 1 ? 'any card' : `any ${gift.n}`;
+          const what = gift.best ? (gift.n === 1 ? translate('best card') : translate('{0} best', gift.n)) : gift.n === 1 ? translate('any card') : translate('any {0}', gift.n);
           return (
             <div key={index} style={{ display: 'flex', alignItems: 'center', gap: dock ? 6 : 8, minWidth: 0, opacity: done || waiting ? 1 : 0.55, fontFamily: fontName.sans, fontSize: layout.short || layout.narrow ? 12 : 14, lineHeight: layout.short || layout.narrow ? '16px' : '19px' }}>
               <span style={{ width: layout.narrow || dock ? 10 : 16, flex: 'none', color: done ? '#45d483' : '#f2c14e' }}>{done ? '✓' : waiting ? '…' : ''}</span>
@@ -694,7 +700,7 @@ function SwapPanel({ t, game, layout, dock, dark }: { t: PresidentTable; game: G
                 </>
               ) : (
                 <span>
-                  {`${nameOf(game, gift.from, t.mySeat)} (${roleName(roleOf(gift.from), names)}) ${gift.from === t.mySeat ? 'give' : 'gives'} ${gift.best ? `${gift.from === t.mySeat ? 'your' : 'their'} ${gift.n === 1 ? 'best card' : `${gift.n} best cards`}` : gift.n === 1 ? 'a card' : `${gift.n} cards`} to ${to}${skipped}`}
+                  {translate('{0} ({1}) {2} {3} to {4}{5}', nameOf(game, gift.from, t.mySeat), roleName(roleOf(gift.from), names), gift.from === t.mySeat ? translate('give') : translate('gives'), gift.best ? `${gift.from === t.mySeat ? 'your' : 'their'} ${gift.n === 1 ? translate('best card') : translate('{0} best cards', gift.n)}` : gift.n === 1 ? translate('a card') : translate('{0} cards', gift.n), to, skipped)}
                 </span>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { useKitPalette, useKitScheme } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -78,6 +79,7 @@ export function partialReview(game: Game, evals: readonly PositionEval[]): GameR
 }
 
 export function EvalBar({ score, orientation, height, width }: { score: Score | null; orientation: Side; height: number; width: number }): React.ReactElement {
+  useLanguage();
   const white = score ? winChance(score) : 50;
   const whiteAhead = white >= 50;
   const label = score ? scoreText({ cp: score.cp === null ? null : Math.abs(score.cp), mate: score.mate === null ? null : Math.abs(score.mate) }) : '';
@@ -86,11 +88,11 @@ export function EvalBar({ score, orientation, height, width }: { score: Score | 
   return (
     <div
       role="meter"
-      aria-label="Evaluation"
+      aria-label={translate('Evaluation')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(white)}
-      aria-valuetext={score ? `${whiteAhead ? 'White' : 'Black'} ${label.replace('+', '')}` : 'Equal'}
+      aria-valuetext={score ? `${whiteAhead ? translate('White') : translate('Black')} ${label.replace('+', '')}` : translate('Equal')}
       style={{ position: 'relative', width, height, borderRadius: 6, overflow: 'hidden', backgroundColor: '#403d39', flex: 'none' }}
     >
       <div
@@ -139,6 +141,7 @@ function EvalGraph({
   review: GameReview | null;
   onSelect: (ply: number) => void;
 }): React.ReactElement {
+  useLanguage();
   const scheme = useKitScheme();
   const height = 84;
   const last = Math.max(1, total - 1);
@@ -149,7 +152,7 @@ function EvalGraph({
   return (
     <div
       role="img"
-      aria-label="Evaluation graph"
+      aria-label={translate('Evaluation graph')}
       style={{ position: 'relative', height, borderRadius: 10, overflow: 'hidden', backgroundColor: scheme === 'dark' ? '#2b2926' : '#403d39', cursor: 'pointer' }}
       onPointerDown={(event) => {
         const box = event.currentTarget.getBoundingClientRect();
@@ -198,6 +201,7 @@ export interface ReviewPanelProps {
 }
 
 export function ReviewPanel({ game, state, current, compact, onSelect, onClose }: ReviewPanelProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const review = state.review ?? partialReview(game, state.evals);
   const total = game.replay.fens.length;
@@ -211,15 +215,15 @@ export function ReviewPanel({ game, state, current, compact, onSelect, onClose }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 17, color: palette.link }}>Game review</span>
-        <IconButton icon={IconCrossSmall} label="Close the review" size="sm" onPress={onClose} />
+        <span style={{ fontFamily: fontName.head, fontSize: 17, color: palette.link }}>{translate('Game review')}</span>
+        <IconButton icon={IconCrossSmall} label={translate('Close the review')} size="sm" onPress={onClose} />
       </div>
       {state.status === 'error' ? (
-        <div style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>The analysis engine could not start on this device.</div>
+        <div style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{translate('The analysis engine could not start on this device.')}</div>
       ) : analyzing ? (
-        <div role="status" aria-label="Analyzing the game" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div role="status" aria-label={translate('Analyzing the game')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>
-            <span>{state.status === 'loading' ? 'Starting Stockfish' : `Analyzing move ${Math.max(1, Math.ceil(state.done / 2))} of ${Math.ceil(total / 2)}`}</span>
+            <span>{state.status === 'loading' ? translate('Starting Stockfish') : translate('Analyzing move {0} of {1}', Math.max(1, Math.ceil(state.done / 2)), Math.ceil(total / 2))}</span>
             <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round((state.done / Math.max(1, total)) * 100)}%</span>
           </div>
           <div style={{ height: 8, borderRadius: 999, overflow: 'hidden', backgroundColor: palette.inputBg }}>
@@ -265,22 +269,22 @@ export function ReviewPanel({ game, state, current, compact, onSelect, onClose }
               {move.bestSan && move.cls !== 'best' && move.cls !== 'brilliant' && move.cls !== 'great' ? (
                 <span style={{ color: palette.sub }}>
                   {' '}
-                  Best was <SanText san={move.bestSan} color={palette.sub} size={13} />
+                  {translate('Best was')} <SanText san={move.bestSan} color={palette.sub} size={13} />
                 </span>
               ) : null}
             </span>
           </>
         ) : (
           <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>
-            {current === 0 ? 'Step through the moves to see how each one was rated.' : 'Analyzing this move'}
+            {current === 0 ? translate('Step through the moves to see how each one was rated.') : translate('Analyzing this move')}
           </span>
         )}
       </div>
       {!compact || state.review ? (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 44px 44px', rowGap: 2, alignItems: 'center' }}>
           <span />
-          <span style={{ textAlign: 'center', fontFamily: fontName.sans, fontSize: 12, color: palette.sub }}>White</span>
-          <span style={{ textAlign: 'center', fontFamily: fontName.sans, fontSize: 12, color: palette.sub }}>Black</span>
+          <span style={{ textAlign: 'center', fontFamily: fontName.sans, fontSize: 12, color: palette.sub }}>{translate('White')}</span>
+          <span style={{ textAlign: 'center', fontFamily: fontName.sans, fontSize: 12, color: palette.sub }}>{translate('Black')}</span>
           {MOVE_CLASSES.map((cls) => (
             <div key={cls} style={{ display: 'contents' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: fontName.sans, fontSize: 14, color: palette.link, minHeight: 28 }}>
@@ -306,20 +310,20 @@ export function ReviewPanel({ game, state, current, compact, onSelect, onClose }
 function coachLine(cls: string): string {
   switch (cls) {
     case 'brilliant':
-      return 'is brilliant!';
+      return translate('is brilliant!');
     case 'great':
-      return 'is a great find.';
+      return translate('is a great find.');
     case 'best':
-      return 'is the best move.';
+      return translate('is the best move.');
     case 'excellent':
-      return 'is excellent.';
+      return translate('is excellent.');
     case 'good':
-      return 'is good.';
+      return translate('is good.');
     case 'inaccuracy':
-      return 'is an inaccuracy.';
+      return translate('is an inaccuracy.');
     case 'mistake':
-      return 'is a mistake.';
+      return translate('is a mistake.');
     default:
-      return 'is a blunder.';
+      return translate('is a blunder.');
   }
 }

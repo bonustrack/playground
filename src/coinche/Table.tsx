@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { fontName } from '@stage-labs/kit/tokens';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -52,16 +53,17 @@ export function displayOrder(cards: readonly number[], trump: Trump | null): num
 }
 
 function cardWords(card: number): string {
-  return `${rankLabel(card)} of ${SUITS[suitIndex(card)] ?? ''}`;
+  return translate('{0} of {1}', rankLabel(card), SUITS[suitIndex(card)] ?? '');
 }
 
 function CallBubble({ call, small }: { call: Call; small: boolean }): React.ReactElement {
+  useLanguage();
   return (
     <span
       className="pr-pop"
       style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 10px', borderRadius: 999, backgroundColor: call.kind === 'pass' ? 'rgba(12,14,17,0.82)' : call.kind === 'bid' ? '#fbf9f3' : '#e5484d', color: call.kind === 'bid' ? '#17171a' : '#ffffff', fontFamily: fontName.head, fontSize: small ? 13 : 15, lineHeight: small ? '20px' : '24px', whiteSpace: 'nowrap' }}
     >
-      {call.kind === 'bid' ? bidLabel(call.points) : call.kind === 'pass' ? 'Pass' : call.kind === 'coinche' ? 'Coinche!' : 'Surcoinche!'}
+      {call.kind === 'bid' ? bidLabel(call.points) : call.kind === 'pass' ? translate('Pass') : call.kind === 'coinche' ? 'Coinche!' : 'Surcoinche!'}
       {call.kind === 'bid' ? <TrumpMark trump={call.trump} size={16} /> : null}
     </span>
   );
@@ -97,12 +99,13 @@ interface SeatProps {
 }
 
 const SeatSpot = memo(function SeatSpot({ seat, at, side, layout, name, info, person, count, turn, turnStart, now, timer, status, dealer, partner, team, call, say, showBacks, dark }: SeatProps): React.ReactElement {
+  useLanguage();
   const size = layout.avatar;
   const small = size <= 32;
   const backs = Math.min(count, 8);
   const backWidth = layout.smallCard + (small ? 2 : 6);
-  const statusText = status === 'auto' ? 'Bot playing' : status === 'away' ? 'Away' : status === 'stalled' ? (info.bot ? 'Waiting' : 'Disconnected') : null;
-  const sub = statusText ?? [partner ? 'Partner' : null, dealer ? 'Dealer' : null].filter(Boolean).join(' · ');
+  const statusText = status === 'auto' ? translate('Bot playing') : status === 'away' ? translate('Away') : status === 'stalled' ? (info.bot ? translate('Waiting') : translate('Disconnected')) : null;
+  const sub = statusText ?? [partner ? translate('Partner') : null, dealer ? translate('Dealer') : null].filter(Boolean).join(' · ');
   const flat = layout.short && side === 'top';
   const above = layout.narrow && (side === 'left' || side === 'right');
   const fan = above
@@ -112,7 +115,7 @@ const SeatSpot = memo(function SeatSpot({ seat, at, side, layout, name, info, pe
       : side === 'right' || flat
         ? { x: -size / 2 - backWidth * 0.9 - backs * backWidth * 0.18, y: 0 }
         : { x: size / 2 + backWidth * 0.75, y: -2 };
-  const described = [info.nm, info.bot ? 'computer player' : null, partner ? 'your partner' : null, dealer ? 'dealer' : null, `${count} ${count === 1 ? 'card' : 'cards'}`, turn ? 'to play' : null, statusText?.toLowerCase() ?? null].filter(Boolean);
+  const described = [info.nm, info.bot ? translate('computer player') : null, partner ? translate('your partner') : null, dealer ? 'dealer' : null, `${count} ${count === 1 ? translate('card') : translate('cards')}`, turn ? translate('to play') : null, statusText?.toLowerCase() ?? null].filter(Boolean);
   return (
     <div data-seat={seat} role="group" aria-label={described.join(', ')} style={{ position: 'absolute', left: at.x, top: at.y, width: 0, height: 0, zIndex: turn ? 8 : 6 }}>
       {showBacks && backs > 0 ? (
@@ -197,6 +200,7 @@ function useSweep(t: CoincheTable): { plays: Play[]; to: number; key: string } |
 }
 
 export function Hand({ t, layout, trump, fresh, dealer, onProblem }: { t: CoincheTable; layout: Layout; trump: Trump | null; fresh: boolean; dealer: Point; onProblem: (text: string) => void }): React.ReactElement {
+  useLanguage();
   const cards = useMemo(() => displayOrder(t.hand, trump), [t.hand, trump]);
   const width = layout.handCard;
   const starts = cards.map((card, index) => index === 0 || suitIndex(cards[index - 1] ?? 0) !== suitIndex(card));
@@ -231,7 +235,7 @@ export function Hand({ t, layout, trump, fresh, dealer, onProblem }: { t: Coinch
   };
 
   return (
-    <div role="group" aria-label={`Your hand, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`} style={{ position: 'absolute', left: 0, right: 0, top: layout.handTop, bottom: 0, zIndex: 20, pointerEvents: 'none' }}>
+    <div role="group" aria-label={translate('Your hand, {0} {1}', cards.length, cards.length === 1 ? translate('card') : translate('cards'))} style={{ position: 'absolute', left: 0, right: 0, top: layout.handTop, bottom: 0, zIndex: 20, pointerEvents: 'none' }}>
       {cards.map((card, index) => {
         const slot = slots[index] ?? { x: 0, y: 0, rotate: 0 };
         const isPicked = picked === card;
@@ -241,7 +245,7 @@ export function Hand({ t, layout, trump, fresh, dealer, onProblem }: { t: Coinch
         const y = baseY + slot.y - (isPicked ? lift : 0) + (moving ? (offset?.y ?? 0) : 0);
         const position = t.handAt.get(card) ?? 0;
         const delay = fresh ? dealTime(position, pattern) : index * 40;
-        const label = `${cardWords(card)}${dim ? ', cannot be played now' : ''}${isPicked ? ', tap again to play' : ''}`;
+        const label = `${cardWords(card)}${dim ? translate(', cannot be played now') : ''}${isPicked ? translate(', tap again to play') : ''}`;
         return (
           <div
             key={`${t.flow?.h ?? ''}:${card}`}
@@ -307,6 +311,7 @@ export function Hand({ t, layout, trump, fresh, dealer, onProblem }: { t: Coinch
 }
 
 function LastTrick({ game, g, mySeat, layout, onClose }: { game: GameRecord; g: Game; mySeat: number; layout: Layout; onClose: () => void }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const ref = useRef<HTMLDivElement | null>(null);
   useDismiss(ref, true, onClose, '[data-last-trick]');
@@ -315,8 +320,8 @@ function LastTrick({ game, g, mySeat, layout, onClose }: { game: GameRecord; g: 
   const size = layout.short || layout.narrow ? 44 : 56;
   return (
     <div style={{ position: 'absolute', left: layout.controlsSide ? undefined : layout.handCenter, right: layout.controlsSide ? 12 : undefined, bottom: layout.controlsSide ? layout.height - layout.controlsY + 60 : layout.height - layout.controlsY + 26, transform: layout.controlsSide ? undefined : 'translateX(-50%)', zIndex: 45 }}>
-      <div ref={ref} role="dialog" aria-label="Last trick" className="pr-rise" style={{ padding: 12, borderRadius: 16, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.text }}>{`Won by ${nameOf(game, trick.winner, mySeat)} · ${trick.points} points`}</span>
+      <div ref={ref} role="dialog" aria-label={translate('Last trick')} className="pr-rise" style={{ padding: 12, borderRadius: 16, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.text }}>{translate('Won by {0} · {1} points', nameOf(game, trick.winner, mySeat), trick.points)}</span>
         <div style={{ display: 'flex', gap: 8 }}>
           {trick.plays.map((play) => (
             <div key={play.card} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -341,7 +346,7 @@ function lastCalls(g: Game): Map<number, Call> {
 function sayings(g: Game, sweep: { plays: Play[] } | null, h: string): Map<number, { key: string; text: string }> {
   const map = new Map<number, { key: string; text: string }>();
   const scan = (plays: readonly Play[], trick: number): void => {
-    for (const play of plays) if (play.say) map.set(play.seat, { key: `${h}:${trick}:${play.seat}`, text: play.say === 'belote' ? 'Belote!' : 'Rebelote!' });
+    for (const play of plays) if (play.say) map.set(play.seat, { key: `${h}:${trick}:${play.seat}`, text: play.say === 'belote' ? translate('Belote!') : translate('Rebelote!') });
   };
   if (sweep) scan(sweep.plays, g.tricks.length - 1);
   scan(g.trick, g.tricks.length);
@@ -349,6 +354,7 @@ function sayings(g: Game, sweep: { plays: Play[] } | null, h: string): Map<numbe
 }
 
 export function TableView({ t, layout, personFor }: { t: CoincheTable; layout: Layout; personFor: (seat: number) => Participant | null }): React.ReactElement | null {
+  useLanguage();
   const { game, flow, g } = t;
   const look = useLook();
   const [loaded, setLoaded] = useState(false);
@@ -386,14 +392,14 @@ export function TableView({ t, layout, personFor }: { t: CoincheTable; layout: L
   const problemLive = notice !== null && t.now - notice.at < 2600;
   const status = (() => {
     if (problemLive) return notice.text;
-    if (flow.ph === 'deal') return 'Shuffling the locked deck';
-    if (dealing || animating) return 'Dealing';
+    if (flow.ph === 'deal') return translate('Shuffling the locked deck');
+    if (dealing || animating) return translate('Dealing');
     if (flow.ph === 'end') return '';
-    if (turnSeat >= 0 && turnStatus === 'stalled' && !game.seats[turnSeat]?.bot) return `Waiting for ${turnName} to come back`;
-    if (t.myTurn && bidding) return 'Your bid';
-    if (t.myTurn && playing) return g.trick.length === 0 ? 'Your lead' : 'Your turn';
-    if (bidding) return `${turnName} ${turnSeat === t.mySeat ? 'bid' : 'is bidding'}`;
-    if (playing) return `${turnName} ${turnSeat === t.mySeat ? 'play' : 'is playing'}`;
+    if (turnSeat >= 0 && turnStatus === 'stalled' && !game.seats[turnSeat]?.bot) return translate('Waiting for {0} to come back', turnName);
+    if (t.myTurn && bidding) return translate('Your bid');
+    if (t.myTurn && playing) return g.trick.length === 0 ? translate('Your lead') : translate('Your turn');
+    if (bidding) return `${turnName} ${turnSeat === t.mySeat ? 'bid' : translate('is bidding')}`;
+    if (playing) return `${turnName} ${turnSeat === t.mySeat ? 'play' : translate('is playing')}`;
     return '';
   })();
   const urgent = !problemLive && t.myTurn && !dealing && !animating && (bidding || playing);
@@ -434,7 +440,7 @@ export function TableView({ t, layout, personFor }: { t: CoincheTable; layout: L
           ) : null}
           {redealer >= 0 ? (
             <div role="status" className="pr-fade" style={{ position: 'absolute', left: layout.center.x, top: layout.center.y + layout.trickCard * 1.1, transform: 'translateX(-50%)', width: Math.min(320, layout.table.width * 0.9), padding: '6px 12px', borderRadius: 12, backgroundColor: 'rgba(8,10,12,0.72)', color: '#ffffff', fontFamily: fontName.sans, fontSize: 13, lineHeight: '18px', textAlign: 'center', zIndex: 7 }}>
-              {`${nameOf(game, redealer, t.mySeat)} lost the connection, so the cards are dealt again. A bot plays that seat until they come back.`}
+              {translate('{0} lost the connection, so the cards are dealt again. A bot plays that seat until they come back.', nameOf(game, redealer, t.mySeat))}
             </div>
           ) : null}
           {animating
@@ -491,7 +497,7 @@ export function TableView({ t, layout, personFor }: { t: CoincheTable; layout: L
             <MySpot t={t} game={game} g={g} layout={layout} person={personFor(t.mySeat)} turn={turnSeat === t.mySeat && !animating} call={calls.get(t.mySeat) ?? null} say={says.get(t.mySeat) ?? null} dark={look.dark} />
           ) : (
             <div style={{ position: 'absolute', left: layout.width / 2, bottom: layout.short ? 8 : 16, transform: 'translateX(-50%)', padding: '6px 14px', borderRadius: 999, backgroundColor: PLATE, border: plateBorder(look.dark), color: '#ffffff', fontFamily: fontName.sans, fontSize: 14, whiteSpace: 'nowrap', zIndex: 20 }}>
-              {t.benched ? 'You left this game. A bot plays your cards.' : 'You are watching. Hands stay hidden.'}
+              {t.benched ? translate('You left this game. A bot plays your cards.') : translate('You are watching. Hands stay hidden.')}
             </div>
           )}
           {bidOpen ? <BidBox key={`${flow.h}:${flow.st}`} t={t} layout={layout} /> : null}
@@ -542,7 +548,7 @@ export function TableView({ t, layout, personFor }: { t: CoincheTable; layout: L
               }}
               style={{ height: layout.short ? 30 : 36, padding: '0 14px', borderRadius: 999, border: `1px solid ${look.border}`, backgroundColor: showLast ? look.text : look.bg, color: showLast ? look.bg : look.text, fontFamily: fontName.head, fontSize: layout.short ? 13 : 14, cursor: 'pointer', whiteSpace: 'nowrap' }}
             >
-              Last trick
+              {translate('Last trick')}
             </button>
           ) : null}
         </div>
@@ -563,6 +569,7 @@ export function TableView({ t, layout, personFor }: { t: CoincheTable; layout: L
 }
 
 function MySpot({ t, game, g, layout, person, turn, call, say, dark }: { t: CoincheTable; game: GameRecord; g: Game; layout: Layout; person: Participant | null; turn: boolean; call: Call | null; say: { key: string; text: string } | null; dark: boolean }): React.ReactElement | null {
+  useLanguage();
   const info = game.seats[t.mySeat];
   if (!info) return null;
   const size = 32;
@@ -586,13 +593,14 @@ function MySpot({ t, game, g, layout, person, turn, call, say, dark }: { t: Coin
           </div>
         </div>
         <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, backgroundColor: teamColor(teamOf(t.mySeat), t.mySeat) }} />
-        <span style={{ fontFamily: fontName.head, fontSize: 14, color: '#ffffff', whiteSpace: 'nowrap' }}>{g.dealer === t.mySeat ? 'You · Dealer' : 'You'}</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 14, color: '#ffffff', whiteSpace: 'nowrap' }}>{g.dealer === t.mySeat ? translate('You · Dealer') : translate('You')}</span>
       </div>
     </div>
   );
 }
 
 export function ContractChip({ t, compact }: { t: CoincheTable; compact: boolean }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const { game, g, flow } = t;
   if (!game || !g || !flow || flow.ph === 'deal') return null;
@@ -602,15 +610,15 @@ export function ContractChip({ t, compact }: { t: CoincheTable; compact: boolean
     if (!bidding) return null;
     return (
       <div style={{ display: 'inline-flex', alignItems: 'center', height: compact ? 32 : 36, padding: '0 12px', borderRadius: 999, backgroundColor: withAlpha(look.text, 0.08), color: look.sub, fontFamily: fontName.head, fontSize: compact ? 13 : 14, whiteSpace: 'nowrap' }}>
-        No bid yet
+        {translate('No bid yet')}
       </div>
     );
   }
   const holder = nameOf(game, contract.seat, t.mySeat);
   const extra = multiplier(contract.coinche);
   return (
-    <div role="status" aria-label={`${bidding ? 'Highest bid' : 'Contract'}: ${bidLabel(contract.points)} ${contract.trump}, by ${holder}${extra ? `, ${extra}` : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: compact ? 32 : 36, padding: '0 4px 0 12px', borderRadius: 999, backgroundColor: withAlpha(look.text, 0.08), color: look.text, fontFamily: fontName.head, fontSize: compact ? 13 : 14, whiteSpace: 'nowrap' }}>
-      {compact ? null : <span style={{ color: look.sub, fontFamily: fontName.sans }}>{bidding ? 'Highest bid' : 'Contract'}</span>}
+    <div role="status" aria-label={translate('{0}: {1} {2}, by {3}{4}', bidding ? translate('Highest bid') : translate('Contract'), bidLabel(contract.points), contract.trump, holder, extra ? `, ${extra}` : '')} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: compact ? 32 : 36, padding: '0 4px 0 12px', borderRadius: 999, backgroundColor: withAlpha(look.text, 0.08), color: look.text, fontFamily: fontName.head, fontSize: compact ? 13 : 14, whiteSpace: 'nowrap' }}>
+      {compact ? null : <span style={{ color: look.sub, fontFamily: fontName.sans }}>{bidding ? translate('Highest bid') : translate('Contract')}</span>}
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '0 8px', height: compact ? 24 : 28, borderRadius: 999, backgroundColor: '#fbf9f3', color: '#17171a' }}>
         {bidLabel(contract.points)}
         <TrumpMark trump={contract.trump} size={16} />
@@ -625,16 +633,17 @@ export function ContractChip({ t, compact }: { t: CoincheTable; compact: boolean
 }
 
 export function ScoreChip({ t, compact, onOpen }: { t: CoincheTable; compact: boolean; onOpen: () => void }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const { game, g } = t;
   if (!game || !g) return null;
-  const goal = game.cfg.goal === 'points' ? `to ${game.cfg.target}` : `hand ${Math.min(g.played + (t.flow?.ph === 'end' ? 0 : 1), game.cfg.hands)} of ${game.cfg.hands}`;
+  const goal = game.cfg.goal === 'points' ? translate('to {0}', game.cfg.target) : translate('hand {0} of {1}', Math.min(g.played + (t.flow?.ph === 'end' ? 0 : 1), game.cfg.hands), game.cfg.hands);
   const teams = [teamOf(Math.max(0, t.mySeat)), teamOf(Math.max(0, t.mySeat) + 1)];
   return (
     <button
       type="button"
       className="pr-press"
-      aria-label={`Score: ${teams.map((team) => `${teamLabel(game, team, t.mySeat)} ${g.scores[team]}`).join(', ')}, ${goal}. Open the score sheet`}
+      aria-label={translate('Score: {0}, {1}. Open the score sheet', teams.map((team) => `${teamLabel(game, team, t.mySeat)} ${g.scores[team]}`).join(', '), goal)}
       onClick={onOpen}
       style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 8 : 12, height: compact ? 32 : 40, padding: compact ? '0 10px' : '0 14px', borderRadius: 999, border: `1px solid ${look.border}`, backgroundColor: look.bg, color: look.text, cursor: 'pointer', fontFamily: fontName.head, fontSize: compact ? 13 : 15, whiteSpace: 'nowrap' }}
     >

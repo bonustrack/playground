@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowUndoUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUndoUp';
 import { IconBubbleText } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBubbleText';
 import { IconTarget2 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTarget2';
@@ -26,19 +27,19 @@ import { EmojiButton } from './EmojiButton';
 import { HoverTip, Kbd } from './Tips';
 
 const TOOLS = [
-  { tool: 'move', icon: IconHand4Finger, label: 'Move around the canvas', tip: 'Move', shortcut: 'V' },
-  { tool: 'pen', icon: IconBrush, label: 'Draw with the pen', tip: 'Draw', shortcut: 'P' },
+  { tool: 'move', icon: IconHand4Finger, get label() { return translate('Move around the canvas'); }, get tip() { return translate('Move'); }, shortcut: 'V' },
+  { tool: 'pen', icon: IconBrush, get label() { return translate('Draw with the pen'); }, get tip() { return translate('Draw'); }, shortcut: 'P' },
 ] as const;
 
 const SWATCH_SIZE = 24;
 const DIVIDER_STYLE = { height: 16, marginHorizontal: 4, alignSelf: 'center' } as const;
 
 const PEN_SHAPES: readonly { shape: PenShape; label: string; shortcut: string; icon: string }[] = [
-  { shape: 'free', label: 'Freehand', shortcut: 'P', icon: 'M3 17c2-8 5-10 7-6s3 6 5 2 3-7 6-6' },
-  { shape: 'line', label: 'Line', shortcut: 'L', icon: 'M4 20L20 4' },
-  { shape: 'arrow', label: 'Arrow', shortcut: 'Shift L', icon: 'M4 20L20 4M9 4h11v11' },
-  { shape: 'rect', label: 'Rectangle', shortcut: 'R', icon: 'M4 5h16v14H4z' },
-  { shape: 'ellipse', label: 'Circle', shortcut: 'O', icon: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z' },
+  { shape: 'free', get label() { return translate('Freehand'); }, shortcut: 'P', icon: 'M3 17c2-8 5-10 7-6s3 6 5 2 3-7 6-6' },
+  { shape: 'line', get label() { return translate('Line'); }, shortcut: 'L', icon: 'M4 20L20 4' },
+  { shape: 'arrow', get label() { return translate('Arrow'); }, shortcut: 'Shift L', icon: 'M4 20L20 4M9 4h11v11' },
+  { shape: 'rect', get label() { return translate('Rectangle'); }, shortcut: 'R', icon: 'M4 5h16v14H4z' },
+  { shape: 'ellipse', get label() { return translate('Circle'); }, shortcut: 'O', icon: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z' },
 ];
 
 export interface PenOptionsProps {
@@ -53,6 +54,7 @@ export interface PenOptionsProps {
 }
 
 function PenColors({ penColor, onChangePenColor }: Pick<PenOptionsProps, 'penColor' | 'onChangePenColor'>): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <Row align="center" gap={8} wrap>
@@ -60,7 +62,7 @@ function PenColors({ penColor, onChangePenColor }: Pick<PenOptionsProps, 'penCol
         <Pressable
           key={swatch}
           accessibilityRole="button"
-          accessibilityLabel={`Pen color ${swatch}`}
+          accessibilityLabel={translate('Pen color {0}', swatch)}
           onPress={() => {
             onChangePenColor(swatch);
           }}
@@ -83,6 +85,7 @@ function PenWidths({
   penWidth,
   onChangePenWidth,
 }: Pick<PenOptionsProps, 'penColor' | 'penWidth' | 'onChangePenWidth'>): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <Row align="center" gap={8}>
@@ -90,7 +93,7 @@ function PenWidths({
         <Pressable
           key={width}
           accessibilityRole="button"
-          accessibilityLabel={`Pen thickness ${width}`}
+          accessibilityLabel={translate('Pen thickness {0}', width)}
           onPress={() => {
             onChangePenWidth(width);
           }}
@@ -121,6 +124,7 @@ export function PenOptions({
   onChangePenColor,
   onChangePenWidth,
 }: PenOptionsProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   return (
@@ -138,7 +142,7 @@ export function PenOptions({
                     color={active ? undefined : 'secondary'}
                     uniform
                     pill
-                    accessibility={{ label: `Draw: ${entry.label}` }}
+                    accessibility={{ label: translate('Draw: {0}', entry.label) }}
                     onPress={() => {
                       onChangeTool('pen');
                       onChangePenShape(entry.shape);
@@ -158,14 +162,14 @@ export function PenOptions({
               );
             })}
             <Divider axis="vertical" style={DIVIDER_STYLE} />
-            <HoverTip label="Eraser" shortcut="E">
+            <HoverTip label={translate('Eraser')} shortcut="E">
               <Button
                 size="sm"
                 variant={tool === 'eraser' ? 'primary' : 'ghost'}
                 color={tool === 'eraser' ? undefined : 'secondary'}
                 uniform
                 pill
-                accessibility={{ label: 'Erase drawings' }}
+                accessibility={{ label: translate('Erase drawings') }}
                 onPress={() => {
                   onChangeTool('eraser');
                 }}
@@ -200,6 +204,7 @@ export function DrawPanel({
   onChangePenColor,
   onChangePenWidth,
 }: PenOptionsProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const erasing = tool === 'eraser';
   const shapeIcon = (path: string): React.ReactElement => (
@@ -222,7 +227,7 @@ export function DrawPanel({
       padding={{ x: 8, y: 8 }}
       radius="sm"
       feedback="highlight"
-      accessibility={{ label: key === 'eraser' ? 'Erase drawings' : `Draw: ${label}` }}
+      accessibility={{ label: key === 'eraser' ? translate('Erase drawings') : translate('Draw: {0}', label) }}
       onPress={onPress}
       style={{ backgroundColor: active ? palette.border : undefined }}
     >
@@ -235,7 +240,7 @@ export function DrawPanel({
   return (
     <div
       role="complementary"
-      aria-label="Draw"
+      aria-label={translate('Draw')}
       style={{
         pointerEvents: 'auto',
         alignSelf: 'flex-end',
@@ -251,15 +256,15 @@ export function DrawPanel({
     >
       <Column gap={2}>
         <Row align="center" justify="spaceBetween" padding={{ x: 8, y: 0 }}>
-          <Text text="Draw" size="xs" fontWeight="semibold" color="secondary" />
-          <HoverTip label="Stop drawing" shortcut="V" placement="below">
+          <Text text={translate('Draw')} size="xs" fontWeight="semibold" color="secondary" />
+          <HoverTip label={translate('Stop drawing')} shortcut="V" placement="below">
             <Button
               size="sm"
               variant="ghost"
               color="secondary"
               uniform
               pill
-              accessibility={{ label: 'Stop drawing' }}
+              accessibility={{ label: translate('Stop drawing') }}
               onPress={() => {
                 onChangeTool('move');
               }}
@@ -274,14 +279,14 @@ export function DrawPanel({
             onChangePenShape(entry.shape);
           }),
         )}
-        {toolRow('eraser', 'Eraser', 'E', <Glyph icon={IconEraser} size={ICON_SIZE} color={palette.link} />, erasing, () => {
+        {toolRow('eraser', translate('Eraser'), 'E', <Glyph icon={IconEraser} size={ICON_SIZE} color={palette.link} />, erasing, () => {
           onChangeTool('eraser');
         })}
         {erasing ? null : (
           <Column gap={8} padding={{ x: 8, y: 8 }}>
-            <Text text="Color" size="2xs" color="secondary" />
+            <Text text={translate('Color')} size="2xs" color="secondary" />
             <PenColors penColor={penColor} onChangePenColor={onChangePenColor} />
-            <Text text="Thickness" size="2xs" color="secondary" />
+            <Text text={translate('Thickness')} size="2xs" color="secondary" />
             <PenWidths penColor={penColor} penWidth={penWidth} onChangePenWidth={onChangePenWidth} />
           </Column>
         )}
@@ -298,6 +303,7 @@ export interface ReactionPickerProps {
 }
 
 export function ReactionPicker({ handRaised, onReact, onToggleHand, onStartCursorNote }: ReactionPickerProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <div style={{ pointerEvents: 'auto', maxWidth: '100%', flex: 'none' }}>
@@ -309,32 +315,32 @@ export function ReactionPicker({ handRaised, onReact, onToggleHand, onStartCurso
         style={{ backgroundColor: palette.bg, borderColor: palette.border, borderWidth: 1, borderRadius: 20 }}
       >
         {REACTION_EMOJIS.map((emoji, index) => (
-          <EmojiButton key={emoji} emoji={emoji} label={`React with ${emoji}`} shortcut={String(index + 1)} onPress={onReact} />
+          <EmojiButton key={emoji} emoji={emoji} label={translate('React with {0}', emoji)} shortcut={String(index + 1)} onPress={onReact} />
         ))}
         {onToggleHand || (POINTER_CAN_HOVER && onStartCursorNote) ? <Divider axis="vertical" style={DIVIDER_STYLE} /> : null}
         {onToggleHand ? (
-          <HoverTip label={handRaised ? 'Lower your hand' : 'Raise your hand'} shortcut="U">
+          <HoverTip label={handRaised ? translate('Lower your hand') : translate('Raise your hand')} shortcut="U">
             <Button
               size="sm"
               variant={handRaised ? 'primary' : 'ghost'}
               color={handRaised ? undefined : 'secondary'}
               pill
-              label={handRaised ? 'Hand up' : 'Raise hand'}
+              label={handRaised ? translate('Hand up') : translate('Raise hand')}
               onPress={onToggleHand}
             />
           </HoverTip>
         ) : null}
         {POINTER_CAN_HOVER && onStartCursorNote ? (
           <>
-            <HoverTip label="Talk from your cursor" shortcut="/">
+            <HoverTip label={translate('Talk from your cursor')} shortcut="/">
               <Button
                 size="sm"
                 variant="ghost"
                 color="secondary"
                 pill
                 iconStart={<Glyph icon={IconBubbleText} size={ICON_SIZE} color={palette.link} />}
-                label="Say something"
-                accessibility={{ label: 'Type a message next to your cursor (key /)' }}
+                label={translate('Say something')}
+                accessibility={{ label: translate('Type a message next to your cursor (key /)') }}
                 onPress={onStartCursorNote}
               />
             </HoverTip>
@@ -355,6 +361,7 @@ export interface ZoomControlProps {
 }
 
 export function ZoomControl({ zoom, compact, onZoomIn, onZoomOut, onResetZoom, onCenterOrigin }: ZoomControlProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <div style={{ pointerEvents: 'auto', flex: 'none' }}>
@@ -365,39 +372,39 @@ export function ZoomControl({ zoom, compact, onZoomIn, onZoomOut, onResetZoom, o
       >
         {compact ? null : (
           <>
-            <HoverTip label="Zoom out" shortcut="-">
-              <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Zoom out' }} onPress={onZoomOut}>
+            <HoverTip label={translate('Zoom out')} shortcut="-">
+              <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Zoom out') }} onPress={onZoomOut}>
                 <Glyph icon={IconZoomOut} size={ICON_SIZE} color={palette.link} />
               </Button>
             </HoverTip>
-            <HoverTip label="Zoom to 100%">
+            <HoverTip label={translate('Zoom to 100%')}>
               <Button
                 size="sm"
                 variant="ghost"
                 color="secondary"
                 pill
-                accessibility={{ label: 'Reset zoom to 100%' }}
+                accessibility={{ label: translate('Reset zoom to 100%') }}
                 onPress={onResetZoom}
                 label={formatZoomPercent(zoom)}
                 style={{ minWidth: 48, paddingHorizontal: 4 }}
               />
             </HoverTip>
-            <HoverTip label="Zoom in" shortcut="+">
-              <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Zoom in' }} onPress={onZoomIn}>
+            <HoverTip label={translate('Zoom in')} shortcut="+">
+              <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Zoom in') }} onPress={onZoomIn}>
                 <Glyph icon={IconZoomIn} size={ICON_SIZE} color={palette.link} />
               </Button>
             </HoverTip>
           </>
         )}
 
-        <HoverTip label="Back to the centre" shortcut="0">
+        <HoverTip label={translate('Back to the centre')} shortcut="0">
           <Button
             size="sm"
             variant="ghost"
             color="secondary"
             uniform
             pill
-            accessibility={{ label: 'Back to the centre of the canvas' }}
+            accessibility={{ label: translate('Back to the centre of the canvas') }}
             onPress={onCenterOrigin}
           >
             <Glyph icon={IconTarget2} size={ICON_SIZE} color={palette.link} />
@@ -431,6 +438,7 @@ export function BottomBar({
   onToggleStyle,
   onToggleAddMenu,
 }: BottomBarProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const activeGlyphColor = scheme === 'dark' ? '#000000' : '#ffffff';
@@ -464,7 +472,7 @@ export function BottomBar({
           );
         })}
 
-        <HoverTip label="Undo my last drawing" shortcut={`${MOD_KEY} Z`}>
+        <HoverTip label={translate('Undo my last drawing')} shortcut={`${MOD_KEY} Z`}>
           <Button
             size="sm"
             variant="ghost"
@@ -472,7 +480,7 @@ export function BottomBar({
             uniform
             pill
             disabled={!canUndo}
-            accessibility={{ label: 'Undo my last drawing' }}
+            accessibility={{ label: translate('Undo my last drawing') }}
             onPress={onUndo}
           >
             <Glyph icon={IconArrowUndoUp} size={ICON_SIZE} color={palette.link} />
@@ -481,28 +489,28 @@ export function BottomBar({
 
         <Divider axis="vertical" style={DIVIDER_STYLE} />
 
-        <HoverTip label="Background and party">
+        <HoverTip label={translate('Background and party')}>
           <Button
             size="sm"
             variant={styleOpen ? 'primary' : 'ghost'}
             color={styleOpen ? undefined : 'secondary'}
             uniform
             pill
-            accessibility={{ label: styleOpen ? 'Close the playground style' : 'Change the playground background or start a party' }}
+            accessibility={{ label: styleOpen ? translate('Close the playground style') : translate('Change the playground background or start a party') }}
             onPress={onToggleStyle}
           >
             <Glyph icon={IconPaintBucket} size={ICON_SIZE} color={styleOpen ? activeGlyphColor : palette.link} />
           </Button>
         </HoverTip>
 
-        <HoverTip label="Add to the playground" shortcut="A">
+        <HoverTip label={translate('Add to the playground')} shortcut="A">
           <Button
             size="sm"
             variant="primary"
             uniform
             pill
             loading={addBusy}
-            accessibility={{ label: addMenuOpen ? 'Close the add menu' : 'Add something to the playground' }}
+            accessibility={{ label: addMenuOpen ? translate('Close the add menu') : translate('Add something to the playground') }}
             onPress={onToggleAddMenu}
           >
             <Glyph icon={addMenuOpen ? IconCrossSmall : IconPlusMedium} size={ICON_SIZE} color={activeGlyphColor} />

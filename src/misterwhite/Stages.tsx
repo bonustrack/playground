@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -109,6 +110,7 @@ function SeatTile({
   label,
   onPress,
 }: SeatTileProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const compact = width < 120;
   const content = (
@@ -147,14 +149,14 @@ function SeatTile({
             textOverflow: 'ellipsis',
           }}
         >
-          {seat.isMe ? 'You' : seat.name}
+          {seat.isMe ? translate('You') : seat.name}
         </span>
       </div>
       {topLeft ? (
         <div style={{ position: 'absolute', top: 8, left: 8, display: 'flex', gap: 4, flexWrap: 'wrap', right: 44 }}>{topLeft}</div>
       ) : null}
       {badge || !seat.active ? (
-        <div style={{ position: 'absolute', top: 8, right: 8 }}>{badge ?? <Badge tone="dark">{seat.present ? 'Away' : 'Left'}</Badge>}</div>
+        <div style={{ position: 'absolute', top: 8, right: 8 }}>{badge ?? <Badge tone="dark">{seat.present ? translate('Away') : translate('Left')}</Badge>}</div>
       ) : null}
       <div
         style={{
@@ -290,6 +292,7 @@ interface StageProps {
 }
 
 export function CardsStage({ model, width, height, short }: StageProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const seated = model.mySeat >= 0;
   if (!seated) {
@@ -305,7 +308,7 @@ export function CardsStage({ model, width, height, short }: StageProps): React.R
             width={size.width}
             height={size.height}
             round={1}
-            badge={seat.acked ? <Badge tone="success">Ready</Badge> : null}
+            badge={seat.acked ? <Badge tone="success">{translate('Ready')}</Badge> : null}
           />
         )}
       />
@@ -321,7 +324,7 @@ export function CardsStage({ model, width, height, short }: StageProps): React.R
         maxWidth: short ? 260 : 320,
       }}
     >
-      Press and hold the card to peek. Keep it to yourself.
+      {translate('Press and hold the card to peek. Keep it to yourself.')}
     </span>
   );
   if (short) {
@@ -332,7 +335,7 @@ export function CardsStage({ model, width, height, short }: StageProps): React.R
           <SecretCard secret={model.secret} width={cardWidth} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>Your secret card</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>{translate('Your secret card')}</span>
           {hint}
         </div>
       </div>
@@ -350,11 +353,12 @@ export function CardsStage({ model, width, height, short }: StageProps): React.R
 }
 
 function OrderStrip({ model, align = 'center' }: { model: TableModel; align?: 'center' | 'start' }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const { flow, seats } = model;
   return (
     <ol
-      aria-label="Speaking order"
+      aria-label={translate('Speaking order')}
       className="mw-scroll"
       style={{
         margin: 0,
@@ -376,7 +380,7 @@ function OrderStrip({ model, align = 'center' }: { model: TableModel; align?: 'c
           <li
             key={index}
             aria-current={current ? 'step' : undefined}
-            aria-label={`${position + 1}. ${seat.name}${done ? ', done' : current ? ', speaking' : ''}`}
+            aria-label={`${position + 1}. ${seat.name}${done ? translate(', done') : current ? translate(', speaking') : ''}`}
             style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flex: 'none', width: 64 }}
           >
             <span
@@ -437,7 +441,7 @@ function OrderStrip({ model, align = 'center' }: { model: TableModel; align?: 'c
                   whiteSpace: 'nowrap',
                 }}
               >
-                {seat.isMe ? 'You' : seat.name}
+                {seat.isMe ? translate('You') : seat.name}
               </span>
             )}
           </li>
@@ -448,6 +452,7 @@ function OrderStrip({ model, align = 'center' }: { model: TableModel; align?: 'c
 }
 
 export function CluesStage({ model, width, height, short }: StageProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const { flow, seats } = model;
   const speaker = seats[flow.order[flow.turn] ?? -1];
@@ -458,11 +463,11 @@ export function CluesStage({ model, width, height, short }: StageProps): React.R
   const clue = speaker.clues[flow.round - 1] ?? '';
   const status = speaker.isMe
     ? model.secret?.r === 'mw'
-      ? 'You have no word. Say one that blends in.'
-      : 'Say one word about your word, out loud.'
+      ? translate('You have no word. Say one that blends in.')
+      : translate('Say one word about your word, out loud.')
     : !speaker.present
-      ? `${speaker.name} left the call. Skipping in a moment.`
-      : `Listen to ${speaker.name}'s clue.`;
+      ? translate('{0} left the call. Skipping in a moment.', speaker.name)
+      : translate("Listen to {0}'s clue.", speaker.name);
   const spotlight = (
     <div key={flow.step} className="mw-pop" style={{ position: 'relative', display: 'flex', flex: 'none' }}>
       <div
@@ -498,7 +503,7 @@ export function CluesStage({ model, width, height, short }: StageProps): React.R
       }}
     >
       <span style={{ fontFamily: fontName.head, fontSize: short ? 22 : 24, color: look.text }}>
-        {speaker.isMe ? 'Your turn' : speaker.name}
+        {speaker.isMe ? translate('Your turn') : speaker.name}
       </span>
       <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>{status}</span>
     </div>
@@ -561,6 +566,7 @@ export function CluesStage({ model, width, height, short }: StageProps): React.R
 }
 
 export function DiscussStage({ model, width, height, short }: StageProps): React.ReactElement {
+  useLanguage();
   const alive = model.seats.filter((seat) => seat.alive);
   return (
     <SeatGrid
@@ -574,7 +580,7 @@ export function DiscussStage({ model, width, height, short }: StageProps): React
           width={size.width}
           height={size.height}
           round={model.flow.round}
-          badge={seat.acked ? <Badge tone="success">Ready</Badge> : null}
+          badge={seat.acked ? <Badge tone="success">{translate('Ready')}</Badge> : null}
         />
       )}
     />
@@ -582,6 +588,7 @@ export function DiscussStage({ model, width, height, short }: StageProps): React
 }
 
 export function VoteStage({ model, actions, width, height, short }: StageProps & { actions: TableActions }): React.ReactElement {
+  useLanguage();
   const { flow, seats, mySeat } = model;
   const counting = flow.phase === 'tally';
   const canVote = mySeat >= 0 && seats[mySeat]?.alive === true && !counting && model.voteReady;
@@ -604,8 +611,8 @@ export function VoteStage({ model, actions, width, height, short }: StageProps &
             selected={selected}
             disabled={!canVote || mine}
             dim={counting && !selected}
-            label={mine ? 'You' : selected ? `Your vote: ${seat.name}` : `Vote for ${seat.name}`}
-            badge={selected ? <Badge tone="gold">Your vote</Badge> : null}
+            label={mine ? translate('You') : selected ? translate('Your vote: {0}', seat.name) : translate('Vote for {0}', seat.name)}
+            badge={selected ? <Badge tone="gold">{translate('Your vote')}</Badge> : null}
             onPress={
               canVote && !mine
                 ? () => {
@@ -662,18 +669,19 @@ function VoterStack({ voters }: { voters: readonly (SeatView | undefined)[] }): 
 }
 
 function revealTitle(name: string, role: Role, isMe: boolean): string {
-  const subject = isMe ? 'You were' : `${name} was`;
-  if (role === 'mw') return `${subject} Mister White!`;
-  return role === 'uc' ? `${subject} an Undercover!` : `${subject} a Civilian`;
+  const subject = isMe ? translate('You were') : translate('{0} was', name);
+  if (role === 'mw') return translate('{0} Mister White!', subject);
+  return role === 'uc' ? translate('{0} an Undercover!', subject) : translate('{0} a Civilian', subject);
 }
 
 function revealSubtitle(role: Role, luck: boolean): string {
-  const lead = luck ? 'Still tied, so luck decided. ' : '';
-  if (role === 'mw') return `${lead}Caught! But Mister White gets one guess at the word.`;
-  return role === 'uc' ? `${lead}One impostor down.` : `${lead}Ouch. An innocent civilian is out.`;
+  const lead = luck ? translate('Still tied, so luck decided. ') : '';
+  if (role === 'mw') return translate('{0}Caught! But Mister White gets one guess at the word.', lead);
+  return role === 'uc' ? translate('{0}One impostor down.', lead) : translate('{0}Ouch. An innocent civilian is out.', lead);
 }
 
 export function ResultStage({ model, width, height, short }: StageProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const { flow, seats } = model;
   const key = `${flow.g}:${flow.step}`;
@@ -702,12 +710,12 @@ export function ResultStage({ model, width, height, short }: StageProps): React.
   const shown = ballots.slice(0, landed);
   const tally = (seat: number): number => shown.filter((ballot) => ballot.target === seat).length;
   const candidates = seats.filter((seat) => flow.cand.includes(seat.index));
-  const tiedNames = flow.tied.map((seat) => (seats[seat]?.isMe ? 'you' : (seats[seat]?.name ?? ''))).join(' and ');
+  const tiedNames = flow.tied.map((seat) => (seats[seat]?.isMe ? 'you' : (seats[seat]?.name ?? ''))).join(translate(' and '));
   const banner =
     counted && tie
-      ? `It's a tie. Vote again between ${tiedNames}.`
+      ? translate("It's a tie. Vote again between {0}.", tiedNames)
       : waiting && eliminated
-        ? `Waiting for ${eliminated.isMe ? 'your' : `${eliminated.name}’s`} card to be revealed…`
+        ? translate('Waiting for {0} card to be revealed…', eliminated.isMe ? 'your' : `${eliminated.name}’s`)
         : null;
   const reserve = banner ? (short ? 44 : 52) : 0;
   const cardWidth = short
@@ -716,7 +724,7 @@ export function ResultStage({ model, width, height, short }: StageProps): React.
   const announcement =
     flipped && eliminated && role
       ? `${revealTitle(eliminated.name, role, eliminated.isMe)} ${revealSubtitle(role, flow.luck)}`
-      : (banner ?? (counted ? '' : 'The votes are in.'));
+      : (banner ?? (counted ? '' : translate('The votes are in.')));
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <Announce text={announcement} />
@@ -836,6 +844,7 @@ export function GuessStage({
   short,
   compact,
 }: StageProps & { actions: TableActions; compact: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const { flow, seats, mySeat, game } = model;
   const guesser = seats[flow.elim];
@@ -856,39 +865,39 @@ export function GuessStage({
     const guess = text.trim();
     if (guess) actions.onGuess(guess);
   };
-  const name = guesser?.isMe ? 'You' : (guesser?.name ?? 'Mister White');
+  const name = guesser?.isMe ? translate('You') : (guesser?.name ?? 'Mister White');
   const left = remainingCounts(
     game,
     flow.out,
     seats.map((seat) => seat.role),
   );
-  const wrongLine = left.uc + left.mw > 0 ? 'Wrong! The game goes on.' : 'Wrong! The civilians win.';
-  const verdictLine = flow.ok ? 'Correct! Mister White wins.' : flow.checked ? wrongLine : 'Nobody could check it, so it doesn’t count.';
+  const wrongLine = left.uc + left.mw > 0 ? translate('Wrong! The game goes on.') : translate('Wrong! The civilians win.');
+  const verdictLine = flow.ok ? translate('Correct! Mister White wins.') : flow.checked ? wrongLine : translate('Nobody could check it, so it doesn’t count.');
   let body: React.ReactNode;
   if (flow.guess === null) {
     body = mine ? (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%', maxWidth: 380 }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>Guess the civilians’ word. Small typos are fine.</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>{translate('Guess the civilians’ word. Small typos are fine.')}</span>
         <div style={{ display: 'flex', gap: 8 }}>
           <TextInput
-            label="Your guess"
+            label={translate('Your guess')}
             value={text}
-            placeholder="The word is…"
+            placeholder={translate('The word is…')}
             maxLength={MAX_GUESS_LENGTH}
             autoFocus={!compact}
             onChange={setText}
             onSubmit={submit}
           />
-          <Button size="lg" variant="primary" pill label="Guess" disabled={text.trim() === ''} onPress={submit} />
+          <Button size="lg" variant="primary" pill label={translate('Guess')} disabled={text.trim() === ''} onPress={submit} />
         </div>
       </div>
     ) : (
       <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
-        {name} is guessing the civilians’ word. If it's right, Mister White wins.
+        {name} {translate("is guessing the civilians’ word. If it's right, Mister White wins.")}
       </span>
     );
   } else if (flow.guess === '') {
-    body = <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.sub }}>No guess in time.</span>;
+    body = <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.sub }}>{translate('No guess in time.')}</span>;
   } else {
     body = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: column ? 'center' : 'flex-start' }}>
@@ -909,7 +918,7 @@ export function GuessStage({
           “{flow.guess}”
         </span>
         <span style={{ fontFamily: fontName.head, fontSize: 20, color: verdictShown ? (flow.ok ? look.gold : look.danger) : look.sub }}>
-          {!verdictShown ? (elapsed < SUSPENSE_MS ? 'Is it right?' : 'Checking…') : verdictLine}
+          {!verdictShown ? (elapsed < SUSPENSE_MS ? translate('Is it right?') : translate('Checking…')) : verdictLine}
         </span>
       </div>
     );
@@ -918,12 +927,12 @@ export function GuessStage({
     flow.guess === null
       ? mine
         ? ''
-        : `${name} is guessing the word.`
+        : translate('{0} is guessing the word.', name)
       : flow.guess === ''
-        ? 'No guess in time.'
+        ? translate('No guess in time.')
         : verdictShown
           ? `${flow.guess}. ${verdictLine}`
-          : `${name} guessed ${flow.guess}.`;
+          : translate('{0} guessed {1}.', name, flow.guess);
   return (
     <div
       style={{
@@ -952,7 +961,7 @@ export function GuessStage({
         }}
       >
         <span style={{ fontFamily: fontName.head, fontSize: column || short ? 22 : 28, color: look.text }}>
-          {mine ? 'You were caught!' : `${name} was Mister White`}
+          {mine ? translate('You were caught!') : translate('{0} was Mister White', name)}
         </span>
         {body}
       </div>

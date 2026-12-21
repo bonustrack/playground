@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -16,9 +17,9 @@ import { formatChips, type Summary, type TableConfig } from './state';
 const SUIT_SYMBOL = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' } as const;
 const STREETS = ['Preflop', 'Flop', 'Turn', 'River'];
 const ABORTS: Record<string, string> = {
-  left: 'Cancelled because a player left. Every chip went back.',
-  stuck: 'Cancelled because a player stopped responding. Every chip went back.',
-  card: 'Cancelled because a card could not be unlocked. Every chip went back.',
+  get left() { return translate('Cancelled because a player left. Every chip went back.'); },
+  get stuck() { return translate('Cancelled because a player stopped responding. Every chip went back.'); },
+  get card() { return translate('Cancelled because a card could not be unlocked. Every chip went back.'); },
 };
 
 export interface SheetProps {
@@ -30,6 +31,7 @@ export interface SheetProps {
 }
 
 export function Sheet({ title, side, onClose, children, width = 380 }: SheetProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   useEffect(() => {
     const escape = (event: KeyboardEvent): void => {
@@ -80,7 +82,7 @@ export function Sheet({ title, side, onClose, children, width = 380 }: SheetProp
           <div style={{ flex: 1, minWidth: 0 }}>
             <Text text={title} size="sm" fontWeight="semibold" color="link" />
           </div>
-          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Close' }} onPress={onClose}>
+          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Close') }} onPress={onClose}>
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
           </Button>
         </div>
@@ -122,21 +124,21 @@ export function MiniCard({ card, fourColor }: { card: number; fourColor: boolean
 function verb(kind: string, amount: number): string {
   switch (kind) {
     case 'sb':
-      return `posts the small blind ${formatChips(amount)}`;
+      return translate('posts the small blind {0}', formatChips(amount));
     case 'bb':
-      return `posts the big blind ${formatChips(amount)}`;
+      return translate('posts the big blind {0}', formatChips(amount));
     case 'ante':
-      return `posts an ante ${formatChips(amount)}`;
+      return translate('posts an ante {0}', formatChips(amount));
     case 'x':
       return 'checks';
     case 'c':
-      return `calls ${formatChips(amount)}`;
+      return translate('calls {0}', formatChips(amount));
     case 'bet':
-      return `bets ${formatChips(amount)}`;
+      return translate('bets {0}', formatChips(amount));
     case 'r':
-      return `raises to ${formatChips(amount)}`;
+      return translate('raises to {0}', formatChips(amount));
     case 'allin':
-      return `goes all-in for ${formatChips(amount)}`;
+      return translate('goes all-in for {0}', formatChips(amount));
     case 'f':
       return 'folds';
     default:
@@ -163,8 +165,9 @@ export function potLines(pots: readonly { amount: number; winners: number[]; han
 }
 
 function HandEntry({ hand, fourColor, open, onToggle }: { hand: Summary; fourColor: boolean; open: boolean; onToggle: () => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
-  const name = (seat: number): string => hand.players.find((player) => player.s === seat)?.nm ?? 'Someone';
+  const name = (seat: number): string => hand.players.find((player) => player.s === seat)?.nm ?? translate('Someone');
   const contested = hand.players.filter((player) => !player.folded).length > 1;
   const lines = potLines(hand.pots, !contested);
   return (
@@ -176,10 +179,10 @@ function HandEntry({ hand, fourColor, open, onToggle }: { hand: Summary; fourCol
         style={{ all: 'unset', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{`Hand ${hand.n}`}</span>
-          <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{`Blinds ${formatChips(hand.sb)}/${formatChips(hand.bb)}`}</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{translate('Hand {0}', hand.n)}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{translate('Blinds {0}/{1}', formatChips(hand.sb), formatChips(hand.bb))}</span>
           <span style={{ flex: 1 }} />
-          <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{open ? 'Hide' : 'Details'}</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 13, color: palette.sub }}>{open ? translate('Hide') : translate('Details')}</span>
         </div>
         {hand.board.length > 0 ? (
           <div style={{ display: 'flex', gap: 4 }}>
@@ -190,12 +193,12 @@ function HandEntry({ hand, fourColor, open, onToggle }: { hand: Summary; fourCol
         ) : null}
         <div style={{ fontFamily: fontName.sans, fontSize: 14, lineHeight: '19px', color: palette.link }}>
           {hand.aborted
-            ? (ABORTS[hand.aborted] ?? 'Cancelled. Every chip went back.')
+            ? (ABORTS[hand.aborted] ?? translate('Cancelled. Every chip went back.'))
             : lines
                 .map((line) =>
                   line.returned
-                    ? `${formatChips(line.amount)} not called went back to ${line.winners.map(name).join(' and ')}`
-                    : `${line.winners.map(name).join(' and ')} ${line.winners.length > 1 ? 'split' : 'won'} ${formatChips(line.amount)}${line.hand ? ` with ${handPhrase(line.hand)}` : ''}`,
+                    ? translate('{0} not called went back to {1}', formatChips(line.amount), line.winners.map(name).join(translate(' and ')))
+                    : `${line.winners.map(name).join(translate(' and '))} ${line.winners.length > 1 ? translate('split') : translate('won')} ${formatChips(line.amount)}${line.hand ? translate(' with {0}', handPhrase(line.hand)) : ''}`,
                 )
                 .join('. ')}
         </div>
@@ -262,12 +265,13 @@ export function HistorySheet({
   side: 'right' | 'bottom';
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   const [open, setOpen] = useState<number | null>(history[0]?.n ?? null);
   return (
-    <Sheet title="Hand history" side={side} onClose={onClose}>
+    <Sheet title={translate('Hand history')} side={side} onClose={onClose}>
       {history.length === 0 ? (
         <div style={{ paddingTop: 8 }}>
-          <Text text="Finished hands show up here, with every action and who won." size="2xs" color="secondary" />
+          <Text text={translate('Finished hands show up here, with every action and who won.')} size="2xs" color="secondary" />
         </div>
       ) : (
         history.map((hand) => (
@@ -394,53 +398,54 @@ export interface SettingsSheetProps {
 }
 
 export function SettingsSheet({ config, canEdit, fourColor, showOdds, muted, side, onFourColor, onShowOdds, onMuted, onSave, onClose }: SettingsSheetProps): React.ReactElement {
+  useLanguage();
   const [draft, setDraft] = useState({ sb: config.sb, bb: config.bb, ante: config.ante, buyIn: config.buyIn, timer: config.timer, bank: config.bank, rise: config.rise });
   const valid = draft.bb >= 2 && draft.sb >= 1 && draft.sb <= draft.bb && draft.ante <= draft.bb;
   const update = (patch: Partial<typeof draft>): void => {
     setDraft((current) => ({ ...current, ...patch }));
   };
   return (
-    <Sheet title="Table settings" side={side} onClose={onClose}>
+    <Sheet title={translate('Table settings')} side={side} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 4 }}>
-        {canEdit ? null : <Text text="Only players at the table can change these. Take a seat to make changes." size="2xs" color="secondary" />}
+        {canEdit ? null : <Text text={translate('Only players at the table can change these. Take a seat to make changes.')} size="2xs" color="secondary" />}
         <div style={{ display: 'flex', gap: 10 }}>
-          <NumberField label="Small blind" value={draft.sb} disabled={!canEdit} onChange={(sb) => update({ sb })} />
-          <NumberField label="Big blind" value={draft.bb} disabled={!canEdit} onChange={(bb) => update({ bb })} />
-          <NumberField label="Ante" value={draft.ante} disabled={!canEdit} onChange={(ante) => update({ ante })} />
+          <NumberField label={translate('Small blind')} value={draft.sb} disabled={!canEdit} onChange={(sb) => update({ sb })} />
+          <NumberField label={translate('Big blind')} value={draft.bb} disabled={!canEdit} onChange={(bb) => update({ bb })} />
+          <NumberField label={translate('Ante')} value={draft.ante} disabled={!canEdit} onChange={(ante) => update({ ante })} />
         </div>
-        <Field label="Buy-in">
+        <Field label={translate('Buy-in')}>
           <Select
-            label="Buy-in"
+            label={translate('Buy-in')}
             disabled={!canEdit}
             value={String(draft.buyIn)}
-            options={[50, 100, 150, 200].map((value) => ({ value: String(value), label: `${value} big blinds (${formatChips(value * draft.bb)})` }))}
+            options={[50, 100, 150, 200].map((value) => ({ value: String(value), label: translate('{0} big blinds ({1})', value, formatChips(value * draft.bb)) }))}
             onChange={(value) => update({ buyIn: Number(value) })}
           />
         </Field>
-        <Field label="Time to act">
+        <Field label={translate('Time to act')}>
           <Select
-            label="Time to act"
+            label={translate('Time to act')}
             disabled={!canEdit}
             value={String(draft.timer)}
-            options={[10, 15, 20, 30, 45, 60].map((value) => ({ value: String(value), label: `${value} seconds` }))}
+            options={[10, 15, 20, 30, 45, 60].map((value) => ({ value: String(value), label: translate('{0} seconds', value) }))}
             onChange={(value) => update({ timer: Number(value) })}
           />
         </Field>
-        <Field label="Time bank">
+        <Field label={translate('Time bank')}>
           <Select
-            label="Time bank"
+            label={translate('Time bank')}
             disabled={!canEdit}
             value={String(draft.bank)}
-            options={[0, 15, 30, 60, 120].map((value) => ({ value: String(value), label: value === 0 ? 'No time bank' : `${value} extra seconds` }))}
+            options={[0, 15, 30, 60, 120].map((value) => ({ value: String(value), label: value === 0 ? translate('No time bank') : translate('{0} extra seconds', value) }))}
             onChange={(value) => update({ bank: Number(value) })}
           />
         </Field>
-        <Field label="Rising blinds">
+        <Field label={translate('Rising blinds')}>
           <Select
-            label="Rising blinds"
+            label={translate('Rising blinds')}
             disabled={!canEdit}
             value={String(draft.rise)}
-            options={[0, 5, 10, 15, 20, 30].map((value) => ({ value: String(value), label: value === 0 ? 'Off' : `Up every ${value} minutes` }))}
+            options={[0, 5, 10, 15, 20, 30].map((value) => ({ value: String(value), label: value === 0 ? translate('Off') : translate('Up every {0} minutes', value) }))}
             onChange={(value) => update({ rise: Number(value) })}
           />
         </Field>
@@ -450,7 +455,7 @@ export function SettingsSheet({ config, canEdit, fourColor, showOdds, muted, sid
               size="lg"
               variant="primary"
               pill
-              label="Save for the table"
+              label={translate('Save for the table')}
               disabled={!valid}
               style={{ alignSelf: 'stretch' }}
               onPress={() => {
@@ -458,28 +463,28 @@ export function SettingsSheet({ config, canEdit, fourColor, showOdds, muted, sid
                 onClose();
               }}
             />
-            <Text text="Changes start with the next hand." size="3xs" color="secondary" />
+            <Text text={translate('Changes start with the next hand.')} size="3xs" color="secondary" />
           </>
         ) : null}
         <div style={{ height: 1, backgroundColor: 'rgba(127,127,127,0.2)' }} />
-        <Toggle label="Four-color deck" value={fourColor} onChange={onFourColor} />
-        <Toggle label="Show win chances" value={showOdds} onChange={onShowOdds} />
-        <Toggle label="Sounds" value={!muted} onChange={(on) => onMuted(!on)} />
+        <Toggle label={translate('Four-color deck')} value={fourColor} onChange={onFourColor} />
+        <Toggle label={translate('Show win chances')} value={showOdds} onChange={onShowOdds} />
+        <Toggle label={translate('Sounds')} value={!muted} onChange={(on) => onMuted(!on)} />
         <div style={{ height: 1, backgroundColor: 'rgba(127,127,127,0.2)' }} />
-        <Field label="Bots">
+        <Field label={translate('Bots')}>
           <Text
-            text="Add a bot from an empty seat or the menu, so you can play alone or fill the table. Easy bots call a lot and rarely raise. Normal bots weigh their hand against the price of a call. Hard bots play their position, bluff now and then and size their bets to the pot. Bots buy back in when they run out of chips."
+            text={translate('Add a bot from an empty seat or the menu, so you can play alone or fill the table. Easy bots call a lot and rarely raise. Normal bots weigh their hand against the price of a call. Hard bots play their position, bluff now and then and size their bets to the pot. Bots buy back in when they run out of chips.')}
             size="2xs"
             color="secondary"
           />
           <Text
-            text="Bots are played by one player's browser, and the next player at the table keeps a copy to take over if that player leaves. Those two browsers could see the bots' cards, but never yours."
+            text={translate("Bots are played by one player's browser, and the next player at the table keeps a copy to take over if that player leaves. Those two browsers could see the bots' cards, but never yours.")}
             size="2xs"
             color="secondary"
           />
         </Field>
         <Text
-          text="Keys on your turn: F fold, C check or call, R bet or raise, A all-in, arrows size your bet. Before your turn, F and C tick the boxes."
+          text={translate('Keys on your turn: F fold, C check or call, R bet or raise, A all-in, arrows size your bet. Before your turn, F and C tick the boxes.')}
           size="3xs"
           color="secondary"
         />
@@ -500,6 +505,7 @@ export interface BuyInSheetProps {
 }
 
 export function BuyInSheet({ title, action, bigBlind, min, max, initial, onConfirm, onClose }: BuyInSheetProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [amount, setAmount] = useState(Math.max(min, Math.min(max, initial)));
   const quick = [50, 100, 200].map((blinds) => blinds * bigBlind).filter((value) => value >= min && value <= max);
@@ -508,12 +514,12 @@ export function BuyInSheet({ title, action, bigBlind, min, max, initial, onConfi
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontFamily: fontName.head, fontSize: 34, lineHeight: '40px', color: palette.link }}>{formatChips(amount)}</div>
-          <div style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{`${Math.round(amount / bigBlind)} big blinds`}</div>
+          <div style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{translate('{0} big blinds', Math.round(amount / bigBlind))}</div>
         </div>
         <input
           type="range"
           className="pk-range"
-          aria-label="Chips"
+          aria-label={translate('Chips')}
           min={min}
           max={max}
           step={bigBlind}
@@ -548,7 +554,7 @@ export function BuyInSheet({ title, action, bigBlind, min, max, initial, onConfi
                 fontSize: 14,
               }}
             >
-              {`${Math.round(value / bigBlind)} BB`}
+              {translate('{0} BB', Math.round(value / bigBlind))}
             </button>
           ))}
         </div>
@@ -577,12 +583,13 @@ export interface ConfirmSheetProps {
 }
 
 export function ConfirmSheet({ title, text, action, onConfirm, onClose }: ConfirmSheetProps): React.ReactElement {
+  useLanguage();
   return (
     <Sheet title={title} side="center" width={360} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 2 }}>
         <Text text={text} size="xs" color="secondary" />
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button size="lg" variant="soft" color="secondary" pill label="Stay" style={{ flex: 1 }} onPress={onClose} />
+          <Button size="lg" variant="soft" color="secondary" pill label={translate('Stay')} style={{ flex: 1 }} onPress={onClose} />
           <Button
             size="lg"
             variant="primary"

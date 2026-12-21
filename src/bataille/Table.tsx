@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -285,6 +286,7 @@ function SeatBadge({
   isMe: boolean;
   turn: boolean;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const info = game.seats[seat];
   const cards = cardsOf(game, seat);
@@ -292,11 +294,11 @@ function SeatBadge({
   const out = game.out.includes(seat);
   const blocked = game.blk.includes(seat);
   let status: string | null = null;
-  if (out) status = 'Left';
-  else if (away) status = 'Away';
-  else if (blocked) status = 'Hand under the pile';
-  else if (cards === 0 && game.phase === 'play') status = game.cfg.back ? 'No cards, can slap' : 'Out';
-  else if (info && info.b !== 0) status = `Bot, ${BOT_PROFILES[info.b].name.toLowerCase()}`;
+  if (out) status = translate('Left');
+  else if (away) status = translate('Away');
+  else if (blocked) status = translate('Hand under the pile');
+  else if (cards === 0 && game.phase === 'play') status = game.cfg.back ? translate('No cards, can slap') : translate('Out');
+  else if (info && info.b !== 0) status = translate('Bot, {0}', BOT_PROFILES[info.b].name.toLowerCase());
   const size = layout.avatar;
   const challenge = game.ch;
   const challenged = challenge !== null && turn;
@@ -304,7 +306,7 @@ function SeatBadge({
   return (
     <div
       data-seat={seat}
-      aria-label={`${info?.n ?? ''}${isMe ? ' (you)' : ''}, ${cards} cards${status ? `, ${status}` : ''}`}
+      aria-label={translate('{0}{1}, {2} cards{3}', info?.n ?? '', isMe ? translate(' (you)') : '', cards, status ? `, ${status}` : '')}
       style={{
         position: 'absolute',
         left: point.x,
@@ -363,7 +365,7 @@ function SeatBadge({
             maxWidth: '100%',
           }}
         >
-          {isMe ? `${info?.n ?? ''} (you)` : (info?.n ?? '')}
+          {isMe ? translate('{0} (you)', info?.n ?? '') : (info?.n ?? '')}
         </span>
         {status ? (
           <span
@@ -381,7 +383,7 @@ function SeatBadge({
       </div>
       {challenged && challenge ? (
         <div
-          aria-label={`${challenge.t} tries left`}
+          aria-label={translate('{0} tries left', challenge.t)}
           style={{ display: 'flex', gap: 4, marginTop: 4, padding: '3px 6px', borderRadius: 999, backgroundColor: PLATE }}
         >
           {Array.from({ length: challenge.m }, (_, index) => (
@@ -409,15 +411,15 @@ function freeSlot(hands: readonly HandView[]): number {
 }
 
 function nameOf(game: Game, seat: number, mySeat: number, inside = false): string {
-  if (seat === mySeat) return inside ? 'you' : 'You';
-  return game.seats[seat]?.n ?? 'Someone';
+  if (seat === mySeat) return inside ? 'you' : translate('You');
+  return game.seats[seat]?.n ?? translate('Someone');
 }
 
 const ms = (value: number): string => `${Math.round(value)}${NBSP}ms`;
 
 function describe(game: Game, event: GameEvent, mySeat: number, compact: boolean): ToastView | null {
   const who = nameOf(game, event.s ?? -1, mySeat);
-  const plural = (count: number, word: string): string => `${count}${NBSP}${word}${count === 1 ? '' : 's'}`;
+  const plural = (count: number, word: string): string => `${count}${NBSP}${translate(count === 1 ? word : `${word}s`)}`;
   switch (event.k) {
     case 'w': {
       const count = event.c.length + event.u;
@@ -426,47 +428,47 @@ function describe(game: Game, event: GameEvent, mySeat: number, compact: boolean
         const rivals = event.cl
           .filter(([seat]) => seat !== event.s)
           .map(([seat, time]) => `${nameOf(game, seat, mySeat, true)} ${ms(time)}`);
-        const back = event.back ? (event.s === mySeat ? ' You are back in!' : ` ${who} is back in!`) : '';
+        const back = event.back ? (event.s === mySeat ? translate(' You are back in!') : translate(' {0} is back in!', who)) : '';
         const tone = event.s === mySeat ? 'good' : 'gold';
         if (compact) {
-          const owner = event.s === mySeat ? 'Your' : `${who}'s`;
+          const owner = event.s === mySeat ? translate('Your') : `${who}'s`;
           const tail = rivals.length > 0 ? ` (${rivals.join(', ')})` : '';
           return { id: event.e, text: `${owner} ${rule}, ${ms(event.r)}${tail}.${back}`, tone };
         }
         const tail = rivals.length > 0 ? `, ${rivals.join(', ')}` : '';
-        return { id: event.e, text: `${who} slapped the ${rule} in ${ms(event.r)}${tail}.${back}`, tone };
+        return { id: event.e, text: translate('{0} slapped the {1} in {2}{3}.{4}', who, rule, ms(event.r), tail, back), tone };
       }
       if (event.how === 'honour') {
         const honour = [...event.c].reverse().find((card) => honourTries(card) > 0);
         const name = honour === undefined ? 'honour' : (HONOUR_NAMES[honourTries(honour)] ?? 'honour');
         return {
           id: event.e,
-          text: `${who} ${event.s === mySeat ? 'win' : 'wins'} with the ${name.toLowerCase()}: ${plural(count, 'card')}.`,
+          text: translate('{0} {1} with the {2}: {3}.', who, event.s === mySeat ? translate('win') : translate('wins'), name.toLowerCase(), plural(count, 'card')),
           tone: 'neutral',
         };
       }
-      return { id: event.e, text: `${who} ${event.s === mySeat ? 'take' : 'takes'} the pile.`, tone: 'neutral' };
+      return { id: event.e, text: translate('{0} {1} the pile.', who, event.s === mySeat ? translate('take') : translate('takes')), tone: 'neutral' };
     }
     case 'p':
-      if (event.blocked) return { id: event.e, text: `${who} slapped with no cards: hand under the pile until it is won.`, tone: 'danger' };
+      if (event.blocked) return { id: event.e, text: translate('{0} slapped with no cards: hand under the pile until it is won.', who), tone: 'danger' };
       return {
         id: event.e,
         text:
           event.c.length > 0
-            ? `False slap! ${who} ${event.s === mySeat ? 'give' : 'gives'} ${plural(event.c.length, 'card')}.`
-            : `False slap by ${nameOf(game, event.s, mySeat, true)}.`,
+            ? translate('False slap! {0} {1} {2}.', who, event.s === mySeat ? translate('give') : translate('gives'), plural(event.c.length, 'card'))
+            : translate('False slap by {0}.', nameOf(game, event.s, mySeat, true)),
         tone: 'danger',
       };
     case 'o':
       if (event.why === 'shuffle')
         return {
           id: event.e,
-          text: `${who} did not share a secret number in time and ${event.s === mySeat ? 'sit' : 'sits'} this game out.`,
+          text: translate('{0} did not share a secret number in time and {1} this game out.', who, event.s === mySeat ? translate('sit') : translate('sits')),
           tone: 'neutral',
         };
       return {
         id: event.e,
-        text: event.s === mySeat ? 'You left. Your cards go under the pile.' : `${who} left. Their cards go under the pile.`,
+        text: event.s === mySeat ? translate('You left. Your cards go under the pile.') : translate('{0} left. Their cards go under the pile.', who),
         tone: 'neutral',
       };
     default:
@@ -486,6 +488,7 @@ export function Table({
   probeRef,
   children,
 }: TableProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const count = game.seats.length;
   const base = mySeat >= 0 ? mySeat : 0;
@@ -716,7 +719,7 @@ export function Table({
       if (event.k === 'p')
         flash(
           event.s,
-          event.blocked ? 'Hand under the pile' : event.c.length > 0 ? `False slap, -${event.c.length}` : 'False slap',
+          event.blocked ? translate('Hand under the pile') : event.c.length > 0 ? translate('False slap, -{0}', event.c.length) : translate('False slap'),
           'danger',
         );
       if (event.k === 'w') {
@@ -814,7 +817,7 @@ export function Table({
       onLate((late) => {
         showToast({
           id: -nextId(),
-          text: late.why === 'claim' ? 'Too late: the pile was already won.' : 'Too late: the next card landed first.',
+          text: late.why === 'claim' ? translate('Too late: the pile was already won.') : translate('Too late: the next card landed first.'),
           tone: 'neutral',
         });
       }),
@@ -1053,27 +1056,27 @@ export function Table({
     if (game.cl) {
       const owner = nameOf(game, game.cl.s, mySeat);
       return game.cl.how === 'honour'
-        ? `${owner} ${game.cl.s === mySeat ? 'win' : 'wins'} the challenge`
-        : `${owner} ${game.cl.s === mySeat ? 'take' : 'takes'} the pile`;
+        ? translate('{0} {1} the challenge', owner, game.cl.s === mySeat ? translate('win') : translate('wins'))
+        : translate('{0} {1} the pile', owner, game.cl.s === mySeat ? translate('take') : translate('takes'));
     }
     if (!game.ch) return null;
-    const honour = HONOUR_NAMES[game.ch.m] ?? 'Honour';
-    const target = game.turn === mySeat ? 'You have' : `${game.seats[game.turn]?.n ?? ''} has`;
-    return `${honour}: ${target} ${game.ch.t} ${game.ch.t === 1 ? 'try' : 'tries'} left`;
+    const honour = HONOUR_NAMES[game.ch.m] ?? translate('Honour');
+    const target = game.turn === mySeat ? translate('You have') : translate('{0} has', game.seats[game.turn]?.n ?? '');
+    return translate('{0}: {1} {2} {3} left', honour, target, game.ch.t, game.ch.t === 1 ? translate('try') : translate('tries'));
   })();
 
   const hint = (() => {
     if (!canAct) return null;
-    if (myTurn && myCards > 0) return POINTER_CAN_HOVER ? 'Your turn: press F' : 'Tap your cards to flip';
+    if (myTurn && myCards > 0) return POINTER_CAN_HOVER ? translate('Your turn: press F') : translate('Tap your cards to flip');
     return null;
   })();
   const idleText =
-    idleLeft > 0 && turnSeat >= 0 ? (turnSeat === mySeat ? `Flipping for you in ${idleLeft}` : `Auto flip in ${idleLeft}`) : null;
+    idleLeft > 0 && turnSeat >= 0 ? (turnSeat === mySeat ? translate('Flipping for you in {0}', idleLeft) : translate('Auto flip in {0}', idleLeft)) : null;
   const coachOn = !coachSeen && canAct && !dealing && game.phase === 'play' && canSlap(game, mySeat);
-  const coachText = POINTER_CAN_HOVER ? 'Press Space to slap a double' : 'Tap the pile to slap a double';
+  const coachText = POINTER_CAN_HOVER ? translate('Press Space to slap a double') : translate('Tap the pile to slap a double');
   const flat = layout.flat;
-  const hintAt = hint ? hintPlace(hint, POINTER_CAN_HOVER ? 'Press F' : 'Tap to flip') : null;
-  const waitingText = waiting && game.phase === 'play' ? `Waiting for ${waiting}` : null;
+  const hintAt = hint ? hintPlace(hint, POINTER_CAN_HOVER ? translate('Press F') : translate('Tap to flip')) : null;
+  const waitingText = waiting && game.phase === 'play' ? translate('Waiting for {0}', waiting) : null;
   const bannerWanted = waitingText ?? challengeText ?? (coachOn ? coachText : null);
   const bannerY = bannerWanted ? bannerTop(bannerWanted, false) : 0;
   const bannerText = toast && (flat || (!toastWide && bannerY > height - 110)) ? null : bannerWanted;
@@ -1167,7 +1170,7 @@ export function Table({
           <div
             key={`stack${seat}`}
             aria-hidden={isMine && canAct ? true : undefined}
-            aria-label={isMine ? `Your stack, ${cards} cards` : `${game.seats[seat]?.n ?? ''}'s cards`}
+            aria-label={isMine ? translate('Your stack, {0} cards', cards) : translate("{0}'s cards", game.seats[seat]?.n ?? '')}
             style={{
               position: 'absolute',
               left: point.x,
@@ -1215,7 +1218,7 @@ export function Table({
       {mySeat >= 0 && canAct ? (
         <div
           role="button"
-          aria-label={`Your cards, ${myCards} left. Flip the top card`}
+          aria-label={translate('Your cards, {0} left. Flip the top card', myCards)}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             event.preventDefault();
@@ -1248,7 +1251,7 @@ export function Table({
 
       <div
         role={slapReady ? 'button' : undefined}
-        aria-label={slapReady ? 'Slap the pile' : 'The pile'}
+        aria-label={slapReady ? translate('Slap the pile') : translate('The pile')}
         onPointerDown={(event) => {
           if (event.button !== 0 || !slapReady) return;
           event.preventDefault();
@@ -1278,7 +1281,7 @@ export function Table({
                 return (
                   <div
                     key={`b${seat}`}
-                    aria-label={`${game.seats[seat]?.n ?? ''}'s hand is under the pile`}
+                    aria-label={translate("{0}'s hand is under the pile", game.seats[seat]?.n ?? '')}
                     style={{
                       position: 'absolute',
                       left: -handWidth / 2,
@@ -1454,7 +1457,7 @@ export function Table({
       {game.phase === 'commit' || game.phase === 'reveal' ? (
         <div
           role="status"
-          aria-label="Shuffling"
+          aria-label={translate('Shuffling')}
           style={{
             position: 'absolute',
             left: layout.center.x,
@@ -1485,7 +1488,7 @@ export function Table({
               fontSize: 14,
             }}
           >
-            {game.phase === 'commit' ? 'Shuffling together' : 'Dealing'}
+            {game.phase === 'commit' ? translate('Shuffling together') : translate('Dealing')}
           </span>
         </div>
       ) : null}
@@ -1708,7 +1711,7 @@ export function Table({
             fontSize: 14,
           }}
         >
-          Getting your seat back
+          {translate('Getting your seat back')}
         </div>
       ) : null}
       {children}

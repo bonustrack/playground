@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowRotateClockwise } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateClockwise';
 import { IconCheckmark1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCheckmark1';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
@@ -25,8 +26,8 @@ const TOP = 64;
 
 type Flow = NonNullable<Model['flow']>;
 
-function nameOf(player: PlayerView | undefined, fallback = 'Someone'): string {
-  return player ? (player.isMe ? 'You' : player.name) : fallback;
+function nameOf(player: PlayerView | undefined, fallback = translate('Someone')): string {
+  return player ? (player.isMe ? translate('You') : player.name) : fallback;
 }
 
 function possessive(player: PlayerView | undefined): string {
@@ -40,6 +41,7 @@ function currentPlayer(flow: Flow): number {
 }
 
 function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress: () => void }[] }): React.ReactElement {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -61,7 +63,7 @@ function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress
   return (
     <div ref={rootRef} style={{ position: 'relative', flex: 'none' }}>
       <RoundButton
-        label="Game menu"
+        label={translate('Game menu')}
         icon={IconDotGrid1x3Horizontal}
         expanded={open}
         onPress={() => {
@@ -90,18 +92,18 @@ function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress
 }
 
 const PHASE_LABEL: Record<Flow['phase'], string> = {
-  deal: 'Shuffling',
-  pick: 'Pick a word',
-  secret: 'Your secret',
-  play: 'Play cards',
-  explain: 'Explain',
-  vote: 'Vote',
-  tally: 'Vote',
-  reveal: 'Reveal',
-  guess: 'Bluffer’s guess',
-  answer: 'The word',
-  points: 'Points',
-  over: 'Final scores',
+  get deal() { return translate('Shuffling'); },
+  get pick() { return translate('Pick a word'); },
+  get secret() { return translate('Your secret'); },
+  get play() { return translate('Play cards'); },
+  get explain() { return translate('Explain'); },
+  get vote() { return translate('Vote'); },
+  get tally() { return translate('Vote'); },
+  get reveal() { return translate('Reveal'); },
+  get guess() { return translate('Bluffer’s guess'); },
+  get answer() { return translate('The word'); },
+  get points() { return translate('Points'); },
+  get over() { return translate('Final scores'); },
 };
 
 function heading(model: Model): string {
@@ -114,33 +116,34 @@ function heading(model: Model): string {
   const mine = model.mySeat;
   switch (flow.phase) {
     case 'deal':
-      return flow.fresh ? 'Shuffling the deck' : 'Dealing new cards';
+      return flow.fresh ? translate('Shuffling the deck') : translate('Dealing new cards');
     case 'pick':
-      return flow.giver === mine ? 'Pick a secret word' : `${giver?.name ?? 'The clue giver'} is picking a word`;
+      return flow.giver === mine ? translate('Pick a secret word') : translate('{0} is picking a word', giver?.name ?? translate('The clue giver'));
     case 'secret':
-      return mine >= 0 && flow.part.includes(mine) ? 'Your secret' : 'Secrets are being handed out';
+      return mine >= 0 && flow.part.includes(mine) ? translate('Your secret') : translate('Secrets are being handed out');
     case 'play':
-      return current?.isMe ? 'Your turn: play a picture' : `${nameOf(current)} is playing a picture`;
+      return current?.isMe ? translate('Your turn: play a picture') : translate('{0} is playing a picture', nameOf(current));
     case 'explain':
-      return current?.isMe ? 'Your turn to explain' : `${nameOf(current)} is explaining`;
+      return current?.isMe ? translate('Your turn to explain') : translate('{0} is explaining', nameOf(current));
     case 'vote':
-      return flow.giver === mine ? 'The others are voting' : 'Who is the bluffer?';
+      return flow.giver === mine ? translate('The others are voting') : translate('Who is the bluffer?');
     case 'tally':
-      return 'Counting the votes';
+      return translate('Counting the votes');
     case 'reveal':
-      return 'The votes are in';
+      return translate('The votes are in');
     case 'guess':
-      return bluffer?.isMe ? 'Guess the word' : `${nameOf(bluffer)} gets one guess`;
+      return bluffer?.isMe ? translate('Guess the word') : translate('{0} gets one guess', nameOf(bluffer));
     case 'answer':
-      return 'The word was…';
+      return translate('The word was…');
     case 'points':
-      return flow.void !== '' ? 'This round doesn’t count' : 'Points';
+      return flow.void !== '' ? translate('This round doesn’t count') : translate('Points');
     case 'over':
-      return 'Final scores';
+      return translate('Final scores');
   }
 }
 
 function WordChip({ model, compact = false }: { model: Model; compact?: boolean }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const [hidden, setHidden] = useState(false);
   const flow = model.flow;
@@ -167,16 +170,16 @@ function WordChip({ model, compact = false }: { model: Model; compact?: boolean 
           flex: 'none',
         }}
       >
-        You’re the bluffer
+        {translate('You’re the bluffer')}
       </span>
     );
   }
-  const label = model.role === 'giver' ? 'Your word' : 'The word';
+  const label = model.role === 'giver' ? translate('Your word') : translate('The word');
   return (
     <button
       type="button"
       className="mw-press"
-      aria-label={hidden ? `Show ${label.toLowerCase()}` : `${label}: ${model.word ?? ''}. Tap to hide`}
+      aria-label={hidden ? translate('Show {0}', label.toLowerCase()) : translate('{0}: {1}. Tap to hide', label, model.word ?? '')}
       onClick={() => {
         setHidden((current) => !current);
       }}
@@ -206,6 +209,7 @@ function WordChip({ model, compact = false }: { model: Model; compact?: boolean 
 }
 
 function DealStage({ model, width, height }: { model: Model; width: number; height: number }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const showLine = height >= 300;
@@ -227,16 +231,16 @@ function DealStage({ model, width, height }: { model: Model; width: number; heig
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, textAlign: 'center', padding: '0 16px' }}>
         <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>
-          {fresh ? 'Shuffling the deck. Nobody can peek.' : 'Shuffling the discards. Nobody can peek.'}
+          {fresh ? translate('Shuffling the deck. Nobody can peek.') : translate('Shuffling the discards. Nobody can peek.')}
         </span>
         {showLine ? (
           <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, maxWidth: 420 }}>
-            Every player locks and shuffles the pictures in turn, so no one, not even this app, knows who holds what.
+            {translate('Every player locks and shuffles the pictures in turn, so no one, not even this app, knows who holds what.')}
           </span>
         ) : null}
       </div>
       {model.progress.total > 0 ? (
-        <div role="status" aria-label={`${model.progress.done} of ${model.progress.total} shuffles done`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <div role="status" aria-label={translate('{0} of {1} shuffles done', model.progress.done, model.progress.total)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
           {model.progress.holders.map((holder) => {
             const player = model.players[holder.seat];
             return (
@@ -266,6 +270,7 @@ function DealStage({ model, width, height }: { model: Model; width: number; heig
 }
 
 function PickStage({ model, actions, width, height, compact }: { model: Model; actions: Actions; width: number; height: number; compact: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const giver = flow ? model.players[flow.giver] : undefined;
@@ -280,9 +285,9 @@ function PickStage({ model, actions, width, height, compact }: { model: Model; a
         <span className="ps-pulse" style={{ display: 'flex', borderRadius: 999 }}>
           <Avatar address={giver?.avatar ?? ''} name={giver?.name ?? ''} color={giver?.color ?? '#888888'} size={size} />
         </span>
-        <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{giver?.name ?? 'The clue giver'} is choosing a secret word</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 20, color: look.text }}>{giver?.name ?? translate('The clue giver')} {translate('is choosing a secret word')}</span>
         <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, maxWidth: 420 }}>
-          {model.mySeat >= 0 ? 'Look through your pictures while you wait. One of you will not get the word.' : 'One player will not get the word. Watch closely.'}
+          {model.mySeat >= 0 ? translate('Look through your pictures while you wait. One of you will not get the word.') : translate('One player will not get the word. Watch closely.')}
         </span>
       </div>
     );
@@ -300,9 +305,9 @@ function PickStage({ model, actions, width, height, compact }: { model: Model; a
   if (locked || model.word !== null) {
     return (
       <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center', padding: '0 16px' }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>Word locked in</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 22, color: look.text }}>{translate('Word locked in')}</span>
         <span className="ps-pulse" style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>
-          Handing out the secret. One player gets nothing…
+          {translate('Handing out the secret. One player gets nothing…')}
         </span>
       </div>
     );
@@ -314,14 +319,14 @@ function PickStage({ model, actions, width, height, compact }: { model: Model; a
       <div style={{ width: '100%', maxWidth: 520, display: 'flex', flexDirection: 'column', gap: narrow || !roomy ? 10 : 14 }}>
         {roomy ? (
           <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, textAlign: 'center' }}>
-            Pick a word inspired by one of your pictures. Clear enough for the others, vague enough to keep the bluffer guessing.
+            {translate('Pick a word inspired by one of your pictures. Clear enough for the others, vague enough to keep the bluffer guessing.')}
           </span>
         ) : null}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <TextInput
-            label="Your secret word"
+            label={translate('Your secret word')}
             value={text}
-            placeholder="Type a word"
+            placeholder={translate('Type a word')}
             maxLength={MAX_WORD_LENGTH}
             autoFocus={!compact && height > 300}
             onChange={(value) => {
@@ -332,20 +337,20 @@ function PickStage({ model, actions, width, height, compact }: { model: Model; a
               submit(text);
             }}
           />
-          <Button size="lg" variant="primary" pill label="Lock it in" disabled={text.trim() === ''} onPress={() => submit(text)} />
+          <Button size="lg" variant="primary" pill label={translate('Lock it in')} disabled={text.trim() === ''} onPress={() => submit(text)} />
         </div>
         {error ? (
           <span role="alert" style={{ fontFamily: fontName.sans, fontSize: 14, color: look.danger, paddingLeft: 16 }}>
             {error}
           </span>
         ) : null}
-        <div role="group" aria-label="Suggestions" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+        <div role="group" aria-label={translate('Suggestions')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
           {ideas.map((idea) => (
             <button
               key={idea}
               type="button"
               className="mw-press"
-              aria-label={`Use ${idea}`}
+              aria-label={translate('Use {0}', idea)}
               onClick={() => {
                 submit(idea);
               }}
@@ -369,7 +374,7 @@ function PickStage({ model, actions, width, height, compact }: { model: Model; a
             variant="ghost"
             color="secondary"
             pill
-            label="More ideas"
+            label={translate('More ideas')}
             iconStart={<Glyph icon={IconArrowRotateClockwise} size={ICON_SIZE} color={look.sub} />}
             onPress={() => {
               setIdeas((current) => suggestions(4, current));
@@ -382,6 +387,7 @@ function PickStage({ model, actions, width, height, compact }: { model: Model; a
 }
 
 function SecretStage({ model, width, height }: { model: Model; width: number; height: number }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const column = width <= 560;
@@ -403,18 +409,18 @@ function SecretStage({ model, width, height }: { model: Model; width: number; he
     return (
       <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 16 }}>
         <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub, maxWidth: 380 }}>
-          Every player but one now knows the secret word. Nobody knows who the bluffer is, not even the clue giver.
+          {translate('Every player but one now knows the secret word. Nobody knows who the bluffer is, not even the clue giver.')}
         </span>
       </div>
     );
   }
   const bluffer = model.role === 'bluffer';
-  const title = bluffer ? 'You’re the bluffer' : model.role === 'giver' ? 'Your word' : 'The word is';
+  const title = bluffer ? translate('You’re the bluffer') : model.role === 'giver' ? translate('Your word') : translate('The word is');
   const note = bluffer
-    ? 'You don’t know the word. Play along and blend in.'
+    ? translate('You don’t know the word. Play along and blend in.')
     : model.role === 'giver'
-      ? 'Someone is bluffing and you don’t know who.'
-      : 'Keep it to yourself. Someone at the table doesn’t know it.';
+      ? translate('Someone is bluffing and you don’t know who.')
+      : translate('Keep it to yourself. Someone at the table doesn’t know it.');
   const cardHeight = Math.round(cardWidth * CARD_RATIO);
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: column ? 'column' : 'row', alignItems: 'center', justifyContent: 'center', gap: column ? 14 : 22, padding: '0 12px' }}>
@@ -433,7 +439,7 @@ function SecretStage({ model, width, height }: { model: Model; width: number; he
             <PictureCard card={null} faceDown width={cardWidth} />
           </div>
           <div aria-hidden={!flipped} style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-            <WordFace title={bluffer ? 'Secret role' : title} word={bluffer ? 'Bluffer' : (model.word ?? '')} tone={bluffer ? 'danger' : 'accent'} width={cardWidth} />
+            <WordFace title={bluffer ? translate('Secret role') : title} word={bluffer ? translate('Bluffer') : (model.word ?? '')} tone={bluffer ? 'danger' : 'accent'} width={cardWidth} />
           </div>
         </div>
       </div>
@@ -449,7 +455,7 @@ function SecretStage({ model, width, height }: { model: Model; width: number; he
           </>
         ) : (
           <span className="ps-pulse" style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
-            Opening your secret…
+            {translate('Opening your secret…')}
           </span>
         )}
       </div>
@@ -503,11 +509,12 @@ function TrailColumn({
   onVote: (() => void) | null;
   voters: PlayerView[];
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const zoom = useZoom();
   const giver = flow.giver === player.seat;
   const big = !side && cardWidth >= 96;
-  const badge = state.badge ?? (!player.present && !player.out ? <Badge tone="muted">Away</Badge> : giver ? <Badge tone="accent">Clue giver</Badge> : null);
+  const badge = state.badge ?? (!player.present && !player.out ? <Badge tone="muted">{translate('Away')}</Badge> : giver ? <Badge tone="accent">{translate('Clue giver')}</Badge> : null);
   const name = (
     <span
       style={{
@@ -523,19 +530,19 @@ function TrailColumn({
         textDecoration: player.out ? 'line-through' : undefined,
       }}
     >
-      {player.isMe ? 'You' : player.name}
+      {player.isMe ? translate('You') : player.name}
     </span>
   );
   const pictures = [1, 2].map((lap) => {
     const card = cards.find((entry) => entry.lap === lap);
-    if (!card) return <EmptySlot key={lap} width={cardWidth} label={`${possessive(player)} card ${lap}, not played yet`} />;
+    if (!card) return <EmptySlot key={lap} width={cardWidth} label={translate('{0} card {1}, not played yet', possessive(player), lap)} />;
     return (
       <PictureCard
         key={lap}
         card={card.card}
         width={cardWidth}
         className="ps-land"
-        label={card.card === null ? `${possessive(player)} card ${lap}, turning over` : undefined}
+        label={card.card === null ? translate('{0} card {1}, turning over', possessive(player), lap) : undefined}
         onPress={
           card.card !== null && onVote === null
             ? () => {
@@ -601,7 +608,7 @@ function TrailColumn({
       <button
         type="button"
         className="mw-tile"
-        aria-label={selected ? `Your vote: ${player.name}` : `Vote for ${player.name}`}
+        aria-label={selected ? translate('Your vote: {0}', player.name) : translate('Vote for {0}', player.name)}
         aria-pressed={selected}
         onClick={onVote}
         style={{ ...shell, cursor: 'pointer', font: 'inherit', color: 'inherit' }}
@@ -611,7 +618,7 @@ function TrailColumn({
     );
   }
   return (
-    <div role="group" aria-label={player.isMe ? 'Your cards' : `${player.name}’s cards`} style={shell}>
+    <div role="group" aria-label={player.isMe ? translate('Your cards') : translate('{0}’s cards', player.name)} style={shell}>
       {content}
     </div>
   );
@@ -632,6 +639,7 @@ export function trailLayout(width: number, height: number, count: number, reveal
 }
 
 function Trail({ model, actions, width, height }: { model: Model; actions: Actions; width: number; height: number }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const now = useClock(100, flow?.phase === 'reveal');
@@ -655,14 +663,14 @@ function Trail({ model, actions, width, height }: { model: Model; actions: Actio
   const counts = revealed ? tallyVotes(flow, flow.bluffer).counts : new Map<number, number>();
   return (
     <div className="mw-scroll" style={{ width: '100%', height: '100%', overflowX: 'auto', overflowY: 'auto', display: 'flex' }}>
-      <div role="list" aria-label="The trail" style={{ display: 'flex', gap, margin: 'auto', padding: '2px 0' }}>
+      <div role="list" aria-label={translate('The trail')} style={{ display: 'flex', gap, margin: 'auto', padding: '2px 0' }}>
         {order.map((seat, index) => {
           const player = model.players[seat];
           if (!player) return null;
           const isBluffer = revealed && sweep.flipped && seat === flow.bluffer;
           const votes = shownBallots.filter((ballot) => ballot.target === seat).map((ballot) => model.players[ballot.voter]).filter((voter): voter is PlayerView => voter !== undefined);
-          const voteBadge = voting && model.myVote === seat ? <Badge tone="accent">Your vote</Badge> : null;
-          const revealBadge = isBluffer ? <Badge tone="danger">Bluffer</Badge> : revealed && sweep.flipped && seat !== flow.giver ? <Badge tone="muted">{(counts.get(seat) ?? 0) === 1 ? '1 vote' : `${counts.get(seat) ?? 0} votes`}</Badge> : null;
+          const voteBadge = voting && model.myVote === seat ? <Badge tone="accent">{translate('Your vote')}</Badge> : null;
+          const revealBadge = isBluffer ? <Badge tone="danger">{translate('Bluffer')}</Badge> : revealed && sweep.flipped && seat !== flow.giver ? <Badge tone="muted">{(counts.get(seat) ?? 0) === 1 ? translate('1 vote') : translate('{0} votes', counts.get(seat) ?? 0)}</Badge> : null;
           const state = {
             active: seat === current,
             spotlight: seat === current || sweep.sweeping === seat || (voting && model.myVote === seat),
@@ -702,6 +710,7 @@ function Trail({ model, actions, width, height }: { model: Model; actions: Actio
 }
 
 function SpeakingOrder({ model, flow, speakers, current, thumb }: { model: Model; flow: Flow; speakers: number[]; current: number; thumb: number }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const zoom = useZoom();
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -712,7 +721,7 @@ function SpeakingOrder({ model, flow, speakers, current, thumb }: { model: Model
     list.scrollTo({ left: item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2, behavior: 'smooth' });
   }, [current]);
   return (
-    <ol ref={listRef} aria-label="Speaking order" className="mw-scroll" style={{ position: 'relative', margin: 0, padding: '2px 4px', listStyle: 'none', display: 'flex', gap: 8, maxWidth: '100%', overflowX: 'auto', overflowY: 'hidden', flex: 'none' }}>
+    <ol ref={listRef} aria-label={translate('Speaking order')} className="mw-scroll" style={{ position: 'relative', margin: 0, padding: '2px 4px', listStyle: 'none', display: 'flex', gap: 8, maxWidth: '100%', overflowX: 'auto', overflowY: 'hidden', flex: 'none' }}>
       {speakers.map((seat, index) => {
         const player = model.players[seat];
         if (!player) return null;
@@ -722,7 +731,7 @@ function SpeakingOrder({ model, flow, speakers, current, thumb }: { model: Model
         return (
           <li
             key={seat}
-            aria-label={`${player.isMe ? 'You' : player.name}${active ? ', explaining now' : done ? ', done' : ''}`}
+            aria-label={`${player.isMe ? translate('You') : player.name}${active ? translate(', explaining now') : done ? translate(', done') : ''}`}
             aria-current={active ? 'step' : undefined}
             style={{
               display: 'flex',
@@ -746,7 +755,7 @@ function SpeakingOrder({ model, flow, speakers, current, thumb }: { model: Model
                   key={lap}
                   card={card?.card ?? null}
                   width={thumb}
-                  label={card?.card !== null && card ? undefined : `${possessive(player)} card ${lap}`}
+                  label={card?.card !== null && card ? undefined : translate('{0} card {1}', possessive(player), lap)}
                   onPress={
                     card && card.card !== null
                       ? () => {
@@ -765,6 +774,7 @@ function SpeakingOrder({ model, flow, speakers, current, thumb }: { model: Model
 }
 
 function ExplainStage({ model, width, height }: { model: Model; width: number; height: number }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const zoom = useZoom();
   const flow = model.flow;
@@ -783,10 +793,10 @@ function ExplainStage({ model, width, height }: { model: Model; width: number; h
   const size = Math.round(Math.max(64, Math.min(280, (width - gap * 2 - 8) / 2.44, room / 1.08)));
   const cardWidth = Math.round(size * 0.72);
   const status = speaker.isMe
-    ? 'Explain out loud why your two pictures fit. Don’t say the word.'
+    ? translate('Explain out loud why your two pictures fit. Don’t say the word.')
     : speaker.present
-      ? `Listen to ${speaker.name}. Do they really know the word?`
-      : `${speaker.name} is away. Skipping in a moment.`;
+      ? translate('Listen to {0}. Do they really know the word?', speaker.name)
+      : translate('{0} is away. Skipping in a moment.', speaker.name);
   const face = (
     <Face person={speaker.person} name={speaker.name} color={speaker.color} avatar={speaker.avatar} avatarSize={size >= 200 ? 128 : 64} dim={!speaker.present} />
   );
@@ -809,7 +819,7 @@ function ExplainStage({ model, width, height }: { model: Model; width: number; h
               {face}
             </TimerRing>
           ) : (
-            <div role="img" aria-label={`${speaker.name}’s camera`} style={{ position: 'relative', width: size, height: size, borderRadius: 999, overflow: 'hidden', border: `4px solid ${look.accent}`, boxSizing: 'border-box' }}>
+            <div role="img" aria-label={translate('{0}’s camera', speaker.name)} style={{ position: 'relative', width: size, height: size, borderRadius: 999, overflow: 'hidden', border: `4px solid ${look.accent}`, boxSizing: 'border-box' }}>
               {face}
             </div>
           )}
@@ -821,7 +831,7 @@ function ExplainStage({ model, width, height }: { model: Model; width: number; h
               key={lap}
               card={card?.card ?? null}
               width={cardWidth}
-              label={card?.card === null || !card ? `${possessive(speaker)} card ${lap}, turning over` : undefined}
+              label={card?.card === null || !card ? translate('{0} card {1}, turning over', possessive(speaker), lap) : undefined}
               onPress={
                 card && card.card !== null
                   ? () => {
@@ -842,6 +852,7 @@ function ExplainStage({ model, width, height }: { model: Model; width: number; h
 }
 
 function RevealBanner({ model, compact }: { model: Model; compact: boolean }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const now = useClock(150, flow?.phase === 'reveal');
@@ -851,10 +862,10 @@ function RevealBanner({ model, compact }: { model: Model; compact: boolean }): R
   if (flow.phase === 'reveal' && now - flow.at < flipAt) return null;
   const bluffer = model.players[flow.bluffer];
   const caught = flow.caught === true;
-  const title = caught ? 'Caught!' : 'Slipped away';
+  const title = caught ? translate('Caught!') : translate('Slipped away');
   const subtitle = caught
-    ? `${bluffer?.isMe ? 'You were' : `${bluffer?.name ?? 'The bluffer'} was`} the bluffer. One guess at the word left.`
-    : `${bluffer?.isMe ? 'You were' : `${bluffer?.name ?? 'The bluffer'} was`} the bluffer and got away with it.`;
+    ? translate('{0} the bluffer. One guess at the word left.', bluffer?.isMe ? translate('You were') : translate('{0} was', bluffer?.name ?? translate('The bluffer')))
+    : translate('{0} the bluffer and got away with it.', bluffer?.isMe ? translate('You were') : translate('{0} was', bluffer?.name ?? translate('The bluffer')));
   return (
     <div
       className="ps-banner"
@@ -880,6 +891,7 @@ function RevealBanner({ model, compact }: { model: Model; compact: boolean }): R
 }
 
 function AnswerStage({ model, width, height }: { model: Model; width: number; height: number }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const word = flow?.word ?? null;
@@ -908,14 +920,14 @@ function AnswerStage({ model, width, height }: { model: Model; width: number; he
             <img src={BACK_URL} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
           <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-            <WordFace title="The word" word={word ?? ''} tone="accent" width={cardWidth} />
+            <WordFace title={translate('The word')} word={word ?? ''} tone="accent" width={cardWidth} />
           </div>
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340, alignItems: width > 560 ? 'flex-start' : 'center', textAlign: width > 560 ? 'left' : 'center' }}>
         {word === null ? (
           <span className="ps-pulse" style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
-            Revealing the word…
+            {translate('Revealing the word…')}
           </span>
         ) : (
           <span className="mw-rise" style={{ fontFamily: fontName.head, fontSize: 24, color: look.text }}>
@@ -927,12 +939,12 @@ function AnswerStage({ model, width, height }: { model: Model; width: number; he
             <span style={{ width: 32, height: 32, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: flow.ok ? look.success : look.danger, flex: 'none' }}>
               <Glyph icon={flow.ok ? IconCheckmark1 : IconCrossSmall} size={ICON_SIZE} color={look.dark ? '#0b1418' : '#ffffff'} />
             </span>
-            {guess === null || guess === '' ? `${bluffer?.isMe ? 'You' : (bluffer?.name ?? 'The bluffer')} didn’t guess in time.` : `${bluffer?.isMe ? 'You' : (bluffer?.name ?? 'The bluffer')} guessed “${guess}”. ${flow.ok ? 'Right!' : 'Wrong.'}`}
+            {guess === null || guess === '' ? translate('{0} didn’t guess in time.', bluffer?.isMe ? translate('You') : (bluffer?.name ?? translate('The bluffer'))) : translate('{0} guessed “{1}”. {2}', bluffer?.isMe ? translate('You') : (bluffer?.name ?? translate('The bluffer')), guess, flow.ok ? translate('Right!') : translate('Wrong.'))}
           </span>
         ) : null}
         {!flow.caught && flipped && word !== null ? (
           <span className="mw-rise" style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
-            {bluffer?.isMe ? 'You' : (bluffer?.name ?? 'The bluffer')} bluffed without knowing it.
+            {bluffer?.isMe ? translate('You') : (bluffer?.name ?? translate('The bluffer'))} {translate('bluffed without knowing it.')}
           </span>
         ) : null}
       </div>
@@ -941,6 +953,7 @@ function AnswerStage({ model, width, height }: { model: Model; width: number; he
 }
 
 function PointsStage({ model, height }: { model: Model; height: number }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   useEffect(() => {
@@ -953,29 +966,29 @@ function PointsStage({ model, height }: { model: Model; height: number }): React
   const bluffer = model.players[flow.bluffer];
   const reason =
     flow.void === 'giver'
-      ? 'The clue giver left, so nobody scores this round.'
+      ? translate('The clue giver left, so nobody scores this round.')
       : flow.void === 'bluffer'
         ? bluffer
-          ? `${bluffer.isMe ? 'You were' : `${bluffer.name} was`} the bluffer and left, so this round doesn’t count.`
-          : 'The bluffer left, so this round doesn’t count.'
+          ? translate('{0} the bluffer and left, so this round doesn’t count.', bluffer.isMe ? translate('You were') : translate('{0} was', bluffer.name))
+          : translate('The bluffer left, so this round doesn’t count.')
         : flow.void === 'check'
-          ? 'This round couldn’t be checked, so nobody scores.'
+          ? translate('This round couldn’t be checked, so nobody scores.')
           : null;
   return (
     <div className="mw-scroll" style={{ height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
       {reason ? <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub, textAlign: 'center', maxWidth: 420 }}>{reason}</span> : null}
       {reason === null && flow.word && bluffer ? (
         <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub, textAlign: 'center', maxWidth: 460 }}>
-          The word was <span style={{ fontFamily: fontName.head, color: look.text }}>{flow.word}</span>. {bluffer.isMe ? 'You were' : `${bluffer.name} was`} the bluffer and {flow.caught ? (flow.ok ? 'got caught, then guessed it.' : 'got caught.') : 'slipped away.'}
+          {translate('The word was')} <span style={{ fontFamily: fontName.head, color: look.text }}>{flow.word}</span>. {bluffer.isMe ? translate('You were') : translate('{0} was', bluffer.name)} {translate('the bluffer and')} {flow.caught ? (flow.ok ? translate('got caught, then guessed it.') : translate('got caught.')) : translate('slipped away.')}
         </span>
       ) : null}
-      {flow.word && flow.void !== '' ? <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>The word was {flow.word}.</span> : null}
-      <ol role="list" aria-label="Scores" style={{ margin: 0, padding: 0, listStyle: 'none', width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {flow.word && flow.void !== '' ? <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('The word was')} {flow.word}.</span> : null}
+      <ol role="list" aria-label={translate('Scores')} style={{ margin: 0, padding: 0, listStyle: 'none', width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 4 }}>
         {rows.map((player, index) => {
           const gain = flow.pts[player.seat] ?? 0;
           const rank = rows.filter((other) => other.total > player.total).length + 1;
           const top = best > 0 && player.total === best;
-          const role = flow.void !== '' ? '' : player.seat === flow.giver ? 'Clue giver' : player.seat === flow.bluffer ? 'Bluffer' : flow.votes[player.seat] === flow.bluffer ? 'Found the bluffer' : '';
+          const role = flow.void !== '' ? '' : player.seat === flow.giver ? translate('Clue giver') : player.seat === flow.bluffer ? translate('Bluffer') : flow.votes[player.seat] === flow.bluffer ? translate('Found the bluffer') : '';
           return (
             <li
               key={player.seat}
@@ -985,7 +998,7 @@ function PointsStage({ model, height }: { model: Model; height: number }): React
               <span style={{ width: 18, fontFamily: fontName.head, fontSize: 15, color: top ? look.gold : look.sub, textAlign: 'center' }}>{rank}</span>
               <Avatar address={player.avatar} name={player.name} color={player.color} size={32} />
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{player.isMe ? `${player.name} (you)` : player.name}</span>
+                <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{player.isMe ? translate('{0} (you)', player.name) : player.name}</span>
                 {role ? <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}>{role}</span> : null}
               </span>
               {gain > 0 ? (
@@ -1014,6 +1027,7 @@ export function fanSize(cardWidth: number, count: number, width: number, flat = 
 }
 
 function HandFan({ model, actions, width, cardWidth, flat }: { model: Model; actions: Actions; width: number; cardWidth: number; flat: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const zoom = useZoom();
   const flow = model.flow;
@@ -1043,7 +1057,7 @@ function HandFan({ model, actions, width, cardWidth, flat }: { model: Model; act
   const fan = fanSize(cardWidth, count, width, flat);
   const cardHeight = Math.round(cardWidth * CARD_RATIO);
   return (
-    <div className="ps-fan" role="list" aria-label="Your hand" style={{ position: 'relative', width: fan.width, height: fan.height, flex: 'none' }}>
+    <div className="ps-fan" role="list" aria-label={translate('Your hand')} style={{ position: 'relative', width: fan.width, height: fan.height, flex: 'none' }}>
       {cards.map((card, index) => {
         const offset = index - (count - 1) / 2;
         const visible = shown && card.card !== null;
@@ -1066,7 +1080,7 @@ function HandFan({ model, actions, width, cardWidth, flat }: { model: Model; act
               className="ps-deal"
               style={{ animationDelay: `${index * 70}ms` }}
               ring={myTurn && visible ? look.accent : null}
-              label={visible && card.card !== null ? undefined : 'Card being dealt'}
+              label={visible && card.card !== null ? undefined : translate('Card being dealt')}
               onPress={
                 visible && card.card !== null
                   ? () => {
@@ -1075,7 +1089,7 @@ function HandFan({ model, actions, width, cardWidth, flat }: { model: Model; act
                         card: card.card,
                         action: myTurn
                           ? {
-                              label: 'Play this card',
+                              label: translate('Play this card'),
                               onPress: () => {
                                 actions.play(card.slot, card.pos);
                                 playSound('place');
@@ -1095,11 +1109,12 @@ function HandFan({ model, actions, width, cardWidth, flat }: { model: Model; act
 }
 
 function Progress({ done, total, label }: { done: number; total: number; label: string }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
-    <div role="status" aria-label={`${done} of ${total} ${label}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 100, flex: 'none' }}>
+    <div role="status" aria-label={translate('{0} of {1} {2}', done, total, label)} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 100, flex: 'none' }}>
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.text, whiteSpace: 'nowrap' }}>
-        {done} of {total} {label}
+        {done} {translate('of')} {total} {label}
       </span>
       <div style={{ height: 4, borderRadius: 999, backgroundColor: withAlpha(look.text, 0.1), overflow: 'hidden' }}>
         <div style={{ width: `${total === 0 ? 0 : (done / total) * 100}%`, height: '100%', borderRadius: 999, backgroundColor: look.accent, transition: 'width 300ms ease' }} />
@@ -1109,6 +1124,7 @@ function Progress({ done, total, label }: { done: number; total: number; label: 
 }
 
 function GuessBox({ actions, compact }: { actions: Actions; compact: boolean }): React.ReactElement {
+  useLanguage();
   const [text, setText] = useState('');
   const submit = (): void => {
     if (text.trim() === '') return;
@@ -1116,8 +1132,8 @@ function GuessBox({ actions, compact }: { actions: Actions; compact: boolean }):
   };
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 0 }}>
-      <TextInput label="Your guess" value={text} placeholder="What was the word?" maxLength={MAX_GUESS_LENGTH} autoFocus={!compact} onChange={setText} onSubmit={submit} />
-      <Button size="lg" variant="primary" pill label="Guess" disabled={text.trim() === ''} onPress={submit} />
+      <TextInput label={translate('Your guess')} value={text} placeholder={translate('What was the word?')} maxLength={MAX_GUESS_LENGTH} autoFocus={!compact} onChange={setText} onSubmit={submit} />
+      <Button size="lg" variant="primary" pill label={translate('Guess')} disabled={text.trim() === ''} onPress={submit} />
     </div>
   );
 }
@@ -1132,6 +1148,7 @@ function hasActions(model: Model): boolean {
 const NOTICE_MS = 9000;
 
 function LeftNotice({ model, place, single }: { model: Model; place: React.CSSProperties; single: boolean }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   const seat = model.trackersLeft.at(-1) ?? -1;
@@ -1175,13 +1192,14 @@ function LeftNotice({ model, place, single }: { model: Model; place: React.CSSPr
         <span style={{ display: 'flex', flex: 'none' }}>
           <Avatar address={player.avatar} name={player.name} color={player.color} size={24} />
         </span>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{player.name} left. They weren’t the bluffer, so the round goes on.</span>
+        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{player.name} {translate('left. They weren’t the bluffer, so the round goes on.')}</span>
       </span>
     </div>
   );
 }
 
 function ActionArea({ model, actions, compact, narrow }: { model: Model; actions: Actions; compact: boolean; narrow: boolean }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const flow = model.flow;
   if (!flow) return null;
@@ -1191,8 +1209,8 @@ function ActionArea({ model, actions, compact, narrow }: { model: Model; actions
   if (me < 0 || flow.out.includes(me)) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', justifyContent: 'space-between' }}>
-        {note(model.joined ? 'You’ll be dealt in next round.' : 'You’re watching. Join to be dealt in next round.')}
-        <Button size="md" variant={model.joined ? 'ghost' : 'outline'} color="secondary" pill label={model.joined ? 'In next round' : narrow ? 'Join' : 'Join next round'} disabled={model.joined} onPress={actions.joinNext} />
+        {note(model.joined ? translate('You’ll be dealt in next round.') : translate('You’re watching. Join to be dealt in next round.'))}
+        <Button size="md" variant={model.joined ? 'ghost' : 'outline'} color="secondary" pill label={model.joined ? translate('In next round') : narrow ? translate('Join') : translate('Join next round')} disabled={model.joined} onPress={actions.joinNext} />
       </div>
     );
   }
@@ -1200,37 +1218,37 @@ function ActionArea({ model, actions, compact, narrow }: { model: Model; actions
   const here = flow.part.filter((seat) => !flow.out.includes(seat) && model.players[seat]?.present === true);
   switch (flow.phase) {
     case 'deal':
-      return note(model.progress.total > 0 ? `${model.progress.done} of ${model.progress.total} shuffles done` : 'Dealing your cards…');
+      return note(model.progress.total > 0 ? translate('{0} of {1} shuffles done', model.progress.done, model.progress.total) : translate('Dealing your cards…'));
     case 'pick':
-      return note(flow.giver === me ? 'Find a word in your pictures. Tap one to see it larger.' : 'Tap a picture to see it larger.');
+      return note(flow.giver === me ? translate('Find a word in your pictures. Tap one to see it larger.') : translate('Tap a picture to see it larger.'));
     case 'secret': {
       const ready = here.filter((seat) => model.acked[seat] === true).length;
       return (
         <>
-          <Progress done={ready} total={here.length} label="ready" />
+          <Progress done={ready} total={here.length} label={translate('ready')} />
           <div style={{ flex: 1 }} />
-          {inRound ? <Button size="lg" variant="primary" pill label={model.acked[me] ? 'Ready' : 'Got it'} disabled={model.acked[me] === true || (model.role !== 'bluffer' && model.word === null)} onPress={actions.ack} /> : null}
+          {inRound ? <Button size="lg" variant="primary" pill label={model.acked[me] ? translate('Ready') : translate('Got it')} disabled={model.acked[me] === true || (model.role !== 'bluffer' && model.word === null)} onPress={actions.ack} /> : null}
         </>
       );
     }
     case 'play': {
       const player = model.players[current];
-      if (current === me) return note('Tap a picture, then play it.');
-      return note(player && !player.present ? `${player.name} is away. Skipping their turn in a moment.` : `Waiting for ${player?.name ?? 'the next player'}.`);
+      if (current === me) return note(translate('Tap a picture, then play it.'));
+      return note(player && !player.present ? translate('{0} is away. Skipping their turn in a moment.', player.name) : translate('Waiting for {0}.', player?.name ?? translate('the next player')));
     }
     case 'explain':
       if (current === me)
         return (
           <>
-            {note(narrow ? 'Don’t say the word.' : 'Explain why your two pictures fit. Don’t say the word.')}
+            {note(narrow ? translate('Don’t say the word.') : translate('Explain why your two pictures fit. Don’t say the word.'))}
             <div style={{ flex: 1 }} />
-            <Button size="lg" variant="primary" pill label="Done" accessibility={{ label: 'Done explaining' }} onPress={actions.ack} />
+            <Button size="lg" variant="primary" pill label={translate('Done')} accessibility={{ label: translate('Done explaining') }} onPress={actions.ack} />
           </>
         );
       return note(
         model.players[current] && model.players[current]?.present === false
-          ? `${model.players[current]?.name ?? 'The speaker'} is away. Skipping in a moment.`
-          : `Listen to ${model.players[current]?.name ?? 'the speaker'}.`,
+          ? translate('{0} is away. Skipping in a moment.', model.players[current]?.name ?? translate('The speaker'))
+          : translate('Listen to {0}.', model.players[current]?.name ?? translate('the speaker')),
       );
     case 'vote':
     case 'tally': {
@@ -1238,33 +1256,33 @@ function ActionArea({ model, actions, compact, narrow }: { model: Model; actions
       const voted = eligible.filter((seat) => model.voted[seat] === true).length;
       const text =
         flow.phase === 'tally'
-          ? 'Everyone has voted. Opening the ballots…'
+          ? translate('Everyone has voted. Opening the ballots…')
           : flow.giver === me
-            ? 'You don’t vote this round.'
+            ? translate('You don’t vote this round.')
             : model.myVote === null
-              ? 'Tap the player you think is bluffing.'
+              ? translate('Tap the player you think is bluffing.')
               : narrow
-                ? 'You can change it until everyone votes.'
-                : 'Votes stay sealed until everyone has voted. You can still change yours.';
+                ? translate('You can change it until everyone votes.')
+                : translate('Votes stay sealed until everyone has voted. You can still change yours.');
       return (
         <>
-          <Progress done={flow.phase === 'tally' ? eligible.length : voted} total={eligible.length} label="voted" />
+          <Progress done={flow.phase === 'tally' ? eligible.length : voted} total={eligible.length} label={translate('voted')} />
           <span style={{ flex: 1, minWidth: 0, fontFamily: fontName.sans, fontSize: 15, color: look.sub, textAlign: 'right' }}>{text}</span>
         </>
       );
     }
     case 'guess':
-      if (flow.bluffer === me) return model.guessSent === null ? <GuessBox actions={actions} compact={compact} /> : note('Guess sent. Fingers crossed…');
-      return note(`${model.players[flow.bluffer]?.name ?? 'The bluffer'} is guessing the word…`);
+      if (flow.bluffer === me) return model.guessSent === null ? <GuessBox actions={actions} compact={compact} /> : note(translate('Guess sent. Fingers crossed…'));
+      return note(translate('{0} is guessing the word…', model.players[flow.bluffer]?.name ?? translate('The bluffer')));
     case 'points': {
       const active = flow.seats.map((_, seat) => seat).filter((seat) => !flow.out.includes(seat) && model.players[seat]?.present === true);
       const ready = active.filter((seat) => model.acked[seat] === true).length;
       const last = flow.queue.filter((seat) => !flow.out.includes(seat)).length === 0;
       return (
         <>
-          <Progress done={ready} total={active.length} label="ready" />
+          <Progress done={ready} total={active.length} label={translate('ready')} />
           <div style={{ flex: 1 }} />
-          <Button size="lg" variant="primary" pill label={model.acked[me] ? 'Waiting…' : last ? 'Final scores' : 'Next round'} disabled={model.acked[me] === true} onPress={actions.ack} />
+          <Button size="lg" variant="primary" pill label={model.acked[me] ? translate('Waiting…') : last ? translate('Final scores') : translate('Next round')} disabled={model.acked[me] === true} onPress={actions.ack} />
         </>
       );
     }
@@ -1288,6 +1306,7 @@ export function Table({
   compact: boolean;
   onRules: () => void;
 }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [stageRef, stage] = useSize();
@@ -1324,8 +1343,8 @@ export function Table({
   const title = heading(model);
   const total = flow.round + flow.queue.length;
   const menu = [
-    { label: 'How to play', onPress: onRules },
-    ...(seated ? [{ label: 'Leave game', danger: true, onPress: () => setConfirmLeave(true) }] : []),
+    { label: translate('How to play'), onPress: onRules },
+    ...(seated ? [{ label: translate('Leave game'), danger: true, onPress: () => setConfirmLeave(true) }] : []),
   ];
   const stageWidth = stage.width > 0 ? stage.width : width - 24;
   const stageHeight = stage.height > 0 ? stage.height : height - top - footer - 60;
@@ -1358,7 +1377,7 @@ export function Table({
         <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: tight ? 10 : 8, overflow: 'hidden' }}>
           {flow.round > 0 && (!tight || width >= 760) ? (
             <span style={{ fontFamily: fontName.head, fontSize: 15, color: tight ? look.sub : look.text, whiteSpace: 'nowrap', flex: 'none' }}>
-              Round {flow.round} of {total}
+              {translate('Round')} {flow.round} {translate('of')} {total}
             </span>
           ) : null}
           {tight ? (
@@ -1430,22 +1449,22 @@ export function Table({
       ) : null}
       {confirmLeave ? (
         <Sheet
-          title="Leave the game?"
+          title={translate('Leave the game?')}
           onClose={() => {
             setConfirmLeave(false);
           }}
         >
           <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
-            The others keep playing. If you are the clue giver or the bluffer, this round won’t count.
+            {translate('The others keep playing. If you are the clue giver or the bluffer, this round won’t count.')}
           </span>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <Button size="md" variant="ghost" color="secondary" pill label="Keep playing" onPress={() => setConfirmLeave(false)} />
+            <Button size="md" variant="ghost" color="secondary" pill label={translate('Keep playing')} onPress={() => setConfirmLeave(false)} />
             <Button
               size="md"
               variant="primary"
               color="danger"
               pill
-              label="Leave game"
+              label={translate('Leave game')}
               onPress={() => {
                 setConfirmLeave(false);
                 actions.leaveGame();

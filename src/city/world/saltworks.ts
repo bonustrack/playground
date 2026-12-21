@@ -1,3 +1,4 @@
+import { translate } from '../../language';
 import type { Box, Surface } from '../sim/collision';
 
 export type Kind =
@@ -340,17 +341,17 @@ function build(): MapData {
       { label: 'B', x: 33, y: 0, z: 22 },
     ],
     regions: [
-      { name: 'Pump House', x: -40, z: -32 },
-      { name: 'Pier', x: 0, z: -44 },
-      { name: 'Yard', x: 40, z: -30 },
-      { name: 'Salt Hall', x: -40, z: -5 },
-      { name: 'Courtyard', x: -4, z: -9 },
-      { name: 'Tanks', x: 34, z: -6 },
-      { name: 'Canal Walk', x: -36, z: 12 },
-      { name: 'Workshop', x: 0, z: 20 },
+      { name: translate('Pump House'), x: -40, z: -32 },
+      { name: translate('Pier'), x: 0, z: -44 },
+      { name: translate('Yard'), x: 40, z: -30 },
+      { name: translate('Salt Hall'), x: -40, z: -5 },
+      { name: translate('Courtyard'), x: -4, z: -9 },
+      { name: translate('Tanks'), x: 34, z: -6 },
+      { name: translate('Canal Walk'), x: -36, z: 12 },
+      { name: translate('Workshop'), x: 0, z: 20 },
       { name: 'B', x: 33, z: 22 },
-      { name: 'West Entry', x: -40, z: 36 },
-      { name: 'East Gate', x: 40, z: 36 },
+      { name: translate('West Entry'), x: -40, z: 36 },
+      { name: translate('East Gate'), x: 40, z: 36 },
     ],
     floor: -8,
     sea: -1.2,

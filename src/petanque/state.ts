@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { JsonValue } from '../activities/types';
 import type { Level } from './bots';
 import { FPS, HZ, THROW_KINDS, type Kind, type Launch, type SimEvent, type Track } from './physics';
@@ -28,7 +29,7 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 const MAX_NAME = 28;
 
 export const LEVELS: readonly Level[] = ['easy', 'normal', 'hard'];
-export const LEVEL_NAMES: Record<Level, string> = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+export const LEVEL_NAMES: Record<Level, string> = { get easy() { return translate('Easy'); }, get normal() { return translate('Normal'); }, get hard() { return translate('Hard'); } };
 
 export const KEY = {
   cfg: 'cfg',

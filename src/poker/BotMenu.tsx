@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@stage-labs/kit/react-native/dropdown-menu';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,6 +31,7 @@ export interface BotMenuProps {
 }
 
 export function BotMenu({ label, current, removeLabel, style, ignore = BOT_TRIGGER, onPick, onRemove, onClose }: BotMenuProps): React.ReactElement {
+  useLanguage();
   const ref = useRef<HTMLDivElement | null>(null);
   useDismiss(ref, true, onClose, ignore);
   useEffect(() => {
@@ -47,7 +49,7 @@ export function BotMenu({ label, current, removeLabel, style, ignore = BOT_TRIGG
         {BOT_LEVELS.map((level) => (
           <DropdownMenuItem
             key={level}
-            label={current ? BOT_LEVEL_NAMES[level] : `${BOT_LEVEL_NAMES[level]} bot`}
+            label={current ? BOT_LEVEL_NAMES[level] : translate('{0} bot', BOT_LEVEL_NAMES[level])}
             selected={current === level}
             onPress={() => {
               onPick(level);
@@ -58,7 +60,7 @@ export function BotMenu({ label, current, removeLabel, style, ignore = BOT_TRIGG
         {onRemove ? <DropdownMenuSeparator /> : null}
         {onRemove ? (
           <DropdownMenuItem
-            label={removeLabel ?? 'Remove'}
+            label={removeLabel ?? translate('Remove')}
             danger
             onPress={() => {
               onRemove();
@@ -72,6 +74,7 @@ export function BotMenu({ label, current, removeLabel, style, ignore = BOT_TRIGG
 }
 
 export function AddBotButton({ onPick }: { onPick: (level: BotLevel) => void }): React.ReactElement {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const close = useCallback((): void => {
     setOpen(false);
@@ -82,12 +85,12 @@ export function AddBotButton({ onPick }: { onPick: (level: BotLevel) => void }):
         size="md"
         variant="primary"
         pill
-        label="Add a bot"
+        label={translate('Add a bot')}
         onPress={() => {
           setOpen((value) => !value);
         }}
       />
-      {open ? <BotMenu label="Pick a bot level" ignore="[data-add-bot]" style={{ right: 0, bottom: '100%', marginBottom: 8 }} onPick={onPick} onClose={close} /> : null}
+      {open ? <BotMenu label={translate('Pick a bot level')} ignore="[data-add-bot]" style={{ right: 0, bottom: '100%', marginBottom: 8 }} onPick={onPick} onClose={close} /> : null}
     </div>
   );
 }

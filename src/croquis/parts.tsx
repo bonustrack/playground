@@ -1,3 +1,4 @@
+import { useText } from './language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconMapPin } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMapPin';
 import { IconPackage } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPackage';
@@ -53,15 +54,15 @@ export function useLook(): Look {
   };
 }
 
-export const TEAM_NAMES: Record<Team, string> = { 0: 'Red team', 1: 'Blue team' };
-export const SQUARE_NAMES: Record<Square, string> = {
+export const TEAM_NAMES = { 0: 'Red team', 1: 'Blue team' } as const satisfies Record<Team, string>;
+export const SQUARE_NAMES = {
   object: 'Object',
   action: 'Action',
   place: 'Place',
   person: 'Person or animal',
   all: 'Everyone plays',
-};
-export const LEVEL_NAMES: Record<Level, string> = { 0: 'Easy', 1: 'Medium', 2: 'Hard', 3: 'Very hard' };
+} as const satisfies Record<Square, string>;
+export const LEVEL_NAMES = { 0: 'Easy', 1: 'Medium', 2: 'Hard', 3: 'Very hard' } as const satisfies Record<Level, string>;
 export const SQUARE_ICONS: Record<Square, typeof IconPackage> = {
   object: IconPackage,
   action: IconRunShortcut,
@@ -267,6 +268,7 @@ export function Sheet({
   children: React.ReactNode;
   wide?: boolean;
 }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const palette = useKitPalette();
   useEffect(() => {
@@ -305,7 +307,7 @@ export function Sheet({
       >
         <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 12px 10px 20px', flex: 'none' }}>
           <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 20, color: look.text }}>{title}</span>
-          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Close' }} onPress={onClose}>
+          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Close') }} onPress={onClose}>
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
           </Button>
         </header>
@@ -382,6 +384,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function SquareChip({ square, size = 'md', label }: { square: Square; size?: 'sm' | 'md'; label?: string }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   const color = squareColor(square, look.dark);
   const small = size === 'sm';
@@ -389,8 +392,8 @@ export function SquareChip({ square, size = 'md', label }: { square: Square; siz
   return (
     <span
       role={bare ? 'img' : undefined}
-      aria-label={bare ? SQUARE_NAMES[square] : undefined}
-      title={bare ? SQUARE_NAMES[square] : undefined}
+      aria-label={bare ? translate(SQUARE_NAMES[square]) : undefined}
+      title={bare ? translate(SQUARE_NAMES[square]) : undefined}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -407,7 +410,7 @@ export function SquareChip({ square, size = 'md', label }: { square: Square; siz
       }}
     >
       <Glyph icon={SQUARE_ICONS[square]} size={ICON_SIZE} color={color} />
-      {label ?? SQUARE_NAMES[square]}
+      {label ?? translate(SQUARE_NAMES[square])}
     </span>
   );
 }

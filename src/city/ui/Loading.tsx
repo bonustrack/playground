@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { useState } from 'react';
 import { HUD_FONT, HUD_HEAD } from './styles';
@@ -10,9 +11,10 @@ export interface LoadingFailure {
 }
 
 export function LoadingView({ progress, label, compact, failure = null }: { progress: number; label: string; compact: boolean; failure?: LoadingFailure | null }): React.ReactElement {
+  useLanguage();
   const [artReady, setArtReady] = useState(false);
   return (
-    <div role="status" aria-label="Loading Sunset City" style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: 'linear-gradient(180deg, #1b2438 0%, #3a2b3f 55%, #7a4a3a 100%)' }}>
+    <div role="status" aria-label={translate('Loading Sunset City')} style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: 'linear-gradient(180deg, #1b2438 0%, #3a2b3f 55%, #7a4a3a 100%)' }}>
       <img
         src={ART}
         alt=""
@@ -34,13 +36,13 @@ export function LoadingView({ progress, label, compact, failure = null }: { prog
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8, 10, 18, 0.15) 0%, rgba(8, 10, 18, 0.1) 45%, rgba(8, 10, 18, 0.8) 100%)' }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: compact ? 56 : 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '0 24px' }}>
         <span style={{ fontFamily: HUD_HEAD, fontSize: compact ? 30 : 40, color: '#ffffff' }}>Saltworks</span>
-        <span style={{ fontFamily: HUD_FONT, fontSize: 15, color: 'rgba(255, 255, 255, 0.82)', textAlign: 'center' }}>Free Run. First to 25 eliminations wins.</span>
+        <span style={{ fontFamily: HUD_FONT, fontSize: 15, color: 'rgba(255, 255, 255, 0.82)', textAlign: 'center' }}>{translate('Free Run. First to 25 eliminations wins.')}</span>
         {failure ? (
           <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 8 }}>
-            <span style={{ fontFamily: HUD_FONT, fontSize: 15, color: '#ffffff', textAlign: 'center' }}>The match could not load.</span>
+            <span style={{ fontFamily: HUD_FONT, fontSize: 15, color: '#ffffff', textAlign: 'center' }}>{translate('The match could not load.')}</span>
             <div style={{ display: 'flex', gap: 10 }}>
-              <Button size="md" variant="ghost" color="secondary" pill label="Back to lobby" onPress={failure.onLeave} />
-              <Button size="md" variant="primary" pill label="Try again" onPress={failure.onRetry} />
+              <Button size="md" variant="ghost" color="secondary" pill label={translate('Back to lobby')} onPress={failure.onLeave} />
+              <Button size="md" variant="primary" pill label={translate('Try again')} onPress={failure.onRetry} />
             </div>
           </div>
         ) : (

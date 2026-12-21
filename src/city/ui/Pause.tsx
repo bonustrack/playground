@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../../language';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { CheckBox } from '@stage-labs/kit/react-native/check-box';
 import { Slider } from '@stage-labs/kit/react-native/slider';
@@ -8,14 +9,15 @@ import { useStore, type Store } from '../core/store';
 import { centered, HUD_FONT, HUD_HEAD, useHudLook } from './styles';
 
 const QUALITY_OPTIONS: { value: QualityChoice; label: string }[] = [
-  { value: 'auto', label: 'Automatic' },
-  { value: 'low', label: 'Performance' },
-  { value: 'medium', label: 'Balanced' },
-  { value: 'high', label: 'Native' },
+  { value: 'auto', get label() { return translate('Automatic'); } },
+  { value: 'low', get label() { return translate('Performance'); } },
+  { value: 'medium', get label() { return translate('Balanced'); } },
+  { value: 'high', get label() { return translate('Native'); } },
   { value: 'ultra', label: 'Ultra' },
 ];
 
 function Settings({ settings, compact }: { settings: Store<CitySettings>; compact: boolean }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   const value = useStore(settings);
   const row = (label: string, control: React.ReactElement, shown?: string): React.ReactElement => (
@@ -30,14 +32,14 @@ function Settings({ settings, compact }: { settings: Store<CitySettings>; compac
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {row(
-        'Look speed',
+        translate('Look speed'),
         <Slider
           min={sensitivity.min}
           max={sensitivity.max}
           steps={Math.round((sensitivity.max - sensitivity.min) * 10)}
           value={current}
           showValue={false}
-          accessibility={{ label: 'Look speed' }}
+          accessibility={{ label: translate('Look speed') }}
           onChange={(next) => {
             const rounded = Math.round(next * 10) / 10;
             settings.patch(compact ? { touchSensitivity: rounded } : { sensitivity: rounded });
@@ -46,25 +48,25 @@ function Settings({ settings, compact }: { settings: Store<CitySettings>; compac
         current.toFixed(1),
       )}
       {row(
-        'Invert look',
+        translate('Invert look'),
         <CheckBox
           displayStyle="switch"
           value={value.invertY}
-          accessibility={{ label: 'Invert look up and down' }}
+          accessibility={{ label: translate('Invert look up and down') }}
           onChange={(next) => {
             settings.patch({ invertY: next });
           }}
         />,
       )}
       {row(
-        'Field of view',
+        translate('Field of view'),
         <Slider
           min={SETTING_LIMITS.fov.min}
           max={SETTING_LIMITS.fov.max}
           steps={SETTING_LIMITS.fov.max - SETTING_LIMITS.fov.min}
           value={value.fov}
           showValue={false}
-          accessibility={{ label: 'Field of view' }}
+          accessibility={{ label: translate('Field of view') }}
           onChange={(next) => {
             settings.patch({ fov: Math.round(next) });
           }}
@@ -72,56 +74,56 @@ function Settings({ settings, compact }: { settings: Store<CitySettings>; compac
         `${value.fov}°`,
       )}
       {row(
-        'Volume',
+        translate('Volume'),
         <Slider
           min={0}
           max={1}
           steps={20}
           value={value.volume}
           showValue={false}
-          accessibility={{ label: 'Volume' }}
+          accessibility={{ label: translate('Volume') }}
           onChange={(next) => {
             settings.patch({ volume: Math.round(next * 100) / 100, muted: false });
           }}
         />,
-        value.muted ? 'Off' : `${Math.round(value.volume * 100)}%`,
+        value.muted ? translate('Off') : `${Math.round(value.volume * 100)}%`,
       )}
       {row(
-        '60 fps',
+        translate('60 fps'),
         <CheckBox
           displayStyle="switch"
           value={value.fastFrames}
-          accessibility={{ label: '60 fps' }}
+          accessibility={{ label: translate('60 fps') }}
           onChange={(fastFrames) => settings.patch({ fastFrames })}
         />,
       )}
       {row(
-        'Exposure',
+        translate('Exposure'),
         <Slider
           min={-2}
           max={2}
           steps={40}
           value={value.exposure}
           showValue={false}
-          accessibility={{ label: 'Exposure in stops' }}
+          accessibility={{ label: translate('Exposure in stops') }}
           onChange={(next) => settings.patch({ exposure: Math.round(next * 10) / 10 })}
         />,
-        `${value.exposure} EV`,
+        translate('{0} EV', value.exposure),
       )}
       {row(
-        'Curved lens',
-        <CheckBox displayStyle="switch" value={value.barrel} accessibility={{ label: 'Barrel distortion' }}
+        translate('Curved lens'),
+        <CheckBox displayStyle="switch" value={value.barrel} accessibility={{ label: translate('Barrel distortion') }}
           onChange={(barrel) => settings.patch({ barrel })} />,
       )}
       {'gpu' in navigator && window.matchMedia('(dynamic-range: high)').matches && row(
-        'Extended HDR',
-        <CheckBox displayStyle="switch" value={value.hdr} accessibility={{ label: 'Extended HDR output' }}
+        translate('Extended HDR'),
+        <CheckBox displayStyle="switch" value={value.hdr} accessibility={{ label: translate('Extended HDR output') }}
           onChange={(hdr) => settings.patch({ hdr })} />,
       )}
       {row(
-        'Graphics',
+        translate('Graphics'),
         <Select
-          label="Graphics"
+          label={translate('Graphics')}
           options={QUALITY_OPTIONS}
           value={value.quality}
           onChange={(next) => {
@@ -144,33 +146,34 @@ export function PauseMenu({
   onResume: () => void;
   onLeave: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useHudLook();
   const [showSettings, setShowSettings] = useState(false);
   return (
     <div style={{ ...centered, pointerEvents: 'auto', backgroundColor: 'rgba(6, 8, 14, 0.35)', padding: 16, boxSizing: 'border-box' }}>
-      <div role="dialog" aria-label="Match menu" style={{ ...look.panel, width: 460, maxHeight: '100%', overflowY: 'auto', gap: 12 }}>
-        <span style={{ fontFamily: HUD_HEAD, fontSize: 20, color: look.palette.link }}>Saltworks, Free Run</span>
+      <div role="dialog" aria-label={translate('Match menu')} style={{ ...look.panel, width: 460, maxHeight: '100%', overflowY: 'auto', gap: 12 }}>
+        <span style={{ fontFamily: HUD_HEAD, fontSize: 20, color: look.palette.link }}>{translate('Saltworks, Free Run')}</span>
         {showSettings ? (
           <Settings settings={settings} compact={compact} />
         ) : (
           <span style={{ fontFamily: HUD_FONT, fontSize: 14, lineHeight: '20px', color: look.palette.sub }}>
-            {compact ? 'The match keeps going while this menu is open.' : 'The match keeps going while this menu is open. Click Resume to grab the mouse again.'}
+            {compact ? translate('The match keeps going while this menu is open.') : translate('The match keeps going while this menu is open. Click Resume to grab the mouse again.')}
           </span>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Button size="md" variant="ghost" color="secondary" pill label="Leave" accessibility={{ label: 'Leave Sunset City' }} onPress={onLeave} />
+          <Button size="md" variant="ghost" color="secondary" pill label={translate('Leave')} accessibility={{ label: translate('Leave Sunset City') }} onPress={onLeave} />
           <div style={{ flex: 1 }} />
           <Button
             size="md"
             variant="outline"
             color="secondary"
             pill
-            label={showSettings ? 'Hide settings' : 'Settings'}
+            label={showSettings ? translate('Hide settings') : translate('Settings')}
             onPress={() => {
               setShowSettings((open) => !open);
             }}
           />
-          <Button size="md" variant="primary" pill label="Resume" onPress={onResume} />
+          <Button size="md" variant="primary" pill label={translate('Resume')} onPress={onResume} />
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -13,8 +14,8 @@ import { roleIn, type BackgammonController } from './useBackgammon';
 const TOP_BAND = 64;
 const VARIANT_KEY = 'backgammon.variant';
 const VARIANT_HINTS: Record<Variant, string> = {
-  short: 'Short: the classic game with hitting and the doubling cube',
-  long: 'Long: everyone starts on one point, no hitting, no cube',
+  get short() { return translate('Short: the classic game with hitting and the doubling cube'); },
+  get long() { return translate('Long: everyone starts on one point, no hitting, no cube'); },
 };
 
 const choices: { ml: number; level: BotLevel; side: Side } = { ml: 3, level: 2, side: 'a' };
@@ -23,7 +24,7 @@ function heroHeight(narrow: boolean): number {
   return narrow ? 160 : 220;
 }
 
-const matchOptions = MATCHES.map((value) => ({ value, label: value === 0 ? 'Money' : value === 1 ? '1 pt' : `${value} pts` }));
+const matchOptions = MATCHES.map((value) => ({ value, label: value === 0 ? translate('Money') : value === 1 ? translate('1 pt') : translate('{0} pts', value) }));
 const variantOptions = VARIANTS.map((value) => ({ value, label: variantName(value) }));
 
 function loadVariant(): Variant {
@@ -43,13 +44,14 @@ function VariantRow({
   disabled?: boolean;
   onChange: (next: Variant) => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>Game</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>{translate('Game')}</span>
         <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-          <Segmented label="Game" value={value} disabled={disabled} options={variantOptions} onChange={onChange} />
+          <Segmented label={translate('Game')} value={value} disabled={disabled} options={variantOptions} onChange={onChange} />
         </div>
       </div>
       <span style={{ fontFamily: fontName.sans, fontSize: 13, lineHeight: '18px', color: look.sub }}>{VARIANT_HINTS[value]}</span>
@@ -58,12 +60,13 @@ function VariantRow({
 }
 
 export function LobbySkeleton({ narrow }: { narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const block = (height: number, radius = 18): React.ReactElement => (
     <div className="pg-skeleton" style={{ height, borderRadius: radius, backgroundColor: look.panel, flex: 'none' }} />
   );
   return (
-    <div role="status" aria-label="Loading Backgammon" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+    <div role="status" aria-label={translate('Loading Backgammon')} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
       <div
         style={{
           maxWidth: 760,
@@ -102,6 +105,7 @@ function SeatCard({
   onSit: () => void;
   onLeave: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const record = game ? game[side] : null;
   const mine = record?.sid === me.id;
@@ -110,7 +114,7 @@ function SeatCard({
   return (
     <div
       role="group"
-      aria-label={`${sideName(side)} seat`}
+      aria-label={translate('{0} seat', sideName(side))}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -140,12 +144,12 @@ function SeatCard({
                 textOverflow: 'ellipsis',
               }}
             >
-              {mine ? `${record.name} (you)` : record.name}
+              {mine ? translate('{0} (you)', record.name) : record.name}
             </span>
           </>
         ) : (
           <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>
-            {seatedElsewhere ? 'Waiting for a player' : 'Free seat'}
+            {seatedElsewhere ? translate('Waiting for a player') : translate('Free seat')}
           </span>
         )}
       </div>
@@ -156,12 +160,12 @@ function SeatCard({
             variant="outline"
             color="secondary"
             pill
-            label="Leave seat"
-            accessibility={{ label: `Leave the ${sideName(side)} seat` }}
+            label={translate('Leave seat')}
+            accessibility={{ label: translate('Leave the {0} seat', sideName(side)) }}
             onPress={onLeave}
           />
         ) : !record && !seatedElsewhere ? (
-          <Button size="md" variant="primary" pill label="Sit here" accessibility={{ label: `Sit at ${sideName(side)}` }} onPress={onSit} />
+          <Button size="md" variant="primary" pill label={translate('Sit here')} accessibility={{ label: translate('Sit at {0}', sideName(side)) }} onPress={onSit} />
         ) : null}
       </div>
     </div>
@@ -169,6 +173,7 @@ function SeatCard({
 }
 
 function LiveRow({ game, onWatch }: { game: Game; onWatch: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [a, b] = scoreAfter(game);
   return (
@@ -208,20 +213,20 @@ function LiveRow({ game, onWatch }: { game: Game; onWatch: () => void }): React.
             textOverflow: 'ellipsis',
           }}
         >
-          {playerName(game, 'a')} vs {playerName(game, 'b')}
+          {playerName(game, 'a')} {translate('vs')} {playerName(game, 'b')}
         </span>
         <span
           style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}
-        >{`${gameLabel(game.variant, game.ml)} · ${a}-${b} · ${game.logs.length} ${game.logs.length === 1 ? 'turn' : 'turns'}`}</span>
+        >{`${gameLabel(game.variant, game.ml)} · ${a}-${b} · ${game.logs.length} ${game.logs.length === 1 ? translate('turn') : translate('turns')}`}</span>
       </div>
-      <Pill text="Live" tone="live" />
+      <Pill text={translate('Live')} tone="live" />
       <Button
         size="sm"
         variant="outline"
         color="secondary"
         pill
-        label="Watch"
-        accessibility={{ label: `Watch ${playerName(game, 'a')} and ${playerName(game, 'b')}` }}
+        label={translate('Watch')}
+        accessibility={{ label: translate('Watch {0} and {1}', playerName(game, 'a'), playerName(game, 'b')) }}
         onPress={onWatch}
       />
     </div>
@@ -239,6 +244,7 @@ export function Lobby({
   width: number;
   onOpenGame: (gid: string) => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [heroLoaded, setHeroLoaded] = useState(false);
   const [ml, setMl] = useState(choices.ml);
@@ -255,11 +261,11 @@ export function Lobby({
   const shownVariant = table ? table.variant : variant;
   const hint = seated
     ? others === 0
-      ? 'Waiting for someone to take the other seat. Invite a friend to the call.'
-      : 'Waiting for someone to take the other seat.'
+      ? translate('Waiting for someone to take the other seat. Invite a friend to the call.')
+      : translate('Waiting for someone to take the other seat.')
     : table
-      ? `${table.creator.name} is waiting for an opponent. ${gameLabel(shownVariant, shownMl)}.`
-      : 'Pick a color. The game starts when both seats are taken.';
+      ? translate('{0} is waiting for an opponent. {1}.', table.creator.name, gameLabel(shownVariant, shownMl))
+      : translate('Pick a color. The game starts when both seats are taken.');
   const pickMl = (next: number): void => {
     choices.ml = next;
     setMl(next);
@@ -347,12 +353,12 @@ export function Lobby({
                 maxWidth: 420,
               }}
             >
-              Race your fifteen checkers home and bear them off first. Hit, block and double to win bigger.
+              {translate('Race your fifteen checkers home and bear them off first. Hit, block and double to win bigger.')}
             </span>
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>Play a friend</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{translate('Play a friend')}</span>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {(['a', 'b'] as const).map((value) => (
               <SeatCard
@@ -373,9 +379,9 @@ export function Lobby({
           </div>
           <VariantRow value={shownVariant} disabled={table !== null} onChange={pickVariant} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>Match</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>{translate('Match')}</span>
             <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-              <Segmented label="Match length" value={shownMl} disabled={table !== null} options={matchOptions} onChange={pickMl} />
+              <Segmented label={translate('Match length')} value={shownMl} disabled={table !== null} options={matchOptions} onChange={pickMl} />
             </div>
           </div>
           <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, lineHeight: '20px' }}>{hint}</span>
@@ -383,9 +389,9 @@ export function Lobby({
         <div
           style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 18, border: `1px solid ${look.border}` }}
         >
-          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>Play the computer</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{translate('Play the computer')}</span>
           <Segmented
-            label="Computer level"
+            label={translate('Computer level')}
             value={level}
             options={BOT_LEVELS.map((item) => ({ value: item.level, label: item.name }))}
             onChange={(next) => {
@@ -397,10 +403,10 @@ export function Lobby({
             {BOT_LEVELS.find((item) => item.level === level)?.[variant === 'long' ? 'long' : 'detail']}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>I play</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>{translate('I play')}</span>
             <div style={{ flex: '1 1 200px', minWidth: 0 }}>
               <Segmented
-                label="Your color"
+                label={translate('Your color')}
                 value={side}
                 options={sideOptions}
                 onChange={(next) => {
@@ -412,9 +418,9 @@ export function Lobby({
           </div>
           <VariantRow value={variant} onChange={pickVariant} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>Match</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none', minWidth: 48 }}>{translate('Match')}</span>
             <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-              <Segmented label="Match length against the computer" value={ml} options={matchOptions} onChange={pickMl} />
+              <Segmented label={translate('Match length against the computer')} value={ml} options={matchOptions} onChange={pickMl} />
             </div>
           </div>
           <Button
@@ -422,9 +428,9 @@ export function Lobby({
             variant="primary"
             pill
             block
-            label="Play"
+            label={translate('Play')}
             disabled={seated}
-            accessibility={{ label: 'Play the computer' }}
+            accessibility={{ label: translate('Play the computer') }}
             onPress={() => {
               onOpenGame(controller.playBot(level, side, ml, variant));
             }}
@@ -432,7 +438,7 @@ export function Lobby({
         </div>
         {live.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text, marginBottom: 4 }}>Live now</span>
+            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text, marginBottom: 4 }}>{translate('Live now')}</span>
             {live.map((game) => (
               <LiveRow
                 key={game.gid}

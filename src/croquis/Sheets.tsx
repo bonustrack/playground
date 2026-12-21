@@ -1,3 +1,4 @@
+import { useText } from './language';
 import { themes } from './themes';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -15,40 +16,27 @@ function Heading({ children }: { children: React.ReactNode }): React.ReactElemen
 }
 
 export function RulesSheet({ onClose }: { onClose: () => void }): React.ReactElement {
+  const translate = useText();
   const look = useLook();
   return (
-    <Sheet title="How to play Croquis" onClose={onClose} wide>
+    <Sheet title={translate('How to play Croquis')} onClose={onClose} wide>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Heading>Free for all</Heading>
-        <Paragraph>
-          A correct guess starts at 300 points and drops toward 50 as the clock runs down. The drawer earns 60 points per solver. Both
-          scores use the word multiplier: Easy ×1, Medium ×1.25, Hard ×1.5 or Very hard ×2. Scores round to the nearest 5. Halfway through a
-          Hard word, a correct guess earns 265 points and the drawer earns 90.
-        </Paragraph>
+        <Heading>{translate('Free for all')}</Heading>
+        <Paragraph>{translate('rulesScoring')}</Paragraph>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Heading>Teams</Heading>
-        <Paragraph>
-          Red and Blue take turns. A category square is rolled, one teammate draws and only their team guesses. Each word found is a point.
-        </Paragraph>
+        <Heading>{translate('Teams')}</Heading>
+        <Paragraph>{translate('rulesTeams')}</Paragraph>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {(['object', 'action', 'place', 'person', 'all'] as const).map((square) => (
             <SquareChip key={square} square={square} size="sm" />
           ))}
         </div>
-        <Paragraph>
-          On Everyone plays, one drawer per team draws the same word at the same time. The first team to find it wins {ALL_PLAY_POINTS}{' '}
-          points.
-        </Paragraph>
+        <Paragraph>{translate('rulesRace', ALL_PLAY_POINTS)}</Paragraph>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <Heading>Guessing</Heading>
-        <Paragraph>
-          Accents are optional: “ecrire” counts for “écrire” and “coeur” for “cœur”. Capitals, plurals and words like “the” or “le” don’t
-          matter, and a word or two around the answer is fine, like “castle please”. If you’re one or two letters off, or your guess holds
-          the answer among too many other words, only you see “close!”. Correct guesses stay hidden from the others, and once you found it
-          you can chat with the other players who did, without spoiling it.
-        </Paragraph>
+        <Heading>{translate('Guessing')}</Heading>
+        <Paragraph>{translate('rulesGuess')}</Paragraph>
       </div>
       <div
         style={{
@@ -60,12 +48,8 @@ export function RulesSheet({ onClose }: { onClose: () => void }): React.ReactEle
           backgroundColor: withAlpha(look.text, 0.04),
         }}
       >
-        <Heading>Who knows the word</Heading>
-        <Paragraph>
-          The drawer’s browser judges guesses and shares a fingerprint before drawing. At the reveal, everyone can check that the word
-          matches. If the drawer leaves, the other browsers can pool their pieces to recover the word. This is a casual game: the public
-          word list, theme, difficulty and blanks may narrow it down to a single answer.
-        </Paragraph>
+        <Heading>{translate('Who knows the word')}</Heading>
+        <Paragraph>{translate('rulesPrivacy')}</Paragraph>
       </div>
     </Sheet>
   );
@@ -82,16 +66,17 @@ export function SettingsSheet({
   onClose: () => void;
   playing?: boolean;
 }): React.ReactElement {
+  const translate = useText();
   return (
-    <Sheet title="Game settings" onClose={onClose}>
-      {playing ? <Paragraph>Changes apply to everyone on the next turn. Change mode after the game.</Paragraph> : null}
-      <Field label="Mode">
+    <Sheet title={translate('Game settings')} onClose={onClose}>
+      {playing ? <Paragraph>{translate('Changes apply to everyone on the next turn. Change mode after the game.')}</Paragraph> : null}
+      <Field label={translate('Mode')}>
         <Segmented
           disabled={playing}
-          label="Mode"
+          label={translate('Mode')}
           options={[
-            { value: 'ffa', label: 'Free for all' },
-            { value: 'teams', label: 'Teams' },
+            { value: 'ffa', label: translate('Free for all') },
+            { value: 'teams', label: translate('Teams') },
           ]}
           value={settings.mode}
           onChange={(value) => {
@@ -99,12 +84,12 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Words">
+      <Field label={translate('Words')}>
         <Segmented
-          label="Words"
+          label={translate('Words')}
           options={[
-            { value: 'fr', label: 'French' },
-            { value: 'en', label: 'English' },
+            { value: 'fr', label: translate('French') },
+            { value: 'en', label: translate('English') },
           ]}
           value={settings.lang ?? browserLang()}
           onChange={(value) => {
@@ -112,17 +97,17 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Theme" hint="Classic mixes all themes with everyday words.">
+      <Field label={translate('Theme')} hint={translate('Classic mixes all themes with everyday words.')}>
         <Segmented
-          label="Theme"
-          options={themes.map((value) => ({ value, label: value }))}
+          label={translate('Theme')}
+          options={themes.map((value) => ({ value, label: translate(value) }))}
           value={settings.theme}
           onChange={(value) => onSetting('theme', value)}
         />
       </Field>
-      <Field label="Time to draw">
+      <Field label={translate('Time to draw')}>
         <Segmented
-          label="Time to draw"
+          label={translate('Time to draw')}
           options={TIME_CHOICES.map((value) => ({ value, label: `${value} s` }))}
           value={settings.time}
           onChange={(value) => {
@@ -131,9 +116,9 @@ export function SettingsSheet({
         />
       </Field>
       {settings.mode === 'ffa' ? (
-        <Field label="Rounds" hint="Everyone draws once per round.">
+        <Field label={translate('Rounds')} hint={translate('Everyone draws once per round.')}>
           <Segmented
-            label="Rounds"
+            label={translate('Rounds')}
             options={ROUND_CHOICES.map((value) => ({ value, label: String(value) }))}
             value={settings.rounds}
             onChange={(value) => {
@@ -142,9 +127,9 @@ export function SettingsSheet({
           />
         </Field>
       ) : (
-        <Field label="Turns per team">
+        <Field label={translate('Turns per team')}>
           <Segmented
-            label="Turns per team"
+            label={translate('Turns per team')}
             options={TURN_CHOICES.map((value) => ({ value, label: String(value) }))}
             value={settings.turns}
             onChange={(value) => {
@@ -153,12 +138,12 @@ export function SettingsSheet({
           />
         </Field>
       )}
-      <Field label="Letter hints" hint="Reveal a few letters as time runs out.">
+      <Field label={translate('Letter hints')} hint={translate('Reveal a few letters as time runs out.')}>
         <Segmented
-          label="Letter hints"
+          label={translate('Letter hints')}
           options={[
-            { value: true, label: 'On' },
-            { value: false, label: 'Off' },
+            { value: true, label: translate('On') },
+            { value: false, label: translate('Off') },
           ]}
           value={settings.hints}
           onChange={(value) => {

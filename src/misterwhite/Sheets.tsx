@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -18,7 +19,7 @@ import {
 import { Field, FaceThumb, RoleChip, Segmented, Sheet, useLook } from './parts';
 
 function seconds(value: number): string {
-  return value < 60 ? `${value} s` : `${value / 60} min`;
+  return value < 60 ? `${value} s` : translate('{0} min', value / 60);
 }
 
 export function SettingsSheet({
@@ -36,6 +37,7 @@ export function SettingsSheet({
   onResetScores: () => void;
   onClose: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [confirmReset, setConfirmReset] = useState(false);
   const count = Math.max(MIN_PLAYERS, players);
@@ -44,7 +46,7 @@ export function SettingsSheet({
   const counts = resolveCounts(count, settings);
   const chosen: readonly Category[] = settings.cats.length > 0 ? settings.cats : CATEGORIES;
   const amounts = (role: 'uc' | 'mw'): { value: number; label: string }[] => [
-    { value: -1, label: `Auto (${auto[role]})` },
+    { value: -1, label: translate('Auto ({0})', auto[role]) },
     ...Array.from({ length: limit + 1 }, (_, value) => ({ value, label: String(value) })),
   ];
   const toggleCategory = (category: Category): void => {
@@ -53,16 +55,16 @@ export function SettingsSheet({
     onSetting(SETTING_KEYS.cats, next.length === CATEGORIES.length ? null : CATEGORIES.filter((item) => next.includes(item)));
   };
   return (
-    <Sheet title="Game settings" onClose={onClose} wide>
+    <Sheet title={translate('Game settings')} onClose={onClose} wide>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {(['civ', 'uc', 'mw'] as const).map((role) =>
           counts[role] > 0 ? <RoleChip key={role} role={role} count={counts[role]} size="sm" /> : null,
         )}
-        <span style={{ alignSelf: 'center', fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>with {count} players</span>
+        <span style={{ alignSelf: 'center', fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>{translate('with')} {count} {translate('players')}</span>
       </div>
-      <Field label="Undercovers" hint="They get a similar word and don't know it.">
+      <Field label={translate('Undercovers')} hint={translate("They get a similar word and don't know it.")}>
         <Segmented
-          label="Undercovers"
+          label={translate('Undercovers')}
           options={amounts('uc')}
           value={settings.uc ?? -1}
           onChange={(value) => {
@@ -70,9 +72,9 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Mister Whites" hint="They get no word at all.">
+      <Field label={translate('Mister Whites')} hint={translate('They get no word at all.')}>
         <Segmented
-          label="Mister Whites"
+          label={translate('Mister Whites')}
           options={amounts('mw')}
           value={settings.mw ?? -1}
           onChange={(value) => {
@@ -80,12 +82,12 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Language of the words">
+      <Field label={translate('Language of the words')}>
         <Segmented
-          label="Language of the words"
+          label={translate('Language of the words')}
           options={[
-            { value: 'en', label: 'English' },
-            { value: 'fr', label: 'Français' },
+            { value: 'en', label: translate('English') },
+            { value: 'fr', label: translate('Français') },
           ]}
           value={settings.lang}
           onChange={(value) => {
@@ -93,13 +95,13 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Word pairs" hint="Tricky pairs are very close, like Muffin and Cupcake.">
+      <Field label={translate('Word pairs')} hint={translate('Tricky pairs are very close, like Muffin and Cupcake.')}>
         <Segmented
-          label="Word pairs"
+          label={translate('Word pairs')}
           options={[
-            { value: 'all', label: 'Mixed' },
-            { value: 'easy', label: 'Easy' },
-            { value: 'tricky', label: 'Tricky' },
+            { value: 'all', label: translate('Mixed') },
+            { value: 'easy', label: translate('Easy') },
+            { value: 'tricky', label: translate('Tricky') },
           ]}
           value={settings.level}
           onChange={(value) => {
@@ -107,8 +109,8 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Categories">
-        <div role="group" aria-label="Categories" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      <Field label={translate('Categories')}>
+        <div role="group" aria-label={translate('Categories')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {CATEGORIES.map((category) => {
             const on = chosen.includes(category);
             return (
@@ -138,9 +140,9 @@ export function SettingsSheet({
           })}
         </div>
       </Field>
-      <Field label="Time to give a clue">
+      <Field label={translate('Time to give a clue')}>
         <Segmented
-          label="Time to give a clue"
+          label={translate('Time to give a clue')}
           options={CLUE_CHOICES.map((value) => ({ value, label: seconds(value) }))}
           value={settings.clue}
           onChange={(value) => {
@@ -148,9 +150,9 @@ export function SettingsSheet({
           }}
         />
       </Field>
-      <Field label="Time to discuss">
+      <Field label={translate('Time to discuss')}>
         <Segmented
-          label="Time to discuss"
+          label={translate('Time to discuss')}
           options={TALK_CHOICES.map((value) => ({ value, label: seconds(value) }))}
           value={settings.talk}
           onChange={(value) => {
@@ -159,18 +161,18 @@ export function SettingsSheet({
         />
       </Field>
       <Field
-        label="The impostors win"
+        label={translate('The impostors win')}
         hint={
           settings.end === 'even'
-            ? 'As soon as civilians no longer outnumber them. Quicker games.'
-            : 'Only if they last until a single civilian is left. Longer games.'
+            ? translate('As soon as civilians no longer outnumber them. Quicker games.')
+            : translate('Only if they last until a single civilian is left. Longer games.')
         }
       >
         <Segmented
-          label="The impostors win"
+          label={translate('The impostors win')}
           options={[
-            { value: 'last', label: 'When one civilian is left' },
-            { value: 'even', label: 'When they match the civilians' },
+            { value: 'last', label: translate('When one civilian is left') },
+            { value: 'even', label: translate('When they match the civilians') },
           ]}
           value={settings.end}
           onChange={(value) => {
@@ -179,14 +181,14 @@ export function SettingsSheet({
         />
       </Field>
       {hasScores ? (
-        <Field label="Scoreboard">
+        <Field label={translate('Scoreboard')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <Button
               size="sm"
               variant="outline"
               color={confirmReset ? 'danger' : 'secondary'}
               pill
-              label={confirmReset ? 'Tap again to reset' : 'Reset the scoreboard'}
+              label={confirmReset ? translate('Tap again to reset') : translate('Reset the scoreboard')}
               onPress={() => {
                 if (!confirmReset) {
                   setConfirmReset(true);
@@ -217,17 +219,18 @@ const ROLES: { role: Role; text: string }[] = [
 ];
 
 export function RulesSheet({ settings, onClose }: { settings: Settings; onClose: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const body = { fontFamily: fontName.sans, fontSize: 16, lineHeight: 1.35, color: look.text } as const;
   return (
-    <Sheet title="How to play" onClose={onClose}>
+    <Sheet title={translate('How to play')} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {ROLES.map(({ role, text }) => (
           <div key={role} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <FaceThumb role={role} size={48} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.role[role] }}>
-                {role === 'civ' ? 'Civilians' : role === 'uc' ? 'Undercovers' : 'Mister White'}
+                {role === 'civ' ? translate('Civilians') : role === 'uc' ? translate('Undercovers') : 'Mister White'}
               </span>
               <span style={{ ...body, fontSize: 15, color: look.sub }}>{text}</span>
             </div>
@@ -237,20 +240,20 @@ export function RulesSheet({ settings, onClose }: { settings: Settings; onClose:
       <ol style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {STEPS.map((step) => (
           <li key={step} style={body}>
-            {step}
+            {translate(step ?? '')}
           </li>
         ))}
       </ol>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.text }}>Who wins</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 16, color: look.text }}>{translate('Who wins')}</span>
         <span style={body}>
-          Civilians win once every impostor is out.{' '}
+          {translate('Civilians win once every impostor is out.')}{' '}
           {settings.end === 'even'
-            ? 'The impostors win as soon as civilians no longer outnumber them.'
-            : 'The impostors win if they last until only one civilian is left.'}{' '}
-          Mister White also wins by guessing the civilians’ word when caught.
+            ? translate('The impostors win as soon as civilians no longer outnumber them.')
+            : translate('The impostors win if they last until only one civilian is left.')}{' '}
+          {translate('Mister White also wins by guessing the civilians’ word when caught.')}
         </span>
-        <span style={{ ...body, color: look.sub }}>Points: civilians 2 each, undercovers 10, Mister White 6.</span>
+        <span style={{ ...body, color: look.sub }}>{translate('Points: civilians 2 each, undercovers 10, Mister White 6.')}</span>
       </div>
     </Sheet>
   );

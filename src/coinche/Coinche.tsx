@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
 import { IconSettingsSliderThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsSliderThree';
@@ -105,6 +106,7 @@ function useSounds(t: CoincheTable): void {
 }
 
 export default function Coinche(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const t = useCoinche(props);
   const look = useLook();
   const [rootRef, size] = useSize();
@@ -145,7 +147,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
   if (!t.supported) {
     screen = (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 17, color: look.sub, maxWidth: 360 }}>La Coinche needs a secure connection to keep the hands secret. Open this call with an https link to play.</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 17, color: look.sub, maxWidth: 360 }}>{translate('La Coinche needs a secure connection to keep the hands secret. Open this call with an https link to play.')}</span>
       </div>
     );
   } else if (!t.ready || size.width === 0 || gameStarting) {
@@ -168,7 +170,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
         ) : null}
         {t.tampered ? (
           <div role="alert" style={{ position: 'absolute', left: '50%', top: TOP_BAND, transform: 'translateX(-50%)', padding: '6px 14px', borderRadius: 999, backgroundColor: look.danger, color: '#ffffff', fontFamily: fontName.head, fontSize: 14, zIndex: 50 }}>
-            A played card does not match its proof
+            {translate('A played card does not match its proof')}
           </div>
         ) : null}
       </>
@@ -214,16 +216,16 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
       {t.supported && t.ready ? (
         <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 35 }}>
           <RoundButton
-            label="How to play"
+            label={translate('How to play')}
             icon={IconQuestionmarkCircle}
             onPress={() => {
               setSheet('rules');
             }}
           />
-          <RoundButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
+          <RoundButton label={muted ? translate('Turn sounds on') : translate('Mute sounds')} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
           {!showTable ? (
             <RoundButton
-              label="Game settings"
+              label={translate('Game settings')}
               icon={IconSettingsSliderThree}
               onPress={() => {
                 setSheet('settings');
@@ -233,7 +235,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
           {inGame && (t.mySeat >= 0 || t.benched) ? (
             <div ref={menuRef} style={{ position: 'relative' }}>
               <RoundButton
-                label="Game menu"
+                label={translate('Game menu')}
                 icon={IconDotGrid1x3Horizontal}
                 active={sheet === 'menu'}
                 onPress={() => {
@@ -241,17 +243,17 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
                 }}
               />
               {sheet === 'menu' ? (
-                <div role="menu" aria-label="Game menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 230 }}>
+                <div role="menu" aria-label={translate('Game menu')} style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 230 }}>
                   <DropdownMenu style={FLAT_MENU}>
                     <DropdownMenuItem
-                      label="Score sheet"
+                      label={translate('Score sheet')}
                       onPress={() => {
                         setSheet('scores');
                       }}
                     />
                     {t.benched ? (
                       <DropdownMenuItem
-                        label="Take my seat back"
+                        label={translate('Take my seat back')}
                         onPress={() => {
                           t.backToSeat();
                           setSheet(null);
@@ -259,7 +261,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
                       />
                     ) : canLeave ? (
                       <DropdownMenuItem
-                        label="Leave the game, a bot plays for me"
+                        label={translate('Leave the game, a bot plays for me')}
                         onPress={() => {
                           t.leaveGame();
                           setSheet(null);
@@ -267,7 +269,7 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
                       />
                     ) : null}
                     <DropdownMenuItem
-                      label="End the game for everyone"
+                      label={translate('End the game for everyone')}
                       onPress={() => {
                         setSheet('end');
                       }}
@@ -307,19 +309,19 @@ export default function Coinche(props: ActivityProps): React.ReactElement {
       ) : null}
       {sheet === 'end' ? (
         <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(5,8,18,0.5)', padding: 16 }}>
-          <div role="dialog" aria-label="End the game" className="pr-rise" style={{ maxWidth: 360, padding: 20, borderRadius: 20, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>End the game for everyone?</span>
-            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Everyone goes back to the lobby and the scores of this game are lost.</span>
+          <div role="dialog" aria-label={translate('End the game')} className="pr-rise" style={{ maxWidth: 360, padding: 20, borderRadius: 20, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{translate('End the game for everyone?')}</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Everyone goes back to the lobby and the scores of this game are lost.')}</span>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <PillButton
-                label="Keep playing"
+                label={translate('Keep playing')}
                 tone="secondary"
                 onPress={() => {
                   setSheet(null);
                 }}
               />
               <PillButton
-                label="End the game"
+                label={translate('End the game')}
                 tone="danger"
                 onPress={() => {
                   t.endGame();

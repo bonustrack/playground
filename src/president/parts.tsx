@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconCrown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrown';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
@@ -138,6 +139,7 @@ export function PillButton({
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const palette = useKitPalette();
   useEffect(() => {
@@ -176,7 +178,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       >
         <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 12px 10px 20px', flex: 'none' }}>
           <span style={{ flex: 1, fontFamily: fontName.head, fontSize: 20, color: look.text }}>{title}</span>
-          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: 'Close' }} onPress={onClose}>
+          <Button size="sm" variant="ghost" color="secondary" uniform pill accessibility={{ label: translate('Close') }} onPress={onClose}>
             <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.sub} />
           </Button>
         </header>
@@ -269,6 +271,7 @@ export function SeatAvatar({
   size: AvatarSize;
   video?: boolean;
 }): React.ReactElement {
+  useLanguage();
   const dark = useKitScheme() === 'dark';
   const stream = video && person?.camOn === true && person.stream !== null && person.stream.getVideoTracks().length > 0 ? person.stream : null;
   return (
@@ -282,7 +285,7 @@ export function SeatAvatar({
           <Avatar address={avatar} name={name} color={color} size={size} />
         </div>
       )}
-      {stream ? <StreamVideo stream={stream} mirrored={person?.isMe === true} label={`${name} camera`} /> : null}
+      {stream ? <StreamVideo stream={stream} mirrored={person?.isMe === true} label={translate('{0} camera', name)} /> : null}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconPlaylist } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPlaylist';
 import { IconRadio } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconRadio';
@@ -40,6 +41,7 @@ export function VideoTile({
   onPlayNext,
   onResize,
 }: VideoTileProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { iframeRef, source, mutedToAutoplay, onIframeLoad } = useYouTubeSync(item, onPlayback, onPlayNext);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -76,24 +78,24 @@ export function VideoTile({
           style={{ height: '100%', backgroundColor: palette.bg, borderColor: palette.border, borderWidth: 1, borderRadius: 12 }}
         >
           <Glyph icon={IconYoutube} size={ICON_SIZE} color={palette.link} />
-          <Text text="Watch together" size="2xs" fontWeight="semibold" color="link" truncate style={{ flexShrink: 1 }} />
+          <Text text={translate('Watch together')} size="2xs" fontWeight="semibold" color="link" truncate style={{ flexShrink: 1 }} />
           <Row align="center" gap={4} weight={1} justify="end">
             {mutedToAutoplay ? (
               <>
                 <Glyph icon={IconVolumeOff} size={ICON_SIZE} color={palette.sub} />
-                <Text text="Muted, unmute in the player" size="3xs" color="secondary" truncate style={{ flexShrink: 1 }} />
+                <Text text={translate('Muted, unmute in the player')} size="3xs" color="secondary" truncate style={{ flexShrink: 1 }} />
               </>
             ) : null}
           </Row>
           <div onPointerDown={stopPointerDown} style={{ display: 'flex', alignItems: 'center' }}>
-            <HoverTip label={item.queue.length > 0 ? `Up next (${item.queue.length})` : 'Add a video to play next'}>
+            <HoverTip label={item.queue.length > 0 ? translate('Up next ({0})', item.queue.length) : translate('Add a video to play next')}>
               <Button
                 size="sm"
                 variant={queueOpen ? 'primary' : 'ghost'}
                 color={queueOpen ? undefined : 'secondary'}
                 uniform
                 pill
-                accessibility={{ label: 'Show what plays next' }}
+                accessibility={{ label: translate('Show what plays next') }}
                 onPress={() => {
                   setQueueOpen((open) => !open);
                 }}
@@ -102,14 +104,14 @@ export function VideoTile({
               </Button>
             </HoverTip>
             {item.queue.length > 0 ? (
-              <HoverTip label="Play the next video">
+              <HoverTip label={translate('Play the next video')}>
                 <Button
                   size="sm"
                   variant="ghost"
                   color="secondary"
                   uniform
                   pill
-                  accessibility={{ label: 'Play the next video' }}
+                  accessibility={{ label: translate('Play the next video') }}
                   onPress={() => {
                     onPlayNext(item.id, item.videoId);
                   }}
@@ -118,14 +120,14 @@ export function VideoTile({
                 </Button>
               </HoverTip>
             ) : null}
-            <HoverTip label={radioSized ? 'Back to video size' : 'Shrink to a small radio'}>
+            <HoverTip label={radioSized ? translate('Back to video size') : translate('Shrink to a small radio')}>
               <Button
                 size="sm"
                 variant="ghost"
                 color="secondary"
                 uniform
                 pill
-                accessibility={{ label: radioSized ? 'Back to video size' : 'Shrink to a small radio' }}
+                accessibility={{ label: radioSized ? translate('Back to video size') : translate('Shrink to a small radio') }}
                 onPress={() => {
                   const width = radioSized ? VIDEO_WIDTH : RADIO_VIDEO_WIDTH;
                   onResize(item.id, { width, height: Math.round((width * VIDEO_HEIGHT) / VIDEO_WIDTH) });
@@ -134,14 +136,14 @@ export function VideoTile({
                 <Glyph icon={IconRadio} size={ICON_SIZE} color={palette.link} />
               </Button>
             </HoverTip>
-            <HoverTip label="Remove video">
+            <HoverTip label={translate('Remove video')}>
               <Button
                 size="sm"
                 variant="ghost"
                 color="secondary"
                 uniform
                 pill
-                accessibility={{ label: 'Remove video' }}
+                accessibility={{ label: translate('Remove video') }}
                 onPress={() => {
                   onRemove(item.id);
                 }}
@@ -172,8 +174,8 @@ export function VideoTile({
               cursor: 'default',
             }}
           >
-            <Text text="Up next" size="2xs" fontWeight="semibold" color="link" />
-            {item.queue.length === 0 ? <Text text="Nothing queued. Anyone can add a video." size="3xs" color="secondary" /> : null}
+            <Text text={translate('Up next')} size="2xs" fontWeight="semibold" color="link" />
+            {item.queue.length === 0 ? <Text text={translate('Nothing queued. Anyone can add a video.')} size="3xs" color="secondary" /> : null}
             {item.queue.map((videoId, index) => (
               <Row key={`${index}-${videoId}`} align="center" gap={8}>
                 <img
@@ -185,7 +187,7 @@ export function VideoTile({
                   style={{ flex: 'none', borderRadius: 4, objectFit: 'cover', backgroundColor: palette.border }}
                 />
                 <Text
-                  text={`${index + 1}. youtu.be/${videoId}`}
+                  text={translate('{0}. youtu.be/{1}', index + 1, videoId)}
                   size="3xs"
                   color="secondary"
                   truncate
@@ -197,7 +199,7 @@ export function VideoTile({
                   color="secondary"
                   uniform
                   pill
-                  accessibility={{ label: `Remove video ${index + 1} from the queue` }}
+                  accessibility={{ label: translate('Remove video {0} from the queue', index + 1) }}
                   onPress={() => {
                     onUnqueueVideo(item.id, index);
                   }}
@@ -213,13 +215,13 @@ export function VideoTile({
                 setQueueLinkRejected(false);
               }}
               onSubmit={submitQueueLink}
-              placeholder="Paste a YouTube link"
+              placeholder={translate('Paste a YouTube link')}
               size="sm"
-              accessibility={{ label: 'YouTube link to play next' }}
+              accessibility={{ label: translate('YouTube link to play next') }}
             />
-            {queueLinkRejected ? <Text text="That is not a link to a YouTube video." size="3xs" color="danger" /> : null}
+            {queueLinkRejected ? <Text text={translate('That is not a link to a YouTube video.')} size="3xs" color="danger" /> : null}
             <Row justify="end">
-              <Button size="sm" variant="primary" label="Add to queue" disabled={!queueLink.trim()} onPress={submitQueueLink} />
+              <Button size="sm" variant="primary" label={translate('Add to queue')} disabled={!queueLink.trim()} onPress={submitQueueLink} />
             </Row>
           </div>
         ) : null}
@@ -227,7 +229,7 @@ export function VideoTile({
 
       <iframe
         ref={iframeRef}
-        title="YouTube video"
+        title={translate('YouTube video')}
         src={source}
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
         allowFullScreen

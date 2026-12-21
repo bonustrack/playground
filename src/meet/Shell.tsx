@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconCallCancel } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCallCancel';
 import { IconCrossMedium } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossMedium';
@@ -19,8 +20,9 @@ import { downloadTranscript } from './Transcript';
 const CLOSE_TARGET = 44;
 
 export function ActivityHeader({ name, onClose, extra }: { name: string; onClose: () => void; extra?: React.ReactNode }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
-  const label = `Close ${name}`;
+  const label = translate('Close {0}', name);
   const edge = 16 - (CLOSE_TARGET - ACTIVITY_CLOSE_SIZE) / 2;
   return (
     <>
@@ -97,8 +99,8 @@ const STACK_LIMIT = 4;
 
 export function listNames(people: readonly LobbyPerson[]): string {
   const names = people.map((person) => person.name);
-  if (names.length > 3) return `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`;
-  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
+  if (names.length > 3) return translate('{0} and {1} others', names.slice(0, 2).join(', '), names.length - 2);
+  return names.length < 2 ? (names[0] ?? '') : translate('{0} and {1}', names.slice(0, -1).join(', '), names.at(-1) ?? '');
 }
 
 export function AvatarStack({ people, size }: { people: readonly LobbyPerson[]; size: 24 | 32 }): React.ReactElement {
@@ -152,23 +154,24 @@ function SkeletonSection({ title, count, main = false }: { title: string; count:
 }
 
 export function TilesLoading({ panel = false }: { panel?: boolean }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
-    <div role="status" aria-label="Loading visual effects" style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4, paddingRight: 4 }}>
+    <div role="status" aria-label={translate('Loading visual effects')} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4, paddingRight: 4 }}>
       <PickerBar task={PICKER_TASK} />
       {panel ? (
         <div style={{ paddingBottom: 10, marginBottom: -8 }}>
           <div className="pg-skeleton" style={{ width: '100%', maxHeight: '34vh', aspectRatio: '16 / 9', borderRadius: 16, backgroundColor: palette.inputBg }} />
         </div>
       ) : null}
-      <SkeletonSection title="Background" count={BACKGROUNDS.length} main />
-      <SkeletonSection title="Fun places" count={FUN_BACKGROUNDS.length} />
+      <SkeletonSection title={translate('Background')} count={BACKGROUNDS.length} main />
+      <SkeletonSection title={translate('Fun places')} count={FUN_BACKGROUNDS.length} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ minHeight: 32, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>Filters</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, lineHeight: '24px', color: palette.link }}>{translate('Filters')}</span>
           <div className="pg-skeleton" style={{ width: 136, height: 32, borderRadius: 999, backgroundColor: palette.border }} />
         </div>
-        {LOOKS.length > 0 ? <SkeletonSection title="Looks" count={LOOKS.length} /> : null}
+        {LOOKS.length > 0 ? <SkeletonSection title={translate('Looks')} count={LOOKS.length} /> : null}
         {FILTER_SLOTS.map((slot) => (
           <SkeletonSection key={slot.id} title={slot.label} count={FILTERS.filter((option) => option.slot === slot.id).length} />
         ))}
@@ -178,6 +181,7 @@ export function TilesLoading({ panel = false }: { panel?: boolean }): React.Reac
 }
 
 export function AudioBlockedPill({ onPress }: { onPress: () => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <div style={{ position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 45 }}>
@@ -186,7 +190,7 @@ export function AudioBlockedPill({ onPress }: { onPress: () => void }): React.Re
         variant="primary"
         pill
         iconStart={<Glyph icon={IconVolumeFull} size={ICON_SIZE} color={palette.bg} />}
-        label="Click to hear everyone"
+        label={translate('Click to hear everyone')}
         onPress={onPress}
       />
     </div>
@@ -225,9 +229,10 @@ export interface LeftScreenProps {
 }
 
 export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScreenProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
-  const stayed = minutes < 1 ? 'less than a minute' : minutes === 1 ? '1 minute' : `${minutes} minutes`;
+  const stayed = minutes < 1 ? translate('less than a minute') : minutes === 1 ? translate('1 minute') : translate('{0} minutes', minutes);
   return (
     <div
       style={{
@@ -271,13 +276,13 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
         >
           <Glyph icon={IconCallCancel} size={ICON_SIZE} color="#ffffff" />
         </div>
-        <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>You left the room</span>
+        <span style={{ fontFamily: fontName.head, fontSize: 24, lineHeight: '30px', color: palette.link }}>{translate('You left the room')}</span>
         <span style={{ fontFamily: fontName.sans, fontSize: 15, lineHeight: '22px', color: palette.sub }}>
-          {`You were in the call for ${stayed}. Your camera and microphone are off.`}
+          {translate('You were in the call for {0}. Your camera and microphone are off.', stayed)}
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 12 }}>
-          <Button size="md" variant="primary" pill label="Rejoin" onPress={onRejoin} />
-          <Button size="md" variant="outline" color="secondary" pill label="Start a new room" onPress={onNewRoom} />
+          <Button size="md" variant="primary" pill label={translate('Rejoin')} onPress={onRejoin} />
+          <Button size="md" variant="outline" color="secondary" pill label={translate('Start a new room')} onPress={onNewRoom} />
         </div>
         {transcript ? (
           <div
@@ -293,7 +298,7 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
             }}
           >
             <span style={{ fontFamily: fontName.sans, fontSize: 15, color: palette.sub }}>
-              {`The transcript has ${transcript.lines.length} ${transcript.lines.length === 1 ? 'line' : 'lines'}.`}
+              {translate('The transcript has {0} {1}.', transcript.lines.length, transcript.lines.length === 1 ? translate('line') : translate('lines'))}
             </span>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
               <Button
@@ -302,7 +307,7 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
                 color="secondary"
                 pill
                 iconStart={<Glyph icon={IconArrowDown} size={ICON_SIZE} color={palette.link} />}
-                label="Download the transcript"
+                label={translate('Download the transcript')}
                 onPress={() => {
                   downloadTranscript(transcript.lines, true);
                 }}
@@ -312,8 +317,8 @@ export function LeftScreen({ minutes, transcript, onRejoin, onNewRoom }: LeftScr
                 variant="ghost"
                 color="secondary"
                 pill
-                label="As text"
-                accessibility={{ label: 'Download the transcript as text' }}
+                label={translate('As text')}
+                accessibility={{ label: translate('Download the transcript as text') }}
                 onPress={() => {
                   downloadTranscript(transcript.lines, false);
                 }}

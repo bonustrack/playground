@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useEffect, useRef, useState } from 'react';
 
@@ -54,9 +55,9 @@ function drawIcon(count: number, fresh: boolean): string | null {
 function joinedTitle(names: readonly string[]): string {
   const [first, second] = names;
   if (!first) return TITLE;
-  if (names.length === 1) return `${first} joined · ${TITLE}`;
-  if (names.length === 2 && second) return `${first} and ${second} joined · ${TITLE}`;
-  return `${first} and ${names.length - 1} others joined · ${TITLE}`;
+  if (names.length === 1) return translate('{0} joined · {1}', first, TITLE);
+  if (names.length === 2 && second) return translate('{0} and {1} joined · {2}', first, second, TITLE);
+  return translate('{0} and {1} others joined · {2}', first, names.length - 1, TITLE);
 }
 
 export function useTabBadge({ people, inCall, active }: TabBadgeOptions): void {

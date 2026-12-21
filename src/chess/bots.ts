@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { Chess } from 'chess.js';
 import type { Engine, EngineLine } from './engine';
 
@@ -9,14 +10,14 @@ export interface BotLevel {
 }
 
 export const BOT_LEVELS: readonly BotLevel[] = [
-  { level: 1, name: 'Rookie', elo: 400, detail: 'Just learned how the pieces move' },
-  { level: 2, name: 'Beginner', elo: 700, detail: 'Knows the basics, misses a lot' },
-  { level: 3, name: 'Casual', elo: 1000, detail: 'Plays for fun on weekends' },
-  { level: 4, name: 'Club', elo: 1350, detail: 'A solid club player' },
-  { level: 5, name: 'Strong club', elo: 1650, detail: 'Sees most tactics' },
-  { level: 6, name: 'Expert', elo: 1950, detail: 'Punishes every mistake' },
-  { level: 7, name: 'Master', elo: 2300, detail: 'Master strength' },
-  { level: 8, name: 'Stockfish', elo: 3000, detail: 'Full strength, good luck' },
+  { level: 1, get name() { return translate('Rookie'); }, elo: 400, get detail() { return translate('Just learned how the pieces move'); } },
+  { level: 2, get name() { return translate('Beginner'); }, elo: 700, get detail() { return translate('Knows the basics, misses a lot'); } },
+  { level: 3, get name() { return translate('Casual'); }, elo: 1000, get detail() { return translate('Plays for fun on weekends'); } },
+  { level: 4, get name() { return translate('Club'); }, elo: 1350, detail: 'A solid club player' },
+  { level: 5, get name() { return translate('Strong club'); }, elo: 1650, get detail() { return translate('Sees most tactics'); } },
+  { level: 6, get name() { return translate('Expert'); }, elo: 1950, get detail() { return translate('Punishes every mistake'); } },
+  { level: 7, get name() { return translate('Master'); }, elo: 2300, get detail() { return translate('Master strength'); } },
+  { level: 8, get name() { return translate('Stockfish'); }, elo: 3000, get detail() { return translate('Full strength, good luck'); } },
 ];
 
 export function botLevel(level: number): BotLevel {

@@ -1,3 +1,4 @@
+import { translate } from '../language';
 export const DECK = 52;
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
@@ -43,14 +44,14 @@ const PLURALS = ['threes', 'fours', 'fives', 'sixes', 'sevens', 'eights', 'nines
 export const valueOf = (card: number): number => ((card % 13) + 12) % 13;
 export const strength = (value: number, rev: boolean): number => (rev ? TOP - value : value);
 export const valueLabel = (value: number): string => LABELS[value] ?? '?';
-export const valueName = (value: number): string => NAMES[value] ?? '';
-export const valuePlural = (value: number): string => PLURALS[value] ?? '';
+export const valueName = (value: number): string => translate(NAMES[value] ?? '');
+export const valuePlural = (value: number): string => translate(PLURALS[value] ?? '');
 
 export function comboName(value: number, count: number): string {
-  if (count === 1) return `${/^[aeiou]/.test(valueName(value)) ? 'an' : 'a'} ${valueName(value)}`;
-  if (count === 2) return `two ${valuePlural(value)}`;
-  if (count === 3) return `three ${valuePlural(value)}`;
-  return `four ${valuePlural(value)}`;
+  if (count === 1) return translate(/^[aeiou]/.test(NAMES[value] ?? '') ? 'an {0}' : 'a {0}', valueName(value));
+  if (count === 2) return translate('two {0}', valuePlural(value));
+  if (count === 3) return translate('three {0}', valuePlural(value));
+  return translate('four {0}', valuePlural(value));
 }
 
 export function sortHand(cards: readonly number[]): number[] {
@@ -130,18 +131,18 @@ export function sameValue(cards: readonly number[]): number | null {
 }
 
 export function illegalReason(round: RoundState, seat: number, cards: readonly number[]): string | null {
-  if (round.done) return 'The round is over';
-  if (round.turn !== seat) return 'Not your turn';
-  if (cards.length < 1 || cards.length > 4) return 'Play one to four cards';
-  if (new Set(cards).size !== cards.length) return 'Each card once';
-  if (cards.length > (round.left[seat] ?? 0)) return 'Not enough cards';
+  if (round.done) return translate('The round is over');
+  if (round.turn !== seat) return translate('Not your turn');
+  if (cards.length < 1 || cards.length > 4) return translate('Play one to four cards');
+  if (new Set(cards).size !== cards.length) return translate('Each card once');
+  if (cards.length > (round.left[seat] ?? 0)) return translate('Not enough cards');
   const value = sameValue(cards);
-  if (value === null) return 'Cards must have the same rank';
+  if (value === null) return translate('Cards must have the same rank');
   const top = round.trick.top;
   if (!top) return null;
-  if (cards.length !== top.n) return `Play ${top.n === 1 ? 'one card' : `${top.n} cards`}`;
-  if (round.trick.lock !== null && value !== round.trick.lock) return `${valueLabel(round.trick.lock)} or nothing`;
-  if (strength(value, round.rev) < strength(top.v, round.rev)) return 'Play equal or higher';
+  if (cards.length !== top.n) return translate('Play {0}', top.n === 1 ? translate('one card') : translate('{0} cards', top.n));
+  if (round.trick.lock !== null && value !== round.trick.lock) return translate('{0} or nothing', valueLabel(round.trick.lock));
+  if (strength(value, round.rev) < strength(top.v, round.rev)) return translate('Play equal or higher');
   return null;
 }
 

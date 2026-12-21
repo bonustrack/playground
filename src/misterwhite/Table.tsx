@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconBubbleText } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconBubbleText';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { withAlpha } from '@stage-labs/kit/badge';
@@ -32,6 +33,7 @@ const LOG_WIDTH = 300;
 const TIMER_WIDTH = 86;
 
 function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress: () => void }[] }): React.ReactElement {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -53,7 +55,7 @@ function MoreMenu({ items }: { items: { label: string; danger?: boolean; onPress
   return (
     <div ref={rootRef} style={{ position: 'relative', flex: 'none' }}>
       <RoundButton
-        label="Game menu"
+        label={translate('Game menu')}
         icon={IconDotGrid1x3Horizontal}
         expanded={open}
         onPress={() => {
@@ -91,11 +93,12 @@ function hiddenSummary(model: TableModel): string {
   const hidden = (['uc', 'mw'] as const)
     .filter((role) => left[role] > 0)
     .map((role) => `${left[role]} ${left[role] === 1 ? ROLE_NAMES[role] : pluralRole(role)}`);
-  if (flow.phase === 'guess') return 'Mister White is guessing the word';
-  return hidden.length > 0 ? `Still hidden: ${hidden.join(' and ')}` : 'Every impostor is out';
+  if (flow.phase === 'guess') return translate('Mister White is guessing the word');
+  return hidden.length > 0 ? translate('Still hidden: {0}', hidden.join(translate(' and '))) : translate('Every impostor is out');
 }
 
 function ClueLog({ model }: { model: TableModel }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const { flow, seats, game } = model;
   const rounds = flow.phase === 'cards' ? [] : Array.from({ length: flow.round }, (_, index) => flow.round - index);
@@ -106,7 +109,7 @@ function ClueLog({ model }: { model: TableModel }): React.ReactElement {
         <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{hiddenSummary(model)}</span>
       )}
       {rounds.length === 0 ? (
-        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Clues show up here as players type them.</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Clues show up here as players type them.')}</span>
       ) : null}
       {rounds.map((round) => {
         const current = round === flow.round;
@@ -114,18 +117,18 @@ function ClueLog({ model }: { model: TableModel }): React.ReactElement {
           ? flow.order
           : game.seats.map((_, index) => index).filter((index) => (seats[index]?.clues[round - 1] ?? '') !== '');
         return (
-          <section key={round} aria-label={`Round ${round}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <section key={round} aria-label={translate('Round {0}', round)} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.sub, textTransform: 'uppercase', letterSpacing: 1 }}>
-              Round {round}
+              {translate('Round')} {round}
             </span>
-            {order.length === 0 ? <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>No typed clues.</span> : null}
+            {order.length === 0 ? <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('No typed clues.')}</span> : null}
             {order.map((index, position) => {
               const seat = seats[index];
               if (!seat) return null;
               const clue = seat.clues[round - 1] ?? '';
               const speaking = current && flow.phase === 'clues' && position === flow.turn;
               const waiting = current && flow.phase === 'clues' && position > flow.turn;
-              const note = clue !== '' ? null : speaking ? 'Speaking…' : waiting ? 'Waiting' : 'Said it out loud';
+              const note = clue !== '' ? null : speaking ? translate('Speaking…') : waiting ? translate('Waiting') : translate('Said it out loud');
               return (
                 <div key={index} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 32, opacity: waiting ? 0.55 : 1 }}>
                   <Avatar address={seat.avatar} name={seat.name} color={seat.color} size={24} />
@@ -141,7 +144,7 @@ function ClueLog({ model }: { model: TableModel }): React.ReactElement {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {seat.isMe ? 'You' : seat.name}
+                    {seat.isMe ? translate('You') : seat.name}
                   </span>
                   {note === null ? (
                     <span
@@ -167,9 +170,9 @@ function ClueLog({ model }: { model: TableModel }): React.ReactElement {
         );
       })}
       {out.length > 0 ? (
-        <section aria-label="Out of the game" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <section aria-label={translate('Out of the game')} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.sub, textTransform: 'uppercase', letterSpacing: 1 }}>
-            Out
+            {translate('Out')}
           </span>
           {out.map((seat) => (
             <div key={seat.index} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -186,7 +189,7 @@ function ClueLog({ model }: { model: TableModel }): React.ReactElement {
                   whiteSpace: 'nowrap',
                 }}
               >
-                {seat.isMe ? 'You' : seat.name}
+                {seat.isMe ? translate('You') : seat.name}
               </span>
               {seat.role ? (
                 <RoleChip role={seat.role} size="sm" />
@@ -205,19 +208,19 @@ function title(model: TableModel): string {
   const { flow, seats, mySeat } = model;
   switch (flow.phase) {
     case 'cards':
-      return mySeat >= 0 ? 'Your secret card' : 'Players are checking their cards';
+      return mySeat >= 0 ? translate('Your secret card') : translate('Players are checking their cards');
     case 'clues':
-      return 'One word each';
+      return translate('One word each');
     case 'discuss':
-      return 'Who is bluffing?';
+      return translate('Who is bluffing?');
     case 'vote':
-      return flow.revote > 0 ? 'Tie! Vote again' : seats[mySeat]?.alive ? 'Vote someone out' : 'Players are voting';
+      return flow.revote > 0 ? translate('Tie! Vote again') : seats[mySeat]?.alive ? translate('Vote someone out') : translate('Players are voting');
     case 'tally':
-      return 'Counting the votes';
+      return translate('Counting the votes');
     case 'result':
-      return 'The votes are in';
+      return translate('The votes are in');
     case 'guess':
-      return 'Mister White’s last chance';
+      return translate('Mister White’s last chance');
     case 'over':
       return '';
   }
@@ -226,6 +229,7 @@ function title(model: TableModel): string {
 const ROLE_ORDER: readonly Role[] = ['civ', 'uc', 'mw'];
 
 function InfoRow({ model }: { model: TableModel }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const { game, flow, seats } = model;
   if (flow.phase === 'cards') {
@@ -258,7 +262,7 @@ function InfoRow({ model }: { model: TableModel }): React.ReactElement | null {
           >
             <FaceThumb role={seat.role} size={24} />
             <span style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub, textDecoration: 'line-through' }}>
-              {seat.isMe ? 'You' : seat.name}
+              {seat.isMe ? translate('You') : seat.name}
             </span>
             <span style={{ fontFamily: fontName.head, fontSize: 13, color: look.role[seat.role] }}>{ROLE_NAMES[seat.role]}</span>
           </span>
@@ -283,19 +287,20 @@ function stepOf(phase: TableModel['flow']['phase']): number {
 }
 
 function PhaseSteps({ model, wide }: { model: TableModel; wide: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const current = stepOf(model.flow.phase);
-  if (current < 0) return <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, whiteSpace: 'nowrap' }}>Get ready</span>;
+  if (current < 0) return <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, whiteSpace: 'nowrap' }}>{translate('Get ready')}</span>;
   return (
     <div
       role="list"
-      aria-label={`Round ${model.flow.round}, ${STEPS[current] ?? ''}`}
+      aria-label={translate('Round {0}, {1}', model.flow.round, translate(STEPS[current] ?? ''))}
       style={{ display: 'flex', alignItems: 'center', gap: wide ? 6 : 4, minWidth: 0 }}
     >
       <span
         style={{ fontFamily: fontName.head, fontSize: wide ? 15 : 14, color: look.text, whiteSpace: 'nowrap', marginRight: wide ? 4 : 6 }}
       >
-        Round {model.flow.round}
+        {translate('Round')} {model.flow.round}
       </span>
       {STEPS.map((step, index) =>
         wide ? (
@@ -316,7 +321,7 @@ function PhaseSteps({ model, wide }: { model: TableModel; wide: boolean }): Reac
               whiteSpace: 'nowrap',
             }}
           >
-            {step}
+            {translate(step ?? '')}
           </span>
         ) : (
           <span
@@ -336,7 +341,7 @@ function PhaseSteps({ model, wide }: { model: TableModel; wide: boolean }): Reac
       )}
       {wide ? null : (
         <span style={{ marginLeft: 6, fontFamily: fontName.sans, fontSize: 14, color: look.sub, whiteSpace: 'nowrap' }}>
-          {STEPS[current]}
+          {translate(STEPS[current] ?? '')}
         </span>
       )}
     </div>
@@ -344,15 +349,16 @@ function PhaseSteps({ model, wide }: { model: TableModel; wide: boolean }): Reac
 }
 
 function Progress({ done, total, label }: { done: number; total: number; label: string }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   return (
     <div
       role="status"
-      aria-label={`${done} of ${total} ${label}`}
+      aria-label={translate('{0} of {1} {2}', done, total, label)}
       style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 110, flex: 'none' }}
     >
       <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.text, whiteSpace: 'nowrap' }}>
-        {done} of {total} {label}
+        {done} {translate('of')} {total} {label}
       </span>
       <div style={{ height: 4, borderRadius: 999, backgroundColor: withAlpha(look.text, 0.1), overflow: 'hidden' }}>
         <div
@@ -380,6 +386,7 @@ function ClueComposer({
   narrow: boolean;
   compact: boolean;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -387,7 +394,7 @@ function ClueComposer({
   const submit = (): void => {
     const clue = text.trim().replace(/\s+/g, ' ');
     if (clue !== '' && word !== '' && clueGivesAway(clue, word)) {
-      setError('That gives your word away. Try another.');
+      setError(translate('That gives your word away. Try another.'));
       return;
     }
     actions.onClue(clue);
@@ -396,9 +403,9 @@ function ClueComposer({
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <TextInput
-          label="Your clue"
+          label={translate('Your clue')}
           value={text}
-          placeholder={narrow ? 'Type it (optional)' : 'Type your clue for the log (optional)'}
+          placeholder={narrow ? translate('Type it (optional)') : translate('Type your clue for the log (optional)')}
           maxLength={MAX_CLUE_LENGTH}
           autoFocus={!compact}
           onChange={(value) => {
@@ -407,7 +414,7 @@ function ClueComposer({
           }}
           onSubmit={submit}
         />
-        <Button size="lg" variant="primary" pill label="Done" accessibility={{ label: 'Done with my clue' }} onPress={submit} />
+        <Button size="lg" variant="primary" pill label={translate('Done')} accessibility={{ label: translate('Done with my clue') }} onPress={submit} />
       </div>
       {error ? (
         <span role="alert" style={{ fontFamily: fontName.sans, fontSize: 14, color: look.danger, paddingLeft: 16 }}>
@@ -429,11 +436,11 @@ function useTicks(active: boolean, at: number, ms: number, key: string): void {
 function guessNote(model: TableModel): string {
   const { flow, mySeat } = model;
   const mine = flow.elim === mySeat;
-  if (flow.guess === null) return mine ? 'One guess. Make it count.' : 'Mister White is thinking…';
-  if (flow.ok === null) return 'Fingers crossed.';
-  if (flow.ok) return mine ? 'You guessed it!' : 'Mister White guessed the word.';
-  if (flow.guess === '') return 'No guess in time.';
-  return flow.checked ? 'Wrong guess. The game goes on.' : 'The guess could not be checked.';
+  if (flow.guess === null) return mine ? translate('One guess. Make it count.') : translate('Mister White is thinking…');
+  if (flow.ok === null) return translate('Fingers crossed.');
+  if (flow.ok) return mine ? translate('You guessed it!') : translate('Mister White guessed the word.');
+  if (flow.guess === '') return translate('No guess in time.');
+  return flow.checked ? translate('Wrong guess. The game goes on.') : translate('The guess could not be checked.');
 }
 
 function Footer({
@@ -451,6 +458,7 @@ function Footer({
   compact: boolean;
   peekWidth: number;
 }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const { flow, seats, mySeat } = model;
   const me = seats[mySeat];
@@ -464,14 +472,14 @@ function Footer({
   if (!me) {
     action = (
       <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, minWidth: 0 }}>You are watching this game.</span>
+        <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub, minWidth: 0 }}>{translate('You are watching this game.')}</span>
         {model.myClaim ? null : (
           <Button
             size="md"
             variant={model.joinedNext ? 'ghost' : 'outline'}
             color="secondary"
             pill
-            label={model.joinedNext ? 'In the next game' : narrow ? 'Play next' : 'Join the next game'}
+            label={model.joinedNext ? translate('In the next game') : narrow ? translate('Play next') : translate('Join the next game')}
             onPress={actions.onToggleNext}
           />
         )}
@@ -481,9 +489,9 @@ function Footer({
     const ready = seats.filter((seat) => seat.acked).length;
     action = (
       <>
-        <Progress done={ready} total={seats.length} label="ready" />
+        <Progress done={ready} total={seats.length} label={translate('ready')} />
         <div style={{ flex: 1 }} />
-        <Button size="lg" variant="primary" pill label={me.acked ? 'Ready' : "I'm ready"} disabled={me.acked} onPress={actions.onAck} />
+        <Button size="lg" variant="primary" pill label={me.acked ? translate('Ready') : translate("I'm ready")} disabled={me.acked} onPress={actions.onAck} />
       </>
     );
   } else if (myTurn) {
@@ -492,28 +500,28 @@ function Footer({
     const ready = present.filter((seat) => seat.acked).length;
     action = (
       <>
-        <Progress done={ready} total={present.length} label="ready to vote" />
+        <Progress done={ready} total={present.length} label={translate('ready to vote')} />
         <div style={{ flex: 1 }} />
-        <Button size="lg" variant="primary" pill label={me.acked ? 'Ready' : 'Ready to vote'} disabled={me.acked} onPress={actions.onAck} />
+        <Button size="lg" variant="primary" pill label={me.acked ? translate('Ready') : translate('Ready to vote')} disabled={me.acked} onPress={actions.onAck} />
       </>
     );
   } else if (flow.phase === 'vote' || flow.phase === 'tally') {
     const voted = present.filter((seat) => seat.voted).length;
     const note =
       flow.phase === 'tally'
-        ? 'Everyone has voted. Counting…'
+        ? translate('Everyone has voted. Counting…')
         : !me.alive
-          ? 'You are out, but you can still talk.'
+          ? translate('You are out, but you can still talk.')
           : model.myVote === null
             ? flow.revote > 0
-              ? 'Tie! Tap one of the tied players.'
-              : 'Tap a player to vote.'
+              ? translate('Tie! Tap one of the tied players.')
+              : translate('Tap a player to vote.')
             : narrow
-              ? 'You can change it until everyone votes.'
-              : 'Votes stay sealed until everyone has voted. You can still change yours.';
+              ? translate('You can change it until everyone votes.')
+              : translate('Votes stay sealed until everyone has voted. You can still change yours.');
     action = (
       <>
-        <Progress done={flow.phase === 'tally' ? present.length : voted} total={present.length} label="voted" />
+        <Progress done={flow.phase === 'tally' ? present.length : voted} total={present.length} label={translate('voted')} />
         <span style={{ flex: 1, minWidth: 0, fontFamily: fontName.sans, fontSize: 15, color: look.sub, textAlign: 'right' }}>{note}</span>
       </>
     );
@@ -521,14 +529,14 @@ function Footer({
     const note =
       flow.phase === 'result'
         ? flow.elim === mySeat
-          ? 'The room voted you out.'
+          ? translate('The room voted you out.')
           : ''
         : flow.phase === 'guess'
           ? guessNote(model)
           : !me.alive
-            ? 'You are out, but you can still talk.'
+            ? translate('You are out, but you can still talk.')
             : flow.phase === 'clues'
-              ? 'Hold your card to check your word.'
+              ? translate('Hold your card to check your word.')
               : '';
     action = <span style={{ flex: 1, minWidth: 0, fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{note}</span>;
   }
@@ -549,7 +557,7 @@ function Footer({
       }}
     >
       {me && flow.phase !== 'cards' ? (
-        <SecretCard secret={model.secret} width={short ? 32 : 40} peekWidth={peekWidth} label="Your card" />
+        <SecretCard secret={model.secret} width={short ? 32 : 40} peekWidth={peekWidth} label={translate('Your card')} />
       ) : null}
       {action}
     </footer>
@@ -575,6 +583,7 @@ function ClaimFace({
 }
 
 function ClaimBar({ model, actions, narrow }: { model: TableModel; actions: TableActions; narrow: boolean }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const ask = model.asks[0];
   const offer = model.offers[0];
@@ -611,49 +620,49 @@ function ClaimBar({ model, actions, narrow }: { model: TableModel; actions: Tabl
       <>
         <ClaimFace person={ask.person} name={name} color={seat?.color ?? '#888888'} avatar={ask.person?.avatar ?? seat?.avatar ?? ''} />
         {textBlock(
-          `${name} is back on another device`,
-          `Is this really ${name}? ${ask.claim.confirmers.length} of ${ask.claim.need} confirmed.`,
+          translate('{0} is back on another device', name),
+          translate('Is this really {0}? {1} of {2} confirmed.', name, ask.claim.confirmers.length, ask.claim.need),
         )}
         <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-          <Button size="sm" variant="ghost" color="secondary" pill label="Not them" onPress={() => actions.onDismiss(ask.claim)} />
-          <Button size="sm" variant="primary" pill label={`Yes, it's ${name}`} onPress={() => actions.onConfirm(ask.claim)} />
+          <Button size="sm" variant="ghost" color="secondary" pill label={translate('Not them')} onPress={() => actions.onDismiss(ask.claim)} />
+          <Button size="sm" variant="primary" pill label={translate("Yes, it's {0}", name)} onPress={() => actions.onConfirm(ask.claim)} />
         </div>
       </>,
-      'Confirm a returning player',
+      translate('Confirm a returning player'),
     );
   }
   if (model.myClaim) {
     const claim = model.myClaim;
     return shell(
       <>
-        {textBlock('Waiting for the others', `They need to confirm it's really you. ${claim.confirmers.length} of ${claim.need} so far.`)}
+        {textBlock(translate('Waiting for the others'), translate("They need to confirm it's really you. {0} of {1} so far.", claim.confirmers.length, claim.need))}
         <Button
           size="sm"
           variant="ghost"
           color="secondary"
           pill
-          label="Cancel"
-          accessibility={{ label: 'Cancel taking my seat back' }}
+          label={translate('Cancel')}
+          accessibility={{ label: translate('Cancel taking my seat back') }}
           onPress={actions.onCancelClaim}
         />
       </>,
-      'Taking your seat back',
+      translate('Taking your seat back'),
     );
   }
   if (model.mySeat < 0 && offer) {
     return shell(
       <>
-        {textBlock(`Were you playing as ${offer.name}?`, 'Take your seat back. The other players will confirm it’s you.')}
+        {textBlock(translate('Were you playing as {0}?', offer.name), translate('Take your seat back. The other players will confirm it’s you.'))}
         <Button
           size="sm"
           variant="primary"
           pill
           label={`I'm ${offer.name}`}
-          accessibility={{ label: `I'm ${offer.name}, take my seat back` }}
+          accessibility={{ label: translate("I'm {0}, take my seat back", offer.name) }}
           onPress={() => actions.onClaim(offer.index)}
         />
       </>,
-      'Take your seat back',
+      translate('Take your seat back'),
     );
   }
   return null;
@@ -674,6 +683,7 @@ export function Table({
   compact: boolean;
   onRules: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const narrow = width < 640;
   const short = height < 480;
@@ -698,9 +708,9 @@ export function Table({
   const stageHeight = stageSize.height > 0 ? stageSize.height : height - top - footer - headerHeight - 40;
   const peekWidth = Math.round(Math.max(140, Math.min(240, width * 0.62, (height - 40) / 1.5)));
   const menuItems = [
-    ...(sideLog || logButton ? [] : [{ label: 'Clue log', onPress: () => setLogOpen(true) }]),
-    { label: 'How to play', onPress: onRules },
-    ...(model.canEnd ? [{ label: 'End the game for everyone', danger: true, onPress: () => setConfirmEnd(true) }] : []),
+    ...(sideLog || logButton ? [] : [{ label: translate('Clue log'), onPress: () => setLogOpen(true) }]),
+    { label: translate('How to play'), onPress: onRules },
+    ...(model.canEnd ? [{ label: translate('End the game for everyone'), danger: true, onPress: () => setConfirmEnd(true) }] : []),
   ];
   const stageProps = { model, width: stageWidth, height: stageHeight, short };
   return (
@@ -727,7 +737,7 @@ export function Table({
         {timed ? <TimerChip key={flow.step} at={flow.at} ms={flow.ms} /> : null}
         {logButton ? (
           <RoundButton
-            label="Clue log"
+            label={translate('Clue log')}
             icon={IconBubbleText}
             onPress={() => {
               setLogOpen(true);
@@ -782,7 +792,7 @@ export function Table({
       </div>
       {sideLog ? (
         <aside
-          aria-label="Clue log"
+          aria-label={translate('Clue log')}
           className="mw-scroll"
           style={{
             position: 'absolute',
@@ -795,14 +805,14 @@ export function Table({
             borderLeft: `1px solid ${look.border}`,
           }}
         >
-          <span style={{ display: 'block', fontFamily: fontName.head, fontSize: 18, color: look.text, marginBottom: 12 }}>Clue log</span>
+          <span style={{ display: 'block', fontFamily: fontName.head, fontSize: 18, color: look.text, marginBottom: 12 }}>{translate('Clue log')}</span>
           <ClueLog model={model} />
         </aside>
       ) : null}
       <Footer model={model} actions={actions} narrow={narrow} short={short} compact={compact} peekWidth={peekWidth} />
       {logOpen && !sideLog ? (
         <Sheet
-          title="Clue log"
+          title={translate('Clue log')}
           onClose={() => {
             setLogOpen(false);
           }}
@@ -812,22 +822,22 @@ export function Table({
       ) : null}
       {confirmEnd && model.canEnd ? (
         <Sheet
-          title="End the game?"
+          title={translate('End the game?')}
           onClose={() => {
             setConfirmEnd(false);
           }}
         >
           <span style={{ fontFamily: fontName.sans, fontSize: 16, color: look.sub }}>
-            Everyone’s role and word will be revealed and no points will be given.
+            {translate('Everyone’s role and word will be revealed and no points will be given.')}
           </span>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-            <Button size="md" variant="ghost" color="secondary" pill label="Keep playing" onPress={() => setConfirmEnd(false)} />
+            <Button size="md" variant="ghost" color="secondary" pill label={translate('Keep playing')} onPress={() => setConfirmEnd(false)} />
             <Button
               size="md"
               variant="primary"
               color="danger"
               pill
-              label="End the game"
+              label={translate('End the game')}
               onPress={() => {
                 setConfirmEnd(false);
                 actions.onEnd();

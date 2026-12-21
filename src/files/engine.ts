@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { AppRecord, JsonValue } from '../board';
 import type { AssetRequestOptions, ChatFiles } from '../presence';
 import { chunkCount, chunkLength, digest, DIGEST_BYTES, hashBlob, sameDigest, toHex } from './hash';
@@ -10,7 +11,7 @@ import {
   isFolderKey,
   isHash,
   kindOf,
-  LIMIT_TEXT,
+  limitText,
   MAX_FILE_BYTES,
   MAX_FILES_AT_ONCE,
   MAX_FILES_PER_OWNER,
@@ -219,7 +220,7 @@ function saveBlob(blob: Blob, name: string): void {
 
 function summarize(jobs: readonly Job[]): string {
   const names = jobs.map((job) => job.upload.name);
-  if (names.length === 1) return `Shared ${names[0] ?? 'a file'}`;
+  if (names.length === 1) return translate('Shared {0}', names[0] ?? translate('a file'));
   const noun = jobs.every((job) => job.upload.kind === 'image') ? 'photos' : 'files';
   return `Shared ${names.length} ${noun}: ${names.join(', ')}`.slice(0, 480);
 }
@@ -443,7 +444,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     const gone = hashes.filter((hash) => !referenced.has(hash) && !live.has(hash));
     for (const hash of gone) {
       const transfer = transfers.get(hash);
-      if (transfer) stopTransfer(transfer, 'This file was deleted.');
+      if (transfer) stopTransfer(transfer, translate('This file was deleted.'));
       local.delete(hash);
       memory.delete(hash);
       failures.delete(hash);
@@ -595,7 +596,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     transfer.parts = [];
     transfers.delete(transfer.hash);
     if (reason) failures.set(transfer.hash, reason);
-    for (const waiter of transfer.waiters.splice(0)) waiter.reject(new Error(reason ?? 'Cancelled'));
+    for (const waiter of transfer.waiters.splice(0)) waiter.reject(new Error(reason ?? translate('Cancelled')));
     pendingSaves.delete(transfer.hash);
     changed();
   }
@@ -632,7 +633,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     const blob = new Blob(transfer.parts.filter((part): part is ArrayBuffer => part !== undefined));
     transfer.parts = [];
     if (blob.size !== transfer.size) {
-      stopTransfer(transfer, 'Could not get this file.');
+      stopTransfer(transfer, translate('Could not get this file.'));
       return;
     }
     await keep(transfer.hash, blob, transfer.manifest);
@@ -741,7 +742,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
 
   function settleIdle(transfer: Transfer, triedEveryone: boolean): void {
     if (triedEveryone) {
-      stopTransfer(transfer, 'Could not get this file from the people who have it.');
+      stopTransfer(transfer, translate('Could not get this file from the people who have it.'));
       return;
     }
     transfer.waiting = true;
@@ -818,8 +819,8 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
 
   const prepare = (file: File, source: FileSource, dir: string): Job | string => {
     const name = sanitizeName(file.name, 'Pasted file');
-    if (file.size === 0) return `${name} is empty.`;
-    if (file.size > MAX_FILE_BYTES) return `${name} is ${formatBytes(file.size)}. ${LIMIT_TEXT}`;
+    if (file.size === 0) return translate('{0} is empty.', name);
+    if (file.size > MAX_FILE_BYTES) return translate('{0} is {1}. {2}', name, formatBytes(file.size), limitText());
     const mime = normalizeMime(file.type);
     const job: Job = {
       upload: { id: createId(), name, size: file.size, mime, kind: kindOf(mime, name), progress: 0, error: null, local: file },
@@ -868,8 +869,8 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
 
   const roomFull = (count: number): string | null => {
     const mine = [...files.values()].filter((file) => file.by === ownerId).length;
-    if (mine + count > MAX_FILES_PER_OWNER) return `You can share up to ${MAX_FILES_PER_OWNER} files in a room.`;
-    if (files.size + count > MAX_ROOM_FILES) return `This room already has ${MAX_ROOM_FILES} files.`;
+    if (mine + count > MAX_FILES_PER_OWNER) return translate('You can share up to {0} files in a room.', MAX_FILES_PER_OWNER);
+    if (files.size + count > MAX_ROOM_FILES) return translate('This room already has {0} files.', MAX_ROOM_FILES);
     return null;
   };
 
@@ -932,7 +933,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
     if (destroyed || !uploads.includes(job)) return;
     const full = roomFull(1);
     if (job.upload.error || !job.result || full) {
-      job.upload.error ??= full ?? `Could not read ${job.upload.name}.`;
+      job.upload.error ??= full ?? translate('Could not read {0}.', job.upload.name);
       changed();
       return;
     }
@@ -1079,7 +1080,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
           touch(hash);
           return held;
         }
-        if (!isHash(hash) || size <= 0 || size > MAX_FILE_BYTES) throw new Error('Not available');
+        if (!isHash(hash) || size <= 0 || size > MAX_FILE_BYTES) throw new Error(translate('Not available'));
         failures.delete(hash);
         const transfer = startTransfer(hash, size);
         changed();
@@ -1120,7 +1121,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
       const errors: string[] = [];
       for (const file of list) {
         if (draft.length >= MAX_FILES_AT_ONCE) {
-          errors.push(`You can send up to ${MAX_FILES_AT_ONCE} files at once.`);
+          errors.push(translate('You can send up to {0} files at once.', MAX_FILES_AT_ONCE));
           break;
         }
         const job = prepare(file, 'chat', '');
@@ -1167,7 +1168,7 @@ export function createFilesEngine(deps: EngineDeps): FilesEngine {
           void finishUpload(job);
         }
       }
-      if (list.length > MAX_FILES_AT_ONCE * 5) errors.push(`You can upload up to ${MAX_FILES_AT_ONCE * 5} files at once.`);
+      if (list.length > MAX_FILES_AT_ONCE * 5) errors.push(translate('You can upload up to {0} files at once.', MAX_FILES_AT_ONCE * 5));
       changed();
       return errors;
     },

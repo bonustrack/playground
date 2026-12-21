@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -89,12 +90,13 @@ export function PictureCard({
   className?: string;
   style?: React.CSSProperties;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const height = Math.round(width * CARD_RATIO);
   const url = faceDown ? BACK_URL : card === null ? null : cardUrl(card);
   const decoded = useDecoded(url);
   const radius = cardRadius(width);
-  const alt = faceDown ? 'Face-down card' : card === null ? 'Card not revealed yet' : cardAlt(card);
+  const alt = faceDown ? translate('Face-down card') : card === null ? translate('Card not revealed yet') : cardAlt(card);
   const border = ring ?? (selected ? look.accent : look.dark ? 'rgba(255,255,255,0.14)' : 'rgba(10,20,30,0.14)');
   const body = (
     <>
@@ -213,6 +215,7 @@ export function useZoom(): (zoom: ZoomState | null) => void {
 }
 
 export function CardZoom({ zoom, width, height, onClose }: { zoom: ZoomState; width: number; height: number; onClose: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const palette = useKitPalette();
   const side = height < 480 && width > height * 1.3;
@@ -251,7 +254,7 @@ export function CardZoom({ zoom, width, height, onClose }: { zoom: ZoomState; wi
       }}
     >
       <div style={{ position: 'absolute', top: 16, right: 16 }}>
-        <Button size="sm" variant="default" uniform pill accessibility={{ label: 'Close' }} onPress={onClose}>
+        <Button size="sm" variant="default" uniform pill accessibility={{ label: translate('Close') }} onPress={onClose}>
           <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={palette.link} />
         </Button>
       </div>
@@ -282,6 +285,7 @@ export function CardZoom({ zoom, width, height, onClose }: { zoom: ZoomState; wi
 }
 
 export function TimerChip({ at, ms }: { at: number; ms: number }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const now = useClock(250);
   const left = remainingMs(at, ms, now);
@@ -290,7 +294,7 @@ export function TimerChip({ at, ms }: { at: number; ms: number }): React.ReactEl
   return (
     <div
       role="timer"
-      aria-label={`${seconds} seconds left`}
+      aria-label={translate('{0} seconds left', seconds)}
       style={{
         display: 'flex',
         alignItems: 'center',

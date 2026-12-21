@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 const SPEAKING_LEVEL = 0.018;
@@ -250,7 +251,7 @@ export function useMediaDevices(stream: MediaStream | null): { microphones: Devi
           all
             .filter((device) => device.kind === kind && device.deviceId)
             .map((device, index) => ({ id: device.deviceId, label: device.label || `${fallback} ${index + 1}` }));
-        setDevices({ microphones: pick('audioinput', 'Microphone'), cameras: pick('videoinput', 'Camera'), ready: true });
+        setDevices({ microphones: pick('audioinput', translate('Microphone')), cameras: pick('videoinput', translate('Camera')), ready: true });
       });
     };
     list();

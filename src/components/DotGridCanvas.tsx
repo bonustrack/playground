@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { useKitScheme } from '@stage-labs/kit/react-native/theme-context';
@@ -167,6 +168,7 @@ interface ViewportFrameProps {
 }
 
 const ViewportFrame = memo(function ViewportFrame({ name, color, x, y, width, height }: ViewportFrameProps): React.ReactElement {
+  useLanguage();
   return (
     <div
       style={{
@@ -193,7 +195,7 @@ const ViewportFrame = memo(function ViewportFrame({ name, color, x, y, width, he
           opacity: 0.9,
         }}
       >
-        <Text text={`${name}'s view`} size="3xs" fontWeight="medium" color={readableForeground(color)} />
+        <Text text={translate("{0}'s view", name)} size="3xs" fontWeight="medium" color={readableForeground(color)} />
       </div>
     </div>
   );
@@ -247,6 +249,7 @@ export const DotGridCanvas = memo(function DotGridCanvas({
   onHighFive,
   ...itemHandlers
 }: DotGridCanvasProps): React.ReactElement {
+  useLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cameraRef = useRef(camera);
   const followedRef = useRef(followedPeer);
@@ -921,7 +924,7 @@ export const DotGridCanvas = memo(function DotGridCanvas({
               e.stopPropagation();
               onFocusPeer(peer);
             }}
-            title={`Jump to ${peer.name}`}
+            title={translate('Jump to {0}', peer.name)}
             style={{
               position: 'absolute',
               left: 0,
@@ -962,7 +965,7 @@ export const DotGridCanvas = memo(function DotGridCanvas({
       ) : null}
 
       {rollers3d.length > 0 ? (
-        <Guard label="Dice" look="hidden">
+        <Guard label={translate('Dice')} look="hidden">
           <Suspense fallback={null}>
             <DiceLayer rollers={rollers3d} onReady={handle3dReady} />
           </Suspense>

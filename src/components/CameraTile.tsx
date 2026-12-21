@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconMicrophone } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophone';
 import { IconMicrophoneOff } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconMicrophoneOff';
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
@@ -74,6 +75,7 @@ export function CameraTile({
   onToggleCam,
   onRemove,
 }: CameraTileProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -177,7 +179,7 @@ export function CameraTile({
 
   return (
     <div
-      aria-label={docked ? (isLocal ? 'Your camera' : `${name}'s camera`) : undefined}
+      aria-label={docked ? (isLocal ? translate('Your camera') : translate("{0}'s camera", name)) : undefined}
       style={{
         position: docked ? 'relative' : 'absolute',
         left: docked ? undefined : x,
@@ -241,7 +243,7 @@ export function CameraTile({
           {compact ? null : (
             <Row align="center" gap={6}>
               <Glyph icon={IconVideoOff} size={ICON_SIZE} color="#9f9fa3" />
-              <Text text={starting ? 'Starting camera...' : camEnabled ? 'Connecting video...' : 'Camera off'} size="3xs" color="#9f9fa3" />
+              <Text text={starting ? translate('Starting camera...') : camEnabled ? translate('Connecting video...') : translate('Camera off')} size="3xs" color="#9f9fa3" />
             </Row>
           )}
         </div>
@@ -256,7 +258,7 @@ export function CameraTile({
           style={{ backgroundColor: color, maxWidth: '100%' }}
         >
           <Text
-            text={screen ? `${name}'s screen` : isLocal ? `${name} (you)` : name}
+            text={screen ? translate("{0}'s screen", name) : isLocal ? translate('{0} (you)', name) : name}
             size="3xs"
             fontWeight="semibold"
             color={labelColor}
@@ -293,7 +295,7 @@ export function CameraTile({
               <>
                 {screen ? null : (
                   <>
-                    <HoverTip label={micEnabled ? 'Mute microphone' : 'Unmute microphone'}>
+                    <HoverTip label={micEnabled ? translate('Mute microphone') : translate('Unmute microphone')}>
                       <Button
                         size="sm"
                         variant={micEnabled ? 'ghost' : 'solid'}
@@ -301,14 +303,14 @@ export function CameraTile({
                         uniform
                         pill
                         dark
-                        accessibility={{ label: micEnabled ? 'Mute microphone' : 'Unmute microphone' }}
+                        accessibility={{ label: micEnabled ? translate('Mute microphone') : translate('Unmute microphone') }}
                         onPress={onToggleMic}
                       >
                         <Glyph icon={micEnabled ? IconMicrophone : IconMicrophoneOff} size={ICON_SIZE} color="#ffffff" />
                       </Button>
                     </HoverTip>
 
-                    <HoverTip label={camEnabled ? 'Turn camera off' : 'Turn camera on'}>
+                    <HoverTip label={camEnabled ? translate('Turn camera off') : translate('Turn camera on')}>
                       <Button
                         size="sm"
                         variant={camEnabled ? 'ghost' : 'solid'}
@@ -316,7 +318,7 @@ export function CameraTile({
                         uniform
                         pill
                         dark
-                        accessibility={{ label: camEnabled ? 'Turn camera off' : 'Turn camera on' }}
+                        accessibility={{ label: camEnabled ? translate('Turn camera off') : translate('Turn camera on') }}
                         onPress={onToggleCam}
                       >
                         <Glyph icon={camEnabled ? IconVideo : IconVideoOff} size={ICON_SIZE} color="#ffffff" />
@@ -325,7 +327,7 @@ export function CameraTile({
                   </>
                 )}
 
-                <HoverTip label={screen ? 'Stop sharing' : 'Remove camera'}>
+                <HoverTip label={screen ? translate('Stop sharing') : translate('Remove camera')}>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -333,7 +335,7 @@ export function CameraTile({
                     uniform
                     pill
                     dark
-                    accessibility={{ label: screen ? 'Stop sharing my screen' : 'Remove camera from playground' }}
+                    accessibility={{ label: screen ? translate('Stop sharing my screen') : translate('Remove camera from playground') }}
                     onPress={onRemove}
                   >
                     <Glyph icon={IconTrashCan} size={ICON_SIZE} color="#eb4c5b" />
@@ -344,14 +346,14 @@ export function CameraTile({
               <Row align="center" gap={6} padding={{ x: compact ? 2 : 6, y: 4 }}>
                 {compact ? null : <Glyph icon={IconVolumeOff} size={ICON_SIZE} color="#ffffff" />}
                 <Text
-                  text={`${POINTER_CAN_HOVER ? 'Click' : 'Tap'} ${compact ? 'for' : 'anywhere for'} sound`}
+                  text={translate('{0} {1} sound', POINTER_CAN_HOVER ? translate('Click') : translate('Tap'), compact ? 'for' : translate('anywhere for'))}
                   size="3xs"
                   color="#ffffff"
                   numberOfLines={1}
                 />
               </Row>
             ) : (
-              <HoverTip label={remoteAudioMuted ? `Unmute ${name}` : `Mute ${name}`}>
+              <HoverTip label={remoteAudioMuted ? translate('Unmute {0}', name) : translate('Mute {0}', name)}>
                 <Button
                   size="sm"
                   variant={remoteAudioMuted ? 'solid' : 'ghost'}
@@ -359,7 +361,7 @@ export function CameraTile({
                   uniform
                   pill
                   dark
-                  accessibility={{ label: remoteAudioMuted ? `Unmute ${name}` : `Mute ${name}` }}
+                  accessibility={{ label: remoteAudioMuted ? translate('Unmute {0}', name) : translate('Mute {0}', name) }}
                   onPress={() => {
                     setRemoteAudioMuted((muted) => !muted);
                   }}
@@ -374,7 +376,7 @@ export function CameraTile({
 
       {onResize ? (
         <div
-          title="Drag to resize"
+          title={translate('Drag to resize')}
           onPointerDown={handleResizeStart}
           onPointerMove={handleResizeMove}
           onPointerUp={handleResizeEnd}

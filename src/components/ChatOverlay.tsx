@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowUp } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowUp';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
@@ -36,6 +37,7 @@ export const ChatOverlay = memo(function ChatOverlay({
   onSend,
   onClose,
 }: ChatOverlayProps): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   const scheme = useKitScheme();
   const [draft, setDraft] = useState('');
@@ -72,7 +74,7 @@ export const ChatOverlay = memo(function ChatOverlay({
       <div
         ref={historyRef}
         role="log"
-        aria-label="Room conversation"
+        aria-label={translate('Room conversation')}
         style={{
           flex: '0 1 auto',
           minHeight: 0,
@@ -86,7 +88,7 @@ export const ChatOverlay = memo(function ChatOverlay({
       >
         {open && lines.length === 0 ? (
           <div style={{ padding: '4px 10px', borderRadius: 10, backgroundColor: withAlpha(palette.bg, LINE_BACKDROP_ALPHA) }}>
-            <Text text={connecting ? 'Connecting to the room...' : 'No messages yet.'} size="2xs" color="secondary" />
+            <Text text={connecting ? translate('Connecting to the room...') : translate('No messages yet.')} size="2xs" color="secondary" />
           </div>
         ) : null}
         {lines.map((message) => (
@@ -116,7 +118,7 @@ export const ChatOverlay = memo(function ChatOverlay({
               }}
             >
               <span style={{ fontFamily: fontName.head, color: message.color }}>
-                {message.authorId === mySessionId ? `${message.name} (you)` : message.name}:
+                {message.authorId === mySessionId ? translate('{0} (you)', message.name) : message.name}:
               </span>{' '}
               {message.text}
             </div>
@@ -152,13 +154,13 @@ export const ChatOverlay = memo(function ChatOverlay({
             backgroundColor: palette.bg,
           }}
         >
-          <Text text="To everyone:" size="2xs" fontWeight="semibold" color="secondary" />
+          <Text text={translate('To everyone:')} size="2xs" fontWeight="semibold" color="secondary" />
           <input
             ref={(input) => {
               input?.focus();
             }}
             className="pg-chat-input"
-            aria-label="Chat message"
+            aria-label={translate('Chat message')}
             value={draft}
             maxLength={MAX_CHAT_TEXT_LENGTH}
             enterKeyHint="send"
@@ -180,14 +182,14 @@ export const ChatOverlay = memo(function ChatOverlay({
               event.preventDefault();
             }}
           >
-            <HoverTip label="Send" shortcut="Enter">
+            <HoverTip label={translate('Send')} shortcut="Enter">
               <Button
                 size="sm"
                 variant="primary"
                 uniform
                 pill
                 disabled={!draft.trim()}
-                accessibility={{ label: 'Send message' }}
+                accessibility={{ label: translate('Send message') }}
                 onPress={submit}
               >
                 <Glyph icon={IconArrowUp} size={ICON_SIZE} color={scheme === 'dark' ? '#000000' : '#ffffff'} />

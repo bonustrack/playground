@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { useSyncExternalStore } from 'react';
 
 export interface Loading {
@@ -92,7 +93,7 @@ function taskFor(name: string): Task {
 
 async function pull(url: string, part: Part, keep: boolean): Promise<Bytes> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`Failed to fetch ${url} (${response.status})`);
+  if (!response.ok) throw new Error(translate('Failed to fetch {0} ({1})', url, response.status));
   const length = Number(response.headers.get('content-length'));
   if (part.size === null && length > 0 && !response.headers.has('content-encoding')) part.size = length;
   const pieces: Bytes[] = [];

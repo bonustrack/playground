@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { AVATAR_SEED, CUSTOM_AVATAR_ID, HEX_COLOR, type JsonValue } from '../board';
 import { MAX_ASSET_BYTES } from '../items';
 
@@ -187,12 +188,12 @@ export function previewKindOf(mime: string, name: string): PreviewKind | null {
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
+  if (bytes < 1_000_000) return translate('{0} KB', Math.round(bytes / 1000));
   const megabytes = bytes / 1_000_000;
-  return `${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB`;
+  return translate('{0} MB', megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes));
 }
 
-export const LIMIT_TEXT = `Files can be up to ${formatBytes(MAX_FILE_BYTES)}.`;
+export const limitText = () => translate('Files can be up to {0}.', formatBytes(MAX_FILE_BYTES));
 
 function record(value: JsonValue | undefined): Record<string, JsonValue> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null;

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
 import { IconEyeOpen } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconEyeOpen';
 import { Glyph } from '@stage-labs/kit/react-native/glyph';
@@ -96,6 +97,7 @@ export function Hud({
   onStopFollowing,
   onShowPeople,
 }: HudProps): React.ReactElement {
+  useLanguage();
   const narrow = width < 560;
   const zoomInCorner = width >= ZOOM_IN_CORNER_FROM_WIDTH;
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -130,14 +132,14 @@ export function Hud({
       <Row align="center" gap={8} padding={{ x: 12, y: 6 }} radius="full" style={{ backgroundColor: followedPeer.color }}>
         <Glyph icon={IconEyeOpen} size={ICON_SIZE} color={readableForeground(followedPeer.color)} />
         <Text
-          text={`Following ${followedPeer.name}`}
+          text={translate('Following {0}', followedPeer.name)}
           size="2xs"
           fontWeight="semibold"
           color={readableForeground(followedPeer.color)}
           truncate
           style={{ flexShrink: 1 }}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel="Stop following" onPress={onStopFollowing} style={{ padding: 2 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={translate('Stop following')} onPress={onStopFollowing} style={{ padding: 2 }}>
           <Glyph icon={IconCrossSmall} size={ICON_SIZE} color={readableForeground(followedPeer.color)} />
         </Pressable>
       </Row>
@@ -203,7 +205,7 @@ export function Hud({
               textAlign: 'center',
             }}
           >
-            {`🎉 ${roomLook.banner.trim() || 'Party time'} 🎉`}
+            {`🎉 ${roomLook.banner.trim() || translate('Party time')} 🎉`}
           </div>
         ) : null}
         {sidebar}

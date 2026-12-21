@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconDotGrid1x3Horizontal } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconDotGrid1x3Horizontal';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
 import { IconRuler } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconRuler';
@@ -29,15 +30,15 @@ const pluralName = (name: string): boolean => name === 'Us' || name === 'Them';
 
 function teamPoints(record: GameRecord, team: Team, myTeam: Team | null, points: number): string {
   const name = teamLabel(record, team, myTeam);
-  return `${name} ${pluralName(name) ? 'score' : 'scores'} ${points} ${points === 1 ? 'point' : 'points'}`;
+  return `${name} ${pluralName(name) ? translate('score') : translate('scores')} ${points} ${points === 1 ? translate('point') : translate('points')}`;
 }
 
 function shotNote(before: Game, after: Game, flow: Flow, record: GameRecord, mySeat: number): string | null {
   const shot = flow.last;
   if (!shot || shot.act !== 'boule') return null;
-  const name = shot.seat === mySeat ? 'You' : (record.seats[shot.seat]?.nm ?? 'Player');
+  const name = shot.seat === mySeat ? translate('You') : (record.seats[shot.seat]?.nm ?? translate('Player'));
   const mene = after.mene;
-  if (mene.jackOut) return 'The cochonnet left the court';
+  if (mene.jackOut) return translate('The cochonnet left the court');
   const thrown = mene.balls.find((ball) => ball.id === shot.bid);
   const team = teamOf(shot.seat);
   const rivalsBefore = before.mene.balls.filter((ball) => teamOf(ball.seat) !== team);
@@ -46,16 +47,16 @@ function shotNote(before: Game, after: Game, flow: Flow, record: GameRecord, myS
     return !now || distance(now, ball) > 0.4;
   });
   if (shot.kind === 'shoot') {
-    if (knocked.length > 0 && thrown && knocked.some((ball) => distance(ball, thrown) < 0.22)) return 'Carreau!';
-    if (knocked.length > 0) return `${name} ${shot.seat === mySeat ? 'hit' : 'hits'} the boule`;
-    if (!thrown) return 'Missed, the boule is dead';
-    return 'Missed';
+    if (knocked.length > 0 && thrown && knocked.some((ball) => distance(ball, thrown) < 0.22)) return translate('Carreau!');
+    if (knocked.length > 0) return translate('{0} {1} the boule', name, shot.seat === mySeat ? translate('hit') : translate('hits'));
+    if (!thrown) return translate('Missed, the boule is dead');
+    return translate('Missed');
   }
-  if (!thrown) return 'Dead boule, it crossed the line';
+  if (!thrown) return translate('Dead boule, it crossed the line');
   const was = holder(before.mene);
   const now = holder(mene);
-  if (now === team && was !== team) return `${name} ${shot.seat === mySeat ? 'take' : 'takes'} the point`;
-  if (now === 'tie') return 'Exactly as close, the same team plays again';
+  if (now === team && was !== team) return translate('{0} {1} the point', name, shot.seat === mySeat ? translate('take') : translate('takes'));
+  if (now === 'tie') return translate('Exactly as close, the same team plays again');
   return null;
 }
 
@@ -97,11 +98,12 @@ function ScorePlate({
   compact: boolean;
   onOpen: () => void;
 }): React.ReactElement | null {
+  useLanguage();
   const { record } = t;
   if (!record || !game) return null;
   const mene = game.mene;
   return (
-    <button type="button" aria-label="Open the score sheet" className="pr-press" onClick={onOpen} style={{ all: 'unset', cursor: 'pointer' }}>
+    <button type="button" aria-label={translate('Open the score sheet')} className="pr-press" onClick={onOpen} style={{ all: 'unset', cursor: 'pointer' }}>
       <Plate style={{ display: 'flex', alignItems: 'center', gap: compact ? 10 : 14, padding: compact ? '6px 12px' : '8px 16px' }}>
         {[0, 1].map((value) => {
           const team = value as Team;
@@ -111,7 +113,7 @@ function ScorePlate({
               <Boule team={team} size={24} />
               <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '15px' }}>
                 <span style={{ fontFamily: fontName.sans, fontSize: 12, color: 'rgba(255,255,255,0.72)', whiteSpace: 'nowrap', maxWidth: compact ? 70 : 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>{teamLabel(record, team, t.myTeam)}</span>
-                <span style={{ fontFamily: fontName.sans, fontSize: 11, color: 'rgba(255,255,255,0.55)', whiteSpace: 'nowrap' }}>{mene.phase === 'jack' || mene.phase === 'place' ? ' ' : `${left} left`}</span>
+                <span style={{ fontFamily: fontName.sans, fontSize: 11, color: 'rgba(255,255,255,0.55)', whiteSpace: 'nowrap' }}>{mene.phase === 'jack' || mene.phase === 'place' ? ' ' : translate('{0} left', left)}</span>
               </div>
               <span style={{ fontFamily: fontName.head, fontSize: compact ? 24 : 28, color: TEAM_COLORS[team], minWidth: 20, textAlign: 'right' }}>{game.scores[team]}</span>
             </div>
@@ -120,7 +122,7 @@ function ScorePlate({
         {compact ? null : (
           <span
             style={{ fontFamily: fontName.sans, fontSize: 13, color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' }}
-          >{`Mène ${mene.n} · to ${game.cfg.target}`}</span>
+          >{translate('Mène {0} · to {1}', mene.n, game.cfg.target)}</span>
         )}
       </Plate>
     </button>
@@ -135,39 +137,40 @@ function statusLine(t: PetanqueTable, idle: boolean): string {
   const moving = idle ? null : (t.pending ?? t.remote ?? flow.last);
   if (moving && moving.act !== 'place') {
     const mine = moving.seat === t.mySeat;
-    const who = mine ? 'You' : (record.seats[moving.seat]?.nm ?? 'Player');
-    if (moving.act === 'jack') return `${who} ${mine ? 'throw' : 'throws'} the cochonnet`;
+    const who = mine ? translate('You') : (record.seats[moving.seat]?.nm ?? translate('Player'));
+    if (moving.act === 'jack') return translate('{0} {1} the cochonnet', who, mine ? translate('throw') : translate('throws'));
     if (moving.kind === 'shoot') return `${who} ${mine ? 'shoot' : 'shoots'}`;
-    return `${who} ${mine ? 'point' : 'points'} with a ${KIND_NAMES[moving.kind].toLowerCase()}`;
+    return translate('{0} {1} with a {2}', who, mine ? translate('point') : translate('points'), KIND_NAMES[moving.kind].toLowerCase());
   }
   if (mene.phase === 'done') {
     const result = mene.result;
-    if (!result || result.team === null) return mene.jackOut ? 'Cochonnet out of the court, no points' : 'No points this mène';
+    if (!result || result.team === null) return mene.jackOut ? translate('Cochonnet out of the court, no points') : translate('No points this mène');
     return teamPoints(record, result.team, t.myTeam, result.points);
   }
   if (!turn) return '';
   const me = turn.seat === t.mySeat;
-  const name = me ? 'You' : (record.seats[turn.seat]?.nm ?? 'Player');
-  if (turn.act === 'jack') return me ? 'Your turn: throw the cochonnet 6 to 10 m away' : `${name} throws the cochonnet`;
-  if (turn.act === 'place') return me ? 'The cochonnet landed outside the zone. Tap inside the zone to place it.' : `${name} places the cochonnet`;
+  const name = me ? translate('You') : (record.seats[turn.seat]?.nm ?? translate('Player'));
+  if (turn.act === 'jack') return me ? translate('Your turn: throw the cochonnet 6 to 10 m away') : translate('{0} throws the cochonnet', name);
+  if (turn.act === 'place') return me ? translate('The cochonnet landed outside the zone. Tap inside the zone to place it.') : translate('{0} places the cochonnet', name);
   const hold = holder(mene);
   const myTeam = t.myTeam;
   if (me) {
-    if (hold === null || mene.balls.length === 0) return 'Your turn: get closest to the cochonnet';
-    if (hold === 'tie') return 'Your turn: it is a tie, take the point';
-    return myTeam !== null && hold === myTeam ? 'Your turn: your team holds the point' : 'Your turn: point closer or shoot their boule';
+    if (hold === null || mene.balls.length === 0) return translate('Your turn: get closest to the cochonnet');
+    if (hold === 'tie') return translate('Your turn: it is a tie, take the point');
+    return myTeam !== null && hold === myTeam ? translate('Your turn: your team holds the point') : translate('Your turn: point closer or shoot their boule');
   }
   const status = t.status(turn.seat);
-  if (status === 'away') return `Waiting for ${name}`;
-  return `${name} ${status === 'auto' ? '(played by a bot) ' : ''}is playing`;
+  if (status === 'away') return translate('Waiting for {0}', name);
+  return translate('{0} {1}is playing', name, status === 'auto' ? translate('(played by a bot) ') : '');
 }
 
 function PointChip({ t }: { t: PetanqueTable }): React.ReactElement | null {
+  useLanguage();
   const { game, record } = t;
   if (!game || !record || !game.mene.jack || game.mene.balls.length === 0 || game.mene.phase === 'done') return null;
   const count = counting(game.mene);
   const hold = holder(game.mene);
-  const text = hold === 'tie' ? 'Equal distance' : count.team === null ? '' : `${teamLabel(record, count.team, t.myTeam)} ${pluralName(teamLabel(record, count.team, t.myTeam)) ? 'hold' : 'holds'} the point${count.points > 1 ? ` (${count.points})` : ''}`;
+  const text = hold === 'tie' ? translate('Equal distance') : count.team === null ? '' : translate('{0} {1} the point{2}', teamLabel(record, count.team, t.myTeam), pluralName(teamLabel(record, count.team, t.myTeam)) ? 'hold' : 'holds', count.points > 1 ? ` (${count.points})` : '');
   if (!text) return null;
   const color = count.team === null ? '#ffffff' : TEAM_COLORS[count.team];
   return (
@@ -179,8 +182,9 @@ function PointChip({ t }: { t: PetanqueTable }): React.ReactElement | null {
 }
 
 function KindPicker({ kind, onKind, compact }: { kind: Kind; onKind: (kind: Kind) => void; compact: boolean }): React.ReactElement {
+  useLanguage();
   return (
-    <div role="radiogroup" aria-label="Throw" style={{ display: 'flex', gap: 2, padding: 4, borderRadius: 999, backgroundColor: PLATE, border: '1px solid rgba(255,255,255,0.14)' }}>
+    <div role="radiogroup" aria-label={translate('Throw')} style={{ display: 'flex', gap: 2, padding: 4, borderRadius: 999, backgroundColor: PLATE, border: '1px solid rgba(255,255,255,0.14)' }}>
       {THROW_KINDS.map((item) => {
         const selected = item === kind;
         return (
@@ -215,28 +219,29 @@ function KindPicker({ kind, onKind, compact }: { kind: Kind; onKind: (kind: Kind
 }
 
 function GameOver({ t, compact, onLobby }: { t: PetanqueTable; compact: boolean; onLobby: () => void }): React.ReactElement | null {
+  useLanguage();
   const look = useLook();
   const { record, game } = t;
   if (!record || !game || game.winner === null) return null;
   const winner = game.winner;
   const name = teamLabel(record, winner, t.myTeam);
-  const title = t.myTeam === null ? `${name} wins` : winner === t.myTeam ? 'You win!' : 'You lose';
+  const title = t.myTeam === null ? translate('{0} wins', name) : winner === t.myTeam ? translate('You win!') : translate('You lose');
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(5,8,18,0.5)', padding: compact ? 10 : 20 }}>
-      <div role="dialog" aria-label="Game over" className="pr-rise" style={{ width: '100%', maxWidth: 520, maxHeight: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: compact ? 16 : 22, borderRadius: 20, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div role="dialog" aria-label={translate('Game over')} className="pr-rise" style={{ width: '100%', maxWidth: 520, maxHeight: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: compact ? 16 : 22, borderRadius: 20, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Boule team={winner} size={48} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span style={{ fontFamily: fontName.head, fontSize: 24, color: look.text }}>{title}</span>
-            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{`${game.scores[winner]} to ${game.scores[other(winner)]} after ${game.history.length} ${game.history.length === 1 ? 'mène' : 'mènes'}`}</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('{0} to {1} after {2} {3}', game.scores[winner], game.scores[other(winner)], game.history.length, game.history.length === 1 ? translate('mène') : translate('mènes'))}</span>
           </div>
         </div>
         <div className="pr-scroll" style={{ maxHeight: compact ? 180 : 280, overflowY: 'auto' }}>
           <ScoreTable record={record} game={game} myTeam={t.myTeam} />
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <PillButton label="Back to lobby" tone="secondary" onPress={onLobby} />
-          {t.mySeat >= 0 ? <PillButton label="Rematch" tone="gold" onPress={t.rematch} /> : null}
+          <PillButton label={translate('Back to lobby')} tone="secondary" onPress={onLobby} />
+          {t.mySeat >= 0 ? <PillButton label={translate('Rematch')} tone="gold" onPress={t.rematch} /> : null}
         </div>
       </div>
     </div>
@@ -281,6 +286,7 @@ function GameView({
   onLobby: () => void;
   onScores: () => void;
 }): React.ReactElement {
+  useLanguage();
   const [kind, setKind] = useState<Kind>('half');
   const [measure, setMeasure] = useState(false);
   const [idle, setIdle] = useState(false);
@@ -339,7 +345,7 @@ function GameView({
   const narrow = width < 560;
   const showKinds = canAim && turn?.act === 'boule';
   const readout = aim ? `${aim.dist.toFixed(1)} m · ${KIND_NAMES[aim.kind]}` : null;
-  const hint = !canAim ? null : turn?.act === 'place' ? 'Tap the lit zone' : aim ? KIND_HINTS[aim.kind] : 'Pull back anywhere, release to throw';
+  const hint = !canAim ? null : turn?.act === 'place' ? translate('Tap the lit zone') : aim ? KIND_HINTS[aim.kind] : translate('Pull back anywhere, release to throw');
   const measureButton = canMeasure && (!canAim || turn?.act === 'boule');
   const short = height < 470 && width > height;
   const showLine = line !== '' && !(short && canAim && turn?.act === 'boule');
@@ -390,7 +396,7 @@ function GameView({
               <button
                 type="button"
                 aria-pressed={measure}
-                aria-label={measure ? 'Back to play' : 'Measure'}
+                aria-label={measure ? translate('Back to play') : translate('Measure')}
                 className="pr-press"
                 onClick={() => {
                   setMeasure((value) => !value);
@@ -398,7 +404,7 @@ function GameView({
                 style={{ height: 40, padding: narrow ? 0 : '0 14px 0 10px', width: narrow ? 40 : undefined, justifyContent: 'center', borderRadius: 999, border: '1px solid rgba(255,255,255,0.16)', backgroundColor: measure ? '#ffffff' : PLATE, color: measure ? '#14161a' : '#ffffff', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontFamily: fontName.head, fontSize: 14 }}
               >
                 <Glyph icon={IconRuler} size={ICON_SIZE} color={measure ? '#14161a' : '#ffffff'} />
-                {narrow ? null : measure ? 'Back to play' : 'Measure'}
+                {narrow ? null : measure ? translate('Back to play') : translate('Measure')}
               </button>
             </div>
           ) : null}
@@ -409,7 +415,7 @@ function GameView({
           ) : null}
           {miss > 0 && canAim && turn?.act === 'place' ? (
             <div key={miss} className="pq-toast" style={{ position: 'absolute', left: '50%', top: narrow ? 120 : compact ? 70 : 84, zIndex: 25, pointerEvents: 'none' }}>
-              <Plate style={{ padding: '8px 16px', borderRadius: 999, fontSize: 15, whiteSpace: 'nowrap' }}>Place it inside the lit zone</Plate>
+              <Plate style={{ padding: '8px 16px', borderRadius: 999, fontSize: 15, whiteSpace: 'nowrap' }}>{translate('Place it inside the lit zone')}</Plate>
             </div>
           ) : null}
           {meneDone && result && idle ? (
@@ -417,7 +423,7 @@ function GameView({
               <Plate style={{ padding: compact ? '12px 18px' : '16px 26px', borderRadius: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
                 {result.team !== null ? <Boule team={result.team} size={32} /> : null}
                 <span style={{ fontFamily: fontName.head, fontSize: compact ? 20 : 26, color: result.team === null ? '#ffffff' : TEAM_COLORS[result.team], whiteSpace: 'nowrap' }}>
-                  {result.team === null || !t.record ? 'No points' : `${teamLabel(t.record, result.team, t.myTeam)} +${result.points}`}
+                  {result.team === null || !t.record ? translate('No points') : `${teamLabel(t.record, result.team, t.myTeam)} +${result.points}`}
                 </span>
               </Plate>
             </div>
@@ -430,6 +436,7 @@ function GameView({
 }
 
 export default function Petanque(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const t = usePetanque(props);
   const look = useLook();
   const [rootRef, size] = useSize();
@@ -491,17 +498,17 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
       {t.ready ? (
         <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 35 }}>
           <RoundButton
-            label="How to play"
+            label={translate('How to play')}
             icon={IconQuestionmarkCircle}
             onPress={() => {
               setSheet('rules');
             }}
           />
-          <RoundButton label={muted ? 'Turn sounds on' : 'Mute sounds'} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
+          <RoundButton label={muted ? translate('Turn sounds on') : translate('Mute sounds')} icon={muted ? IconVolumeOff : IconVolumeFull} onPress={toggleMute} />
           {inGame && (t.mySeat >= 0 || t.benched) ? (
             <div ref={menuRef} style={{ position: 'relative' }}>
               <RoundButton
-                label="Game menu"
+                label={translate('Game menu')}
                 icon={IconDotGrid1x3Horizontal}
                 active={menuOpen}
                 onPress={() => {
@@ -509,13 +516,13 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
                 }}
               />
               {menuOpen ? (
-                <div role="menu" aria-label={sheet === 'quality' ? 'Quality' : 'Game menu'} style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 240 }}>
+                <div role="menu" aria-label={sheet === 'quality' ? translate('Quality') : translate('Game menu')} style={{ position: 'absolute', top: '100%', right: 0, marginTop: 8, zIndex: 40, display: 'flex', minWidth: 240 }}>
                   {sheet === 'quality' ? (
                     <DropdownMenu style={FLAT_MENU}>
                       {qualities.map((item) => (
                         <DropdownMenuItem
                           key={item}
-                          label={item}
+                          label={translate(item)}
                           selected={item === quality}
                           onPress={() => {
                             saveQuality(item);
@@ -527,7 +534,7 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
                       {([30, 60] as const).map((rate) => (
                         <DropdownMenuItem
                           key={rate}
-                          label={`${rate} fps`}
+                          label={translate('{0} fps', rate)}
                           selected={fps === rate}
                           onPress={() => {
                             saveFrameRate(rate);
@@ -540,20 +547,20 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
                   ) : (
                     <DropdownMenu style={FLAT_MENU}>
                       <DropdownMenuItem
-                        label="Score sheet"
+                        label={translate('Score sheet')}
                         onPress={() => {
                           setSheet('scores');
                         }}
                       />
                       <DropdownMenuItem
-                        label={`Quality · ${quality}`}
+                        label={translate('Quality · {0}', translate(quality))}
                         onPress={() => {
                           setSheet('quality');
                         }}
                       />
                       {t.benched ? (
                         <DropdownMenuItem
-                          label="Take my seat back"
+                          label={translate('Take my seat back')}
                           onPress={() => {
                             t.backToSeat();
                             setSheet(null);
@@ -561,7 +568,7 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
                         />
                       ) : canLeave ? (
                         <DropdownMenuItem
-                          label="Leave the game, a bot plays for me"
+                          label={translate('Leave the game, a bot plays for me')}
                           onPress={() => {
                             t.leaveGame();
                             setSheet(null);
@@ -569,7 +576,7 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
                         />
                       ) : null}
                       <DropdownMenuItem
-                        label="End the game for everyone"
+                        label={translate('End the game for everyone')}
                         onPress={() => {
                           setSheet('end');
                         }}
@@ -602,19 +609,19 @@ export default function Petanque(props: ActivityProps): React.ReactElement {
       ) : null}
       {sheet === 'end' ? (
         <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(5,8,18,0.5)', padding: 16 }}>
-          <div role="dialog" aria-label="End the game" className="pr-rise" style={{ maxWidth: 360, padding: 20, borderRadius: 20, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>End the game for everyone?</span>
-            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>Everyone goes back to the lobby and the scores of this game are lost.</span>
+          <div role="dialog" aria-label={translate('End the game')} className="pr-rise" style={{ maxWidth: 360, padding: 20, borderRadius: 20, backgroundColor: look.bg, border: `1px solid ${look.border}`, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{translate('End the game for everyone?')}</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 15, color: look.sub }}>{translate('Everyone goes back to the lobby and the scores of this game are lost.')}</span>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <PillButton
-                label="Keep playing"
+                label={translate('Keep playing')}
                 tone="secondary"
                 onPress={() => {
                   setSheet(null);
                 }}
               />
               <PillButton
-                label="End the game"
+                label={translate('End the game')}
                 tone="danger"
                 onPress={() => {
                   t.endGame();

@@ -1,3 +1,4 @@
+import { translate } from '../../language';
 import type { Bot } from '../bots/roster';
 import type { CharacterId } from '../packets';
 import { ticksOf } from '../sim/tick';
@@ -50,7 +51,7 @@ export interface ModeRules {
 
 export const FREE_RUN: ModeRules = {
   id: 'free',
-  name: 'Free Run',
+  get name() { return translate('Free Run'); },
   minPlayers: 1,
   maxPlayers: 8,
   lengthTicks: ticksOf(4 * 60),

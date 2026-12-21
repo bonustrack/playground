@@ -1,3 +1,4 @@
+import { translate } from '../language';
 export type Side = 'a' | 'b';
 export type Variant = 'short' | 'long';
 export type Relax = 'head' | 'block';
@@ -47,8 +48,8 @@ export const MAX_CUBE = 64;
 export const VARIANTS: readonly Variant[] = ['short', 'long'];
 
 export const other = (side: Side): Side => (side === 'a' ? 'b' : 'a');
-export const sideName = (side: Side): string => (side === 'a' ? 'Ivory' : 'Ebony');
-export const variantName = (variant: Variant): string => (variant === 'long' ? 'Long' : 'Short');
+export const sideName = (side: Side): string => (side === 'a' ? translate('Ivory') : translate('Ebony'));
+export const variantName = (variant: Variant): string => (variant === 'long' ? translate('Long') : translate('Short'));
 export const dieOf = (step: Step): number => step[0] - step[1];
 export const opposite = (point: number): number => 25 - point;
 export const across = (point: number, variant: Variant): number =>
@@ -390,7 +391,7 @@ export function winLevel(board: Board, winner: Side, variant: Variant = 'short')
 }
 
 export function levelName(level: number, variant: Variant = 'short'): string {
-  return level === 3 ? 'backgammon' : level === 2 ? (variant === 'long' ? 'mars' : 'gammon') : 'single game';
+  return level === 3 ? 'backgammon' : level === 2 ? (variant === 'long' ? 'mars' : 'gammon') : translate('single game');
 }
 
 export function canDouble(cube: Cube, side: Side, match: MatchInfo, variant: Variant = 'short'): boolean {
@@ -406,7 +407,7 @@ export function stepText(step: Step): string {
 }
 
 export function playText(steps: readonly Step[], hits: readonly boolean[] = []): string {
-  if (steps.length === 0) return 'No move';
+  if (steps.length === 0) return translate('No move');
   return steps.map((step, index) => `${stepText(step)}${hits[index] ? '*' : ''}`).join(' ');
 }
 

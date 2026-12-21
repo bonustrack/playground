@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import { memo, useId, useMemo, useRef, useState } from 'react';
 import { ART, CubeFace, reducedMotion } from './parts';
@@ -367,6 +368,7 @@ export function Board({
   onPlay,
   onRefuse,
 }: BoardProps): React.ReactElement {
+  useLanguage();
   const g = useMemo(() => geometry(width), [width]);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [selected, setSelected] = useState<{ key: string; point: number } | null>(null);
@@ -642,7 +644,7 @@ export function Board({
       ref={rootRef}
       role="group"
       aria-label={label}
-      aria-roledescription="game board"
+      aria-roledescription={translate('game board')}
       style={{
         position: 'relative',
         width: g.width,

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { Text } from '@stage-labs/kit/react-native/text';
 import { fontName, readableForeground } from '@stage-labs/kit/tokens';
 import { memo, type Ref } from 'react';
@@ -39,6 +40,7 @@ const CursorBody = memo(function CursorBody({
   noteEditor,
   hand = false,
 }: Omit<PeerCursorProps, 'screenX' | 'screenY' | 'visible' | 'ref'>): React.ReactElement {
+  useLanguage();
   const labelColor = readableForeground(color);
 
   return (
@@ -73,7 +75,7 @@ const CursorBody = memo(function CursorBody({
             <Avatar address={avatar} name={name} color={color} size={24} />
             <Text text={name} size="2xs" fontWeight="medium" color={labelColor} truncate style={{ lineHeight: 18, maxWidth: 180 }} />
             {hand ? (
-              <span aria-label="Hand raised" style={{ fontSize: 18, lineHeight: '24px' }}>
+              <span aria-label={translate('Hand raised')} style={{ fontSize: 18, lineHeight: '24px' }}>
                 ✋
               </span>
             ) : null}
@@ -86,10 +88,10 @@ const CursorBody = memo(function CursorBody({
                   input?.focus();
                 }}
                 className="pg-cursor-note-input"
-                aria-label="Cursor chat"
+                aria-label={translate('Cursor chat')}
                 value={note}
                 maxLength={MAX_CURSOR_NOTE_LENGTH}
-                placeholder="Say something"
+                placeholder={translate('Say something')}
                 onChange={(event) => {
                   noteEditor.onChange(event.target.value);
                 }}

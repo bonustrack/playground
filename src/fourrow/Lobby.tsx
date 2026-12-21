@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -20,12 +21,13 @@ function heroHeight(narrow: boolean): number {
 }
 
 export function LobbySkeleton({ narrow }: { narrow: boolean }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const block = (height: number, radius = 18): React.ReactElement => (
     <div className="pg-skeleton" style={{ height, borderRadius: radius, backgroundColor: look.panel, flex: 'none' }} />
   );
   return (
-    <div role="status" aria-label="Loading Four in a Row" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+    <div role="status" aria-label={translate('Loading Four in a Row')} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
       <div
         style={{
           maxWidth: 760,
@@ -64,6 +66,7 @@ function SeatCard({
   onSit: () => void;
   onLeave: () => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const record = game ? game[side] : null;
   const mine = record?.sid === me.id;
@@ -72,7 +75,7 @@ function SeatCard({
   return (
     <div
       role="group"
-      aria-label={`${sideName(side)} seat`}
+      aria-label={translate('{0} seat', sideName(side))}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -102,12 +105,12 @@ function SeatCard({
                 textOverflow: 'ellipsis',
               }}
             >
-              {mine ? `${record.name} (you)` : record.name}
+              {mine ? translate('{0} (you)', record.name) : record.name}
             </span>
           </>
         ) : (
           <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub }}>
-            {seatedElsewhere ? 'Waiting for a player' : 'Free seat'}
+            {seatedElsewhere ? translate('Waiting for a player') : translate('Free seat')}
           </span>
         )}
       </div>
@@ -118,12 +121,12 @@ function SeatCard({
             variant="outline"
             color="secondary"
             pill
-            label="Leave seat"
-            accessibility={{ label: `Leave the ${sideName(side)} seat` }}
+            label={translate('Leave seat')}
+            accessibility={{ label: translate('Leave the {0} seat', sideName(side)) }}
             onPress={onLeave}
           />
         ) : !record && !seatedElsewhere ? (
-          <Button size="md" variant="primary" pill label="Sit here" accessibility={{ label: `Sit at ${sideName(side)}` }} onPress={onSit} />
+          <Button size="md" variant="primary" pill label={translate('Sit here')} accessibility={{ label: translate('Sit at {0}', sideName(side)) }} onPress={onSit} />
         ) : null}
       </div>
     </div>
@@ -131,6 +134,7 @@ function SeatCard({
 }
 
 function LiveRow({ game, onWatch }: { game: Game; onWatch: () => void }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [a, b] = scoreAfter(game);
   return (
@@ -170,20 +174,20 @@ function LiveRow({ game, onWatch }: { game: Game; onWatch: () => void }): React.
             textOverflow: 'ellipsis',
           }}
         >
-          {playerName(game, 'a')} vs {playerName(game, 'b')}
+          {playerName(game, 'a')} {translate('vs')} {playerName(game, 'b')}
         </span>
         <span
           style={{ fontFamily: fontName.sans, fontSize: 13, color: look.sub }}
-        >{`Game ${game.n} · ${a}-${b} · ${game.moves.length} ${game.moves.length === 1 ? 'disc' : 'discs'}`}</span>
+        >{translate('Game {0} · {1}-{2} · {3} {4}', game.n, a, b, game.moves.length, game.moves.length === 1 ? 'disc' : 'discs')}</span>
       </div>
-      <Pill text="Live" tone="live" />
+      <Pill text={translate('Live')} tone="live" />
       <Button
         size="sm"
         variant="outline"
         color="secondary"
         pill
-        label="Watch"
-        accessibility={{ label: `Watch ${playerName(game, 'a')} and ${playerName(game, 'b')}` }}
+        label={translate('Watch')}
+        accessibility={{ label: translate('Watch {0} and {1}', playerName(game, 'a'), playerName(game, 'b')) }}
         onPress={onWatch}
       />
     </div>
@@ -201,6 +205,7 @@ export function Lobby({
   width: number;
   onOpenGame: (gid: string) => void;
 }): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [heroLoaded, setHeroLoaded] = useState(false);
   const [timer, setTimer] = useState(choices.timer);
@@ -214,11 +219,11 @@ export function Lobby({
   const others = [...controller.peopleById.values()].filter((person) => !person.isMe).length;
   const hint = seated
     ? others === 0
-      ? 'Waiting for someone to take the other seat. Invite a friend to the call.'
-      : 'Waiting for someone to take the other seat.'
+      ? translate('Waiting for someone to take the other seat. Invite a friend to the call.')
+      : translate('Waiting for someone to take the other seat.')
     : table
-      ? `${table.creator.name} is waiting for an opponent.`
-      : 'Pick a color. The game starts when both seats are taken.';
+      ? translate('{0} is waiting for an opponent.', table.creator.name)
+      : translate('Pick a color. The game starts when both seats are taken.');
   const shownTimer = table ? table.creator.tm : timer;
   const sideOptions = (['a', 'b'] as const).map((value) => ({ value, label: sideName(value), icon: <Disc side={value} size={24} /> }));
 
@@ -284,7 +289,7 @@ export function Lobby({
             }}
           >
             <span style={{ fontFamily: fontName.head, fontSize: narrow ? 28 : 38, lineHeight: narrow ? '32px' : '42px', color: '#ffffff' }}>
-              Four in a Row
+              {translate('Four in a Row')}
             </span>
             <span
               style={{
@@ -295,12 +300,12 @@ export function Lobby({
                 maxWidth: 400,
               }}
             >
-              Drop your discs in turn. Line up four across, up or on a slant to win.
+              {translate('Drop your discs in turn. Line up four across, up or on a slant to win.')}
             </span>
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>Play a friend</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{translate('Play a friend')}</span>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             {(['a', 'b'] as const).map((value) => (
               <SeatCard
@@ -320,13 +325,13 @@ export function Lobby({
             ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none' }}>Move timer</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none' }}>{translate('Move timer')}</span>
             <div style={{ flex: '1 1 260px', minWidth: 0 }}>
               <Segmented
-                label="Move timer"
+                label={translate('Move timer')}
                 value={shownTimer}
                 disabled={table !== null}
-                options={TIMERS.map((value) => ({ value, label: value === 0 ? 'Off' : `${value} s` }))}
+                options={TIMERS.map((value) => ({ value, label: value === 0 ? translate('Off') : `${value} s` }))}
                 onChange={(next) => {
                   choices.timer = next;
                   setTimer(next);
@@ -339,9 +344,9 @@ export function Lobby({
           </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 18, border: `1px solid ${look.border}` }}>
-          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>Play the computer</span>
+          <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text }}>{translate('Play the computer')}</span>
           <Segmented
-            label="Computer level"
+            label={translate('Computer level')}
             value={level}
             options={BOT_LEVELS.map((item) => ({ value: item.level, label: item.name }))}
             onChange={(next) => {
@@ -353,10 +358,10 @@ export function Lobby({
             {BOT_LEVELS.find((item) => item.level === level)?.detail}
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none' }}>I play</span>
+            <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.sub, flex: 'none' }}>{translate('I play')}</span>
             <div style={{ flex: '1 1 200px', minWidth: 0 }}>
               <Segmented
-                label="Your color"
+                label={translate('Your color')}
                 value={side}
                 options={sideOptions}
                 onChange={(next) => {
@@ -371,9 +376,9 @@ export function Lobby({
             variant="primary"
             pill
             block
-            label="Play"
+            label={translate('Play')}
             disabled={seated}
-            accessibility={{ label: 'Play the computer' }}
+            accessibility={{ label: translate('Play the computer') }}
             onPress={() => {
               onOpenGame(controller.playBot(level, side));
             }}
@@ -381,7 +386,7 @@ export function Lobby({
         </div>
         {live.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text, marginBottom: 4 }}>Live now</span>
+            <span style={{ fontFamily: fontName.head, fontSize: 18, color: look.text, marginBottom: 4 }}>{translate('Live now')}</span>
             {live.map((game) => (
               <LiveRow
                 key={game.gid}

@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { withAlpha } from '@stage-labs/kit/badge';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -80,6 +81,7 @@ export interface MoveListProps {
 }
 
 export function MoveList({ plies, current, horizontal, classes, result, onSelect }: MoveListProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLButtonElement | null>(null);
@@ -113,7 +115,7 @@ export function MoveList({ plies, current, horizontal, classes, result, onSelect
         ref={active ? activeRef : undefined}
         type="button"
         className="pg-chess-move"
-        aria-label={`Move ${Math.floor(index / 2) + 1}${index % 2 === 0 ? '' : '...'} ${ply.san}`}
+        aria-label={translate('Move {0}{1} {2}', Math.floor(index / 2) + 1, index % 2 === 0 ? '' : '...', ply.san)}
         aria-current={active ? 'step' : undefined}
         onClick={() => {
           onSelect(index + 1);
@@ -148,11 +150,11 @@ export function MoveList({ plies, current, horizontal, classes, result, onSelect
         ref={scrollRef}
         className="pg-chess-scroll-x"
         role="list"
-        aria-label="Moves"
+        aria-label={translate('Moves')}
         style={{ display: 'flex', alignItems: 'center', gap: 2, overflowX: 'auto', overflowY: 'hidden', padding: '2px 0', minHeight: 34 }}
       >
         {plies.length === 0 ? (
-          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub, padding: '0 6px' }}>No moves yet</span>
+          <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub, padding: '0 6px' }}>{translate('No moves yet')}</span>
         ) : null}
         {plies.map((_, index) => (
           <div key={index} role="listitem" style={{ display: 'flex', alignItems: 'center', flex: 'none' }}>
@@ -169,9 +171,9 @@ export function MoveList({ plies, current, horizontal, classes, result, onSelect
 
   const rows = Math.ceil(plies.length / 2);
   return (
-    <div ref={scrollRef} className="pg-chess-scroll" role="list" aria-label="Moves" style={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
+    <div ref={scrollRef} className="pg-chess-scroll" role="list" aria-label={translate('Moves')} style={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
       {rows === 0 ? (
-        <div style={{ padding: '10px 8px', fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>No moves yet</div>
+        <div style={{ padding: '10px 8px', fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{translate('No moves yet')}</div>
       ) : null}
       {Array.from({ length: rows }, (_, row) => (
         <div

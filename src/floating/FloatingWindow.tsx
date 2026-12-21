@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { fontName, kitPalette, readableForeground } from '@stage-labs/kit/tokens';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -119,15 +120,16 @@ function Face({ person, size, call }: { person: Participant; size: 48 | 64; call
 }
 
 function Tile({ person, call, big }: { person: Participant; call: FloatingCall; big: boolean }): React.ReactElement {
+  useLanguage();
   useTrackChanges(person.stream);
   const colors = tileColors(call.scheme);
   const video = showsVideo(person) && person.stream;
   const speaking = call.speaking.has(person.id);
-  const name = person.isMe ? (big ? `${person.name} (You)` : 'You') : person.name;
+  const name = person.isMe ? (big ? `${person.name} (You)` : translate('You')) : person.name;
   return (
     <div
       role="group"
-      aria-label={person.isMe ? 'Your tile' : `${person.name}'s tile`}
+      aria-label={person.isMe ? translate('Your tile') : translate("{0}'s tile", person.name)}
       data-floating-tile={person.id}
       style={{
         position: 'relative',
@@ -172,7 +174,7 @@ function Tile({ person, call, big }: { person: Participant; call: FloatingCall; 
         }}
       >
         {person.micOn ? null : (
-          <span role="img" aria-label={person.isMe ? 'Your microphone is off' : `${person.name}'s microphone is off`} style={{ display: 'flex' }}>
+          <span role="img" aria-label={person.isMe ? translate('Your microphone is off') : translate("{0}'s microphone is off", person.name)} style={{ display: 'flex' }}>
             <Icon name="micOff" color={colors.labelText} />
           </span>
         )}
@@ -224,6 +226,7 @@ function ControlButton({
 }
 
 function FloatingWindow({ call }: { call: FloatingCall }): React.ReactElement {
+  useLanguage();
   const palette = kitPalette(call.scheme);
   const { main, small, more } = arrange(call);
   const me = call.people.find((person) => person.isMe) ?? null;
@@ -231,7 +234,7 @@ function FloatingWindow({ call }: { call: FloatingCall }): React.ReactElement {
   return (
     <div
       role="main"
-      aria-label="Call"
+      aria-label={translate('Call')}
       style={{
         boxSizing: 'border-box',
         height: '100%',
@@ -249,7 +252,7 @@ function FloatingWindow({ call }: { call: FloatingCall }): React.ReactElement {
         {main?.kind === 'screen' && main.screen.stream ? (
           <div
             role="group"
-            aria-label={`${main.screen.ownerName} is presenting`}
+            aria-label={translate('{0} is presenting', main.screen.ownerName)}
             style={{ position: 'relative', width: '100%', height: '100%', borderRadius: 12, overflow: 'hidden', backgroundColor: '#0b0b0d' }}
           >
             <Feed stream={main.screen.stream} mirrored={false} contain />
@@ -299,22 +302,22 @@ function FloatingWindow({ call }: { call: FloatingCall }): React.ReactElement {
         ) : null}
       </div>
       {me ? (
-        <div role="toolbar" aria-label="Call controls" style={{ flex: 'none', display: 'flex', justifyContent: 'center', gap: 8 }}>
+        <div role="toolbar" aria-label={translate('Call controls')} style={{ flex: 'none', display: 'flex', justifyContent: 'center', gap: 8 }}>
           <ControlButton
             icon={me.micOn ? 'mic' : 'micOff'}
-            label={me.micOn ? 'Turn off microphone' : 'Turn on microphone'}
+            label={me.micOn ? translate('Turn off microphone') : translate('Turn on microphone')}
             danger={!me.micOn}
             scheme={call.scheme}
             onPress={call.onToggleMic}
           />
           <ControlButton
             icon={me.camOn ? 'video' : 'videoOff'}
-            label={me.camOn ? 'Turn off camera' : 'Turn on camera'}
+            label={me.camOn ? translate('Turn off camera') : translate('Turn on camera')}
             danger={!me.camOn}
             scheme={call.scheme}
             onPress={call.onToggleCam}
           />
-          <ControlButton icon="leave" label="Leave the call" danger wide scheme={call.scheme} onPress={call.onLeave} />
+          <ControlButton icon="leave" label={translate('Leave the call')} danger wide scheme={call.scheme} onPress={call.onLeave} />
         </div>
       ) : null}
     </div>
@@ -333,7 +336,7 @@ button:focus-visible { outline: 2px solid ${kitPalette(scheme).link}; outline-of
 
 export function mountWindow(win: Window, call: FloatingCall, onClosed: () => void): FloatingSession {
   const doc = win.document;
-  doc.title = 'Call';
+  doc.title = translate('Call');
   const fonts = doc.createElement('style');
   fonts.textContent = fontFaces();
   const style = doc.createElement('style');

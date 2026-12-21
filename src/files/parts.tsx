@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconChevronLeftMedium } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronLeftMedium';
 import { IconChevronRightMedium } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconChevronRightMedium';
@@ -61,19 +62,19 @@ export function iconFor(entry: Pick<FileEntry, 'kind' | 'mime' | 'name'>): Centr
 export function typeLabel(entry: Pick<FileEntry, 'mime' | 'name'>): string {
   const extension = extensionOf(entry.name);
   if (extension && extension.length <= 5) return extension.toUpperCase();
-  return entry.mime.split('/')[1]?.toUpperCase().slice(0, 8) ?? 'File';
+  return entry.mime.split('/')[1]?.toUpperCase().slice(0, 8) ?? translate('File');
 }
 
 export function availability(entry: FileEntry, snap: FilesSnapshot): string | null {
-  if (entry.asset) return 'In the Playground';
+  if (entry.asset) return translate('In the Playground');
   if (!entry.hash) return null;
   const here = stateOf(snap, entry.hash).phase === 'local';
   const others = snap.holders.get(entry.hash) ?? 0;
   if (!snap.settled && !here && others === 0) return null;
   const total = others + (here ? 1 : 0);
-  if (total === 0) return 'Not available right now';
-  if (here && others === 0) return 'Only on this device';
-  return `On ${total} ${total === 1 ? 'device' : 'devices'}`;
+  if (total === 0) return translate('Not available right now');
+  if (here && others === 0) return translate('Only on this device');
+  return translate('On {0} {1}', total, total === 1 ? 'device' : 'devices');
 }
 
 export function sizeText(entry: FileEntry): string {
@@ -157,6 +158,7 @@ export function Thumb({ entry, fit = 'cover' }: { entry: FileEntry; fit?: 'cover
 }
 
 export function Uploader({ entry }: { entry: FileEntry }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
@@ -171,7 +173,7 @@ export function Uploader({ entry }: { entry: FileEntry }): React.ReactElement {
           whiteSpace: 'nowrap',
         }}
       >
-        {entry.mine ? 'You' : entry.who.name}
+        {entry.mine ? translate('You') : entry.who.name}
       </span>
     </span>
   );
@@ -201,6 +203,7 @@ export function IconButton({
 }
 
 function TextPreview({ blob }: { blob: Blob }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
@@ -244,7 +247,7 @@ function TextPreview({ blob }: { blob: Blob }): React.ReactElement {
       </pre>
       {blob.size > TEXT_PREVIEW_BYTES ? (
         <p style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>
-          Showing the first {formatBytes(TEXT_PREVIEW_BYTES)}. Download the file to read the rest.
+          {translate('Showing the first')} {formatBytes(TEXT_PREVIEW_BYTES)}{translate('. Download the file to read the rest.')}
         </p>
       ) : null}
     </div>
@@ -252,6 +255,7 @@ function TextPreview({ blob }: { blob: Blob }): React.ReactElement {
 }
 
 function PreviewBody({ entry, blob }: { entry: FileEntry; blob: Blob }): React.ReactElement | null {
+  useLanguage();
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const kind = entry.preview;
@@ -287,7 +291,7 @@ function PreviewBody({ entry, blob }: { entry: FileEntry; blob: Blob }): React.R
   }, [blob, kind, entry.mime]);
   if (kind === 'text') return <TextPreview blob={blob} />;
   if (failed || kind === null)
-    return <Notice icon={iconFor(entry)} title="This file cannot be shown here" detail="Download it to open it on your device." />;
+    return <Notice icon={iconFor(entry)} title={translate('This file cannot be shown here')} detail={translate('Download it to open it on your device.')} />;
   if (!url) return null;
   const media: React.CSSProperties = { maxWidth: '100%', maxHeight: '100%', display: 'block' };
   if (kind === 'image') return <img src={url} alt={entry.name} style={{ ...media, objectFit: 'contain' }} />;
@@ -316,6 +320,7 @@ export function Viewer({
   onPick?: (entry: FileEntry) => void;
   actions?: ReactNode;
 }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { engine, snap } = useFiles();
   const [blob, setBlob] = useState<{ key: string; blob: Blob } | null>(null);
@@ -331,10 +336,10 @@ export function Viewer({
     const load = entry.asset
       ? entry.url
         ? fetch(entry.url).then((response) => response.blob())
-        : Promise.reject(new Error('Not available'))
+        : Promise.reject(new Error(translate('Not available')))
       : entry.hash
         ? engine.blobOf(entry.hash, entry.size)
-        : Promise.reject(new Error('Not available'));
+        : Promise.reject(new Error(translate('Not available')));
     void load.then(
       (value) => {
         if (!cancelled) setBlob({ key: entry.key, blob: value });
@@ -352,13 +357,13 @@ export function Viewer({
   let body: ReactNode;
   if (entry.preview === null) {
     body = (
-      <Notice icon={iconFor(entry)} title={`No preview for ${typeLabel(entry)} files`} detail="Download it to open it on your device." />
+      <Notice icon={iconFor(entry)} title={translate('No preview for {0} files', typeLabel(entry))} detail={translate('Download it to open it on your device.')} />
     );
   } else if (shown) {
     body = <PreviewBody entry={entry} blob={shown} />;
   } else if (state.phase === 'waiting' && snap.settled) {
     body = (
-      <Notice icon={iconFor(entry)} title="Waiting for someone who has this file" detail="It opens here as soon as they are online." />
+      <Notice icon={iconFor(entry)} title={translate('Waiting for someone who has this file')} detail={translate('It opens here as soon as they are online.')} />
     );
   } else if (state.phase === 'failed') {
     body = (
@@ -367,7 +372,7 @@ export function Viewer({
           size="sm"
           variant="primary"
           pill
-          label="Retry"
+          label={translate('Retry')}
           onPress={() => {
             setAttempt((value) => value + 1);
           }}
@@ -375,16 +380,16 @@ export function Viewer({
       </Notice>
     );
   } else if (entry.asset && entry.url === null) {
-    body = <Notice icon={iconFor(entry)} title="Not available right now" detail="Nobody online has this photo." />;
+    body = <Notice icon={iconFor(entry)} title={translate('Not available right now')} detail={translate('Nobody online has this photo.')} />;
   } else if (state.phase === 'fetching') {
     body = (
       <div
         role="status"
-        aria-label={`Getting ${entry.name}`}
+        aria-label={translate('Getting {0}', entry.name)}
         style={{ width: 'min(320px, 80%)', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center' }}
       >
         <span style={{ fontFamily: fontName.sans, fontSize: 15, color: '#ffffff' }}>
-          Getting the file · {Math.round(state.progress * 100)}%
+          {translate('Getting the file ·')} {Math.round(state.progress * 100)}%
         </span>
         <div style={{ width: '100%' }}>
           <ProgressBar value={state.progress} color="#ffffff" />
@@ -462,13 +467,13 @@ export function Viewer({
         </div>
         {actions}
         <IconButton
-          label="Download"
+          label={translate('Download')}
           icon={IconArrowDown}
           onPress={() => {
             engine?.download([entry.key]);
           }}
         />
-        <IconButton label="Close" icon={IconCrossSmall} onPress={onClose} />
+        <IconButton label={translate('Close')} icon={IconCrossSmall} onPress={onClose} />
       </div>
       <div
         style={{
@@ -488,14 +493,14 @@ export function Viewer({
         {body}
         {previous && onPick ? (
           <div style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}>
-            <Button size="md" variant="default" uniform pill accessibility={{ label: 'Previous file' }} onPress={() => onPick(previous)}>
+            <Button size="md" variant="default" uniform pill accessibility={{ label: translate('Previous file') }} onPress={() => onPick(previous)}>
               <Glyph icon={IconChevronLeftMedium} size={ICON_SIZE} color={palette.link} />
             </Button>
           </div>
         ) : null}
         {next && onPick ? (
           <div style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)' }}>
-            <Button size="md" variant="default" uniform pill accessibility={{ label: 'Next file' }} onPress={() => onPick(next)}>
+            <Button size="md" variant="default" uniform pill accessibility={{ label: translate('Next file') }} onPress={() => onPick(next)}>
               <Glyph icon={IconChevronRightMedium} size={ICON_SIZE} color={palette.link} />
             </Button>
           </div>

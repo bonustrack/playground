@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { sha256 } from './sha256';
 
 export const MIN_PLAYERS = 2;
@@ -31,11 +32,11 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = { deck: 52, sandwich: true, bigmac: false, ten: false, topbottom: false, penalty: 1, back: true };
 
 export const SLAP_NAMES: Record<SlapRule, string> = {
-  double: 'Double',
-  sandwich: 'Sandwich',
+  get double() { return translate('Double'); },
+  get sandwich() { return translate('Sandwich'); },
   bigmac: 'Big Mac',
-  ten: 'Ten',
-  topbottom: 'Top and bottom',
+  get ten() { return translate('Ten'); },
+  get topbottom() { return translate('Top and bottom'); },
 };
 
 export interface Seat {
@@ -130,7 +131,7 @@ export function honourTries(card: number): number {
   return rank === 12 ? 4 : rank === 11 ? 3 : rank === 10 ? 2 : rank === 9 ? 1 : 0;
 }
 
-export const HONOUR_NAMES: Record<number, string> = { 1: 'Jack', 2: 'Queen', 3: 'King', 4: 'Ace' };
+export const HONOUR_NAMES: Record<number, string> = { get 1() { return translate('Jack'); }, get 2() { return translate('Queen'); }, get 3() { return translate('King'); }, get 4() { return translate('Ace'); } };
 
 const pipValue = (card: number): number => {
   const rank = rankOf(card);

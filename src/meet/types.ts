@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { Activity } from '../presence';
 
 export interface Participant {
@@ -24,12 +25,12 @@ export type SidePanelView = 'activities' | 'chat' | 'effects' | 'people' | 'tran
 
 export const ACTIVITY_NAMES: Record<Activity, string> = {
   playground: 'Playground',
-  race: 'Obstacle race',
-  watch: 'Watch together',
+  get race() { return translate('Obstacle race'); },
+  get watch() { return translate('Watch together'); },
   city: 'Sunset City',
   poker: 'Poker',
-  chess: 'Chess',
-  fourrow: 'Four in a Row',
+  get chess() { return translate('Chess'); },
+  get fourrow() { return translate('Four in a Row'); },
   backgammon: 'Backgammon',
   misterwhite: 'Mister White',
   bataille: 'Bataille corse',
@@ -38,5 +39,5 @@ export const ACTIVITY_NAMES: Record<Activity, string> = {
   croquis: 'Croquis',
   piste: 'Fausse piste',
   petanque: 'La Pétanque',
-  files: 'File explorer',
+  get files() { return translate('File explorer'); },
 };

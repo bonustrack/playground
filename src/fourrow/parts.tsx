@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconCuteRobot } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCuteRobot';
 import { IconUser } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconUser';
 import { withAlpha } from '@stage-labs/kit/badge';
@@ -82,14 +83,14 @@ export function useTicker(active: boolean, intervalMs: number): number {
 
 const DISC = {
   a: {
-    name: 'Ivory',
+    get name() { return translate('Ivory'); },
     base: '#efe5cf',
     face: 'radial-gradient(circle at 34% 30%, #fffaf0 0%, #f3e9d3 42%, #dccaa6 100%)',
     rim: '#cdb88f',
     mark: '',
   },
   b: {
-    name: 'Teal',
+    get name() { return translate('Teal'); },
     base: '#1d6b6f',
     face: 'radial-gradient(circle at 34% 30%, #5aa9a7 0%, #23787a 44%, #134c50 100%)',
     rim: '#0f3f42',
@@ -171,6 +172,7 @@ export function PersonAvatar({
 }
 
 export function CameraBubble({ person, size }: { person: Participant; size: 32 | 48 }): React.ReactElement {
+  useLanguage();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     const video = videoRef.current;
@@ -188,7 +190,7 @@ export function CameraBubble({ person, size }: { person: Participant; size: 32 |
         muted
         playsInline
         autoPlay
-        aria-label={`${person.name} camera`}
+        aria-label={translate('{0} camera', person.name)}
         style={{ width: '100%', height: '100%', objectFit: 'cover', transform: person.isMe ? 'scaleX(-1)' : undefined }}
       />
     </div>

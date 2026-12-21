@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowDown } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowDown';
 import { IconArrowRotateClockwise } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowRotateClockwise';
 import { IconCrossSmall } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconCrossSmall';
@@ -33,6 +34,7 @@ function Skeleton({ count }: { count: number }): React.ReactElement {
 }
 
 function ImageTile({ entry, single, onOpen }: { entry: FileEntry; single: boolean; onOpen: () => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { snap } = useFiles();
   const ratio = entry.width > 0 && entry.height > 0 ? Math.min(2, Math.max(0.5, entry.width / entry.height)) : 4 / 3;
@@ -41,7 +43,7 @@ function ImageTile({ entry, single, onOpen }: { entry: FileEntry; single: boolea
   return (
     <button
       type="button"
-      aria-label={`Open ${entry.name}`}
+      aria-label={translate('Open {0}', entry.name)}
       onClick={onOpen}
       style={{
         position: 'relative',
@@ -74,7 +76,7 @@ function ImageTile({ entry, single, onOpen }: { entry: FileEntry; single: boolea
             textAlign: 'left',
           }}
         >
-          Waiting for someone who has this file
+          {translate('Waiting for someone who has this file')}
         </span>
       ) : null}
     </button>
@@ -82,6 +84,7 @@ function ImageTile({ entry, single, onOpen }: { entry: FileEntry; single: boolea
 }
 
 function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const { engine, snap } = useFiles();
   const state = stateOf(snap, entry.hash);
@@ -89,7 +92,7 @@ function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): 
   let status: React.ReactNode = where ? <span style={{ ...line, fontSize: 13, color: palette.sub }}>{where}</span> : null;
   if (state.phase === 'fetching') status = null;
   else if (state.phase === 'waiting' && snap.settled)
-    status = <span style={{ ...line, fontSize: 13, color: palette.sub }}>Waiting for someone who has this file</span>;
+    status = <span style={{ ...line, fontSize: 13, color: palette.sub }}>{translate('Waiting for someone who has this file')}</span>;
   else if (state.phase === 'failed') status = <span style={{ ...line, fontSize: 13, color: palette.danger }}>{state.reason}</span>;
   else if (!where && !snap.settled)
     status = <span className="pg-skeleton" style={{ width: 96, height: 12, borderRadius: 6, backgroundColor: palette.border }} />;
@@ -113,7 +116,7 @@ function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
         <button
           type="button"
-          aria-label={`Open ${entry.name}`}
+          aria-label={translate('Open {0}', entry.name)}
           onClick={onOpen}
           style={{
             flex: 1,
@@ -145,14 +148,14 @@ function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): 
           <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1, fontFamily: fontName.sans }}>
             <span style={{ ...line, fontFamily: fontName.head, fontSize: 15, color: palette.link }}>{entry.name}</span>
             <span style={{ ...line, fontSize: 13, color: palette.sub }}>
-              {sizeText(entry)} · {typeLabel(entry)} · {entry.mine ? 'You' : entry.who.name}
+              {sizeText(entry)} · {typeLabel(entry)} · {entry.mine ? translate('You') : entry.who.name}
             </span>
             {status}
           </span>
         </button>
         {state.phase === 'failed' ? (
           <IconButton
-            label="Retry"
+            label={translate('Retry')}
             icon={IconArrowRotateClockwise}
             onPress={() => {
               engine?.download([entry.key]);
@@ -160,7 +163,7 @@ function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): 
           />
         ) : busy ? (
           <IconButton
-            label="Cancel"
+            label={translate('Cancel')}
             icon={IconCrossSmall}
             onPress={() => {
               if (entry.hash) engine?.cancel(entry.hash);
@@ -168,7 +171,7 @@ function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): 
           />
         ) : (
           <IconButton
-            label={`Download ${entry.name}`}
+            label={translate('Download {0}', entry.name)}
             icon={IconArrowDown}
             onPress={() => {
               engine?.download([entry.key]);
@@ -191,6 +194,7 @@ function FileCard({ entry, onOpen }: { entry: FileEntry; onOpen: () => void }): 
 }
 
 function Gone(): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   return (
     <div
@@ -203,7 +207,7 @@ function Gone(): React.ReactElement {
         border: `1px dashed ${palette.border}`,
       }}
     >
-      <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>This file is no longer shared</span>
+      <span style={{ fontFamily: fontName.sans, fontSize: 14, color: palette.sub }}>{translate('This file is no longer shared')}</span>
     </div>
   );
 }
@@ -313,11 +317,12 @@ function LocalPreview({ upload }: { upload: Upload }): React.ReactElement {
 }
 
 export function Draft({ pending }: { pending: number }): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   const { engine, snap } = useFiles();
   if (snap.draft.length + pending === 0) return null;
   return (
-    <div role="list" aria-label="Files to send" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingBottom: 8 }}>
+    <div role="list" aria-label={translate('Files to send')} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingBottom: 8 }}>
       {snap.draft.map((upload) => (
         <div
           key={upload.id}
@@ -352,7 +357,7 @@ export function Draft({ pending }: { pending: number }): React.ReactElement | nu
             color="secondary"
             uniform
             pill
-            accessibility={{ label: `Remove ${upload.name}` }}
+            accessibility={{ label: translate('Remove {0}', upload.name) }}
             onPress={() => {
               engine?.removeDraft(upload.id);
             }}
@@ -373,6 +378,7 @@ export function Draft({ pending }: { pending: number }): React.ReactElement | nu
 }
 
 export function Outbox(): React.ReactElement | null {
+  useLanguage();
   const palette = useKitPalette();
   const { engine, snap } = useFiles();
   if (snap.outbox.length === 0) return null;
@@ -386,7 +392,7 @@ export function Outbox(): React.ReactElement | null {
           <div
             key={item.id}
             role="status"
-            aria-label={item.failed ? 'Could not send' : 'Sending files'}
+            aria-label={item.failed ? translate('Could not send') : translate('Sending files')}
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -399,8 +405,8 @@ export function Outbox(): React.ReactElement | null {
           >
             <span style={{ fontFamily: fontName.sans, fontSize: 14, color: item.failed ? palette.danger : palette.sub }}>
               {item.failed
-                ? (error ?? 'Could not send these files.')
-                : `Sending ${count} ${count === 1 ? 'file' : 'files'} · ${Math.round(progress * 100)}%`}
+                ? (error ?? translate('Could not send these files.'))
+                : translate('Sending {0} {1} · {2}%', count, count === 1 ? translate('file') : translate('files'), Math.round(progress * 100))}
             </span>
             {item.failed ? (
               <div style={{ display: 'flex', gap: 8 }}>
@@ -408,7 +414,7 @@ export function Outbox(): React.ReactElement | null {
                   size="sm"
                   variant="primary"
                   pill
-                  label="Retry"
+                  label={translate('Retry')}
                   onPress={() => {
                     engine?.retryOutbox(item.id);
                   }}
@@ -418,7 +424,7 @@ export function Outbox(): React.ReactElement | null {
                   variant="outline"
                   color="secondary"
                   pill
-                  label="Remove"
+                  label={translate('Remove')}
                   onPress={() => {
                     engine?.removeOutbox(item.id);
                   }}

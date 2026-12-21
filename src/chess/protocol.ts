@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import type { JsonValue } from '../activities/types';
 import { callCache } from '../history';
 import { canMate, isUci, other, replay, sideName, type Replay, type Side } from './rules';
@@ -233,7 +234,7 @@ function parseSeek(value: JsonValue | undefined, sid: string): SeekRecord | null
     tc: timeControl(value.tc),
     side,
     to: text(value.to, 64),
-    name: text(value.name) || 'Someone',
+    name: text(value.name) || translate('Someone'),
     color: text(value.color, 16) || '#888888',
     avatar: text(value.avatar, 120),
     at: typeof value.at === 'number' && Number.isFinite(value.at) ? value.at : 0,
@@ -467,73 +468,73 @@ export function movesMadeBy(side: Side, plies: number): number {
 export function resultText(game: Game): string {
   const result = game.result;
   if (!result) return '';
-  const winner = result.winner ? `${playerName(game, result.winner)} won` : '';
+  const winner = result.winner ? translate('{0} won', playerName(game, result.winner)) : '';
   switch (result.reason) {
     case 'checkmate':
-      return `${winner} by checkmate`;
+      return translate('{0} by checkmate', winner);
     case 'resign':
-      return `${winner} by resignation`;
+      return translate('{0} by resignation', winner);
     case 'timeout':
-      return `${winner} on time`;
+      return translate('{0} on time', winner);
     case 'timeout-draw':
-      return 'Draw, time ran out but no mate was possible';
+      return translate('Draw, time ran out but no mate was possible');
     case 'stalemate':
-      return 'Draw by stalemate';
+      return translate('Draw by stalemate');
     case 'insufficient':
-      return 'Draw by insufficient material';
+      return translate('Draw by insufficient material');
     case 'threefold':
-      return 'Draw by repetition';
+      return translate('Draw by repetition');
     case 'fifty':
-      return 'Draw by the 50-move rule';
+      return translate('Draw by the 50-move rule');
     case 'agreement':
-      return 'Draw by agreement';
+      return translate('Draw by agreement');
     case 'abandon':
-      return `${winner}, the other player left`;
+      return translate('{0}, the other player left', winner);
     case 'abandon-draw':
-      return 'Draw, the other player left';
+      return translate('Draw, the other player left');
     case 'abort':
-      return 'Game aborted';
+      return translate('Game aborted');
   }
 }
 
 export function resultTitle(game: Game, mySide: Side | null): string {
   const result = game.result;
   if (!result) return '';
-  if (result.reason === 'abort') return 'Game aborted';
-  if (!result.winner) return 'Draw';
-  if (mySide) return result.winner === mySide ? 'You won' : 'You lost';
-  return `${playerName(game, result.winner)} won`;
+  if (result.reason === 'abort') return translate('Game aborted');
+  if (!result.winner) return translate('Draw');
+  if (mySide) return result.winner === mySide ? translate('You won') : translate('You lost');
+  return translate('{0} won', playerName(game, result.winner));
 }
 
 export function resultReason(game: Game, mySide: Side | null): string {
   const result = game.result;
   if (!result) return '';
-  const who = (side: Side | null): string => (side === null ? 'Someone' : side === mySide ? 'You' : playerName(game, side));
+  const who = (side: Side | null): string => (side === null ? translate('Someone') : side === mySide ? translate('You') : playerName(game, side));
   switch (result.reason) {
     case 'checkmate':
-      return 'by checkmate';
+      return translate('by checkmate');
     case 'resign':
-      return result.side === mySide ? 'You resigned' : 'by resignation';
+      return result.side === mySide ? translate('You resigned') : translate('by resignation');
     case 'timeout':
-      return result.side === mySide ? 'You ran out of time' : 'on time';
+      return result.side === mySide ? translate('You ran out of time') : translate('on time');
     case 'timeout-draw':
-      return `${who(result.side)} ran out of time, but no mate was possible`;
+      return translate('{0} ran out of time, but no mate was possible', who(result.side));
     case 'stalemate':
-      return 'by stalemate';
+      return translate('by stalemate');
     case 'insufficient':
-      return 'by insufficient material';
+      return translate('by insufficient material');
     case 'threefold':
-      return 'by repetition';
+      return translate('by repetition');
     case 'fifty':
-      return 'by the 50-move rule';
+      return translate('by the 50-move rule');
     case 'agreement':
-      return 'by agreement';
+      return translate('by agreement');
     case 'abandon':
     case 'abandon-draw':
-      return `${who(result.side)} left the game`;
+      return translate('{0} left the game', who(result.side));
     case 'abort':
-      if (!game.w || !game.b) return 'The game never started';
-      return result.idle ? `${who(result.side)} did not make a first move in time` : `${who(result.side)} aborted the game`;
+      if (!game.w || !game.b) return translate('The game never started');
+      return result.idle ? translate('{0} did not make a first move in time', who(result.side)) : translate('{0} aborted the game', who(result.side));
   }
 }
 
@@ -551,10 +552,10 @@ export function playerName(game: Game, side: Side): string {
 }
 
 export function tcLabel(tc: TimeControl | null): string {
-  if (!tc) return 'No clock';
+  if (!tc) return translate('No clock');
   const minutes = tc[0] / 60;
-  if (minutes < 1) return tc[1] > 0 ? `${tc[0]}s | ${tc[1]}` : `${tc[0]} sec`;
-  return tc[1] > 0 ? `${minutes} | ${tc[1]}` : `${minutes} min`;
+  if (minutes < 1) return tc[1] > 0 ? `${tc[0]}s | ${tc[1]}` : translate('{0} sec', tc[0]);
+  return tc[1] > 0 ? `${minutes} | ${tc[1]}` : translate('{0} min', minutes);
 }
 
 export function tcCategory(tc: TimeControl | null): 'Bullet' | 'Blitz' | 'Rapid' | 'Unlimited' {

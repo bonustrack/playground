@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconArrowTopBottom } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconArrowTopBottom';
 import { IconSettingsGear1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsGear1';
 import { useKitPalette } from '@stage-labs/kit/react-native/theme-context';
@@ -103,6 +104,7 @@ function visibleGame(games: readonly Game[], gid: string | null): Game | null {
 }
 
 export default function Chess(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const { me, people, compact: hostCompact } = props;
   const palette = useKitPalette();
   const settings = useChessSettings();
@@ -336,7 +338,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
         if (result?.bestmove && result.bestmove !== '(none)') setHint({ key, uci: result.bestmove });
       })
       .catch(() => {
-        showToast('Hints are not available right now');
+        showToast(translate('Hints are not available right now'));
       })
       .finally(() => {
         setHintLoading(false);
@@ -425,7 +427,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
       const computer = mode === 'computer';
       return (
         <PlayerBar
-          name={isMine ? me.name : computer ? 'Computer' : 'Opponent'}
+          name={isMine ? me.name : computer ? translate('Computer') : translate('Opponent')}
           color={isMine ? me.color : '#9aa1aa'}
           avatar={isMine ? me.avatar : ''}
           person={isMine ? me : null}
@@ -436,7 +438,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
           advantage={0}
           clock={null}
           active={false}
-          status={isMine ? '' : computer ? 'Pick a level, then press Play' : 'Pick a time control and challenge someone'}
+          status={isMine ? '' : computer ? translate('Pick a level, then press Play') : translate('Pick a time control and challenge someone')}
           statusTone="normal"
           thinking={false}
           compact={compact}
@@ -460,19 +462,19 @@ export default function Chess(props: ActivityProps): React.ReactElement {
         }
       : null;
     const statusText = !record
-      ? 'Waiting to join'
+      ? translate('Waiting to join')
       : record.bot
         ? controller.engineError && live
-          ? 'Could not start the computer'
+          ? translate('Could not start the computer')
           : ''
         : live && !person
-          ? 'Left the call'
+          ? translate('Left the call')
           : live && person && person.activity !== 'chess'
-            ? 'Away from the board'
+            ? translate('Away from the board')
             : '';
     return (
       <PlayerBar
-        name={record?.bot ? `${name} · Level ${record.bot}` : name}
+        name={record?.bot ? translate('{0} · Level {1}', name, record.bot) : name}
         color={record?.color ?? '#9aa1aa'}
         avatar={record?.avatar ?? ''}
         person={person}
@@ -532,7 +534,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
       {evalWidth > 0 ? <EvalBar score={evalScore} orientation={orientation} height={boardSize} width={evalWidth} /> : null}
       <div style={{ position: 'relative' }}>
         {loading && boardSize > 0 ? (
-          <div role="status" aria-label="Loading the board" className="pg-skeleton" style={{ width: boardSize, height: boardSize, borderRadius: 6, backgroundColor: palette.border }} />
+          <div role="status" aria-label={translate('Loading the board')} className="pg-skeleton" style={{ width: boardSize, height: boardSize, borderRadius: 6, backgroundColor: palette.border }} />
         ) : boardSize > 0 ? (
           <Board
             fen={fen}
@@ -574,7 +576,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
           <>
             <div className="pg-skeleton" style={{ position: 'absolute', inset: 0, borderRadius: 6, backgroundColor: 'rgba(255, 255, 255, 0.18)', pointerEvents: 'none' }} />
             <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-              <LoadBar task={ART_TASK} label="Loading the board" width={Math.min(160, boardSize / 2)} color="#ffffff" track="rgba(255, 255, 255, 0.35)" />
+              <LoadBar task={ART_TASK} label={translate('Loading the board')} width={Math.min(160, boardSize / 2)} color="#ffffff" track="rgba(255, 255, 255, 0.35)" />
             </div>
           </>
         ) : null}
@@ -594,7 +596,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
               const accepting = game.rematch !== null;
               const gid = controller.offerRematch(game);
               if (gid) openGame(gid);
-              else if (!accepting) showToast('Rematch offered');
+              else if (!accepting) showToast(translate('Rematch offered'));
             }}
             onNewGame={newGame}
           />
@@ -624,7 +626,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
               display: reviewing ? 'none' : 'block',
             }}
           >
-            {live ? 'Back to the game' : 'Jump to the end'}
+            {live ? translate('Back to the game') : translate('Jump to the end')}
           </button>
         ) : null}
       </div>
@@ -688,12 +690,12 @@ export default function Chess(props: ActivityProps): React.ReactElement {
   const liveCount = games.filter((item) => item.status === 'live' && controller.attended(item)).length;
   const tabs = (
     <Segmented<Tab>
-      label="Chess panel"
+      label={translate('Chess panel')}
       value={tab === 'game' && !game ? 'play' : tab}
       options={[
-        { value: 'play', label: 'Play' },
-        ...(game ? [{ value: 'game' as const, label: 'Game' }] : []),
-        { value: 'games', label: liveCount > 1 ? `Games ${liveCount}` : 'Games' },
+        { value: 'play', label: translate('Play') },
+        ...(game ? [{ value: 'game' as const, label: translate('Game') }] : []),
+        { value: 'games', label: liveCount > 1 ? translate('Games {0}', liveCount) : translate('Games') },
       ]}
       onChange={(next) => {
         setTab(next);
@@ -706,7 +708,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
     <div style={{ display: 'flex', alignItems: 'center', gap: 2, flex: 'none' }}>
       <IconButton
         icon={IconArrowTopBottom}
-        label="Flip the board"
+        label={translate('Flip the board')}
         onPress={() => {
           setFlipped((current) => !current);
         }}
@@ -714,7 +716,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
       <div data-chess-settings-toggle style={{ display: 'flex' }}>
         <IconButton
           icon={IconSettingsGear1}
-          label="Board settings"
+          label={translate('Board settings')}
           active={settingsOpen}
           onPress={() => {
             setSettingsOpen((current) => !current);
@@ -725,7 +727,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
   );
 
   const loadingPanel = (
-    <div role="status" aria-label="Loading games" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div role="status" aria-label={translate('Loading games')} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {[0, 1, 2, 3].map((index) => (
         <div key={index} className="pg-skeleton" style={{ height: index === 0 ? 40 : 56, borderRadius: 14, backgroundColor: palette.border }} />
       ))}
@@ -860,7 +862,7 @@ export default function Chess(props: ActivityProps): React.ReactElement {
     <div
       ref={rootRef}
       role="application"
-      aria-label="Chess"
+      aria-label={translate('Chess')}
       data-player={me.id}
       data-layout={layout}
       data-state={import.meta.env.DEV ? JSON.stringify(props.state) : undefined}

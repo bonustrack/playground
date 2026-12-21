@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { loadTextures, releaseTextures } from './square';
 import type { FrameRate, Quality } from './quality';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -65,6 +66,7 @@ export function CourtStage({
   onAim,
   onPlaceMiss,
 }: Props): React.ReactElement {
+  useLanguage();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const courtRef = useRef<CourtScene | null>(null);
@@ -469,7 +471,7 @@ export function CourtStage({
       .map((item) => ({
         id: item.ball.id,
         team: teamOf(item.ball.seat),
-        text: item.d < 0.001 ? 'touching' : item.d < 0.02 ? `${Math.round(item.d * 1000)} mm` : item.d < 1 ? `${Math.round(item.d * 100)} cm` : `${item.d.toFixed(2)} m`,
+        text: item.d < 0.001 ? 'touching' : item.d < 0.02 ? translate('{0} mm', Math.round(item.d * 1000)) : item.d < 1 ? translate('{0} cm', Math.round(item.d * 100)) : `${item.d.toFixed(2)} m`,
         best: bestOf.includes(item.ball.id),
       }));
   }, [mene, showLabels]);
@@ -518,7 +520,7 @@ export function CourtStage({
     >
       <canvas
         ref={canvasRef}
-        aria-label="Pétanque court"
+        aria-label={translate('Pétanque court')}
         style={{
           position: 'absolute',
           inset: 0,
@@ -532,7 +534,7 @@ export function CourtStage({
       {!loaded && !failed ? (
         <div
           role="progressbar"
-          aria-label="Loading court"
+          aria-label={translate('Loading court')}
           aria-valuenow={progress}
           style={{
             position: 'absolute',
@@ -545,12 +547,12 @@ export function CourtStage({
             fontSize: 14,
           }}
         >
-          Loading court {progress}%
+          {translate('Loading court')} {progress}%
         </div>
       ) : null}
       {failed ? (
         <div role="alert" style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', padding: '10px 16px', borderRadius: 12, backgroundColor: 'rgba(12,14,17,0.8)', color: '#ffffff', fontFamily: fontName.sans, fontSize: 15 }}>
-          The court could not load. Check your connection and reopen the game.
+          {translate('The court could not load. Check your connection and reopen the game.')}
         </div>
       ) : null}
       {labels.length > 0 ? (

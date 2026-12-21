@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconQuestionmarkCircle } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconQuestionmarkCircle';
 import { IconSettingsSliderThree } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconSettingsSliderThree';
 import { fontName } from '@stage-labs/kit/tokens';
@@ -16,6 +17,7 @@ import { useGame } from './useGame';
 type Zoom = Parameters<React.ComponentProps<typeof ZoomProvider>['value']>[0];
 
 export default function Piste(props: ActivityProps): React.ReactElement {
+  useLanguage();
   const look = useLook();
   const [rootRef, size] = useSize();
   const { model, actions } = useGame(props);
@@ -52,7 +54,7 @@ export default function Piste(props: ActivityProps): React.ReactElement {
     screen = (
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
         <span style={{ fontFamily: fontName.sans, fontSize: 17, color: look.sub, maxWidth: 360 }}>
-          Fausse piste needs a secure connection to keep hands and words secret. Open this call with an https link to play.
+          {translate('Fausse piste needs a secure connection to keep hands and words secret. Open this call with an https link to play.')}
         </span>
       </div>
     );
@@ -101,7 +103,7 @@ export default function Piste(props: ActivityProps): React.ReactElement {
         {ready && !playing && model.supported ? (
           <div style={{ position: 'absolute', top: 16, right: ACTIVITY_CLOSE_SPACE, display: 'flex', gap: 8, zIndex: 30 }}>
             <RoundButton
-              label="How to play"
+              label={translate('How to play')}
               icon={IconQuestionmarkCircle}
               onPress={() => {
                 setSheet('rules');
@@ -109,7 +111,7 @@ export default function Piste(props: ActivityProps): React.ReactElement {
             />
             {inLobby && model.joined ? (
               <RoundButton
-                label="Game settings"
+                label={translate('Game settings')}
                 icon={IconSettingsSliderThree}
                 onPress={() => {
                   setSheet('settings');

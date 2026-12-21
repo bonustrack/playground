@@ -1,3 +1,4 @@
+import { translate } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import type { Kind } from './physics';
 import { teamOf, type Team } from './rules';
@@ -10,26 +11,26 @@ export const TEAM_COLORS = ['#f2c14e', '#6cb6ff'] as const;
 export const TEAM_STEEL = ['Shiny steel', 'Dark steel'] as const;
 
 export const KIND_NAMES: Record<Kind, string> = {
-  jack: 'Cochonnet',
-  roll: 'Roll',
-  half: 'Half lob',
-  high: 'High lob',
-  shoot: 'Shoot',
+  get jack() { return translate('Cochonnet'); },
+  get roll() { return translate('Roll'); },
+  get half() { return translate('Half lob'); },
+  get high() { return translate('High lob'); },
+  get shoot() { return translate('Shoot'); },
 };
 
 export const KIND_HINTS: Record<Kind, string> = {
-  jack: 'The ring shows where the cochonnet should stop',
-  roll: 'Low and rolling: the ring shows where it should stop',
-  half: 'Lands halfway, then rolls to the ring',
-  high: 'Drops almost dead on the ring, over other boules',
-  shoot: 'Flies straight onto the ring to knock a boule away',
+  get jack() { return translate('The ring shows where the cochonnet should stop'); },
+  get roll() { return translate('Low and rolling: the ring shows where it should stop'); },
+  get half() { return translate('Lands halfway, then rolls to the ring'); },
+  get high() { return translate('Drops almost dead on the ring, over other boules'); },
+  get shoot() { return translate('Flies straight onto the ring to knock a boule away'); },
 };
 
 export function teamLabel(record: GameRecord, team: Team, myTeam: Team | null): string {
-  if (myTeam !== null) return team === myTeam ? 'Us' : 'Them';
+  if (myTeam !== null) return team === myTeam ? translate('Us') : translate('Them');
   const names = record.seats.flatMap((seat, index) => (seat && teamOf(index) === team ? [seat.nm] : []));
-  if (names.length === 1) return names[0] ?? `Team ${team + 1}`;
-  return `Team ${team + 1}`;
+  if (names.length === 1) return names[0] ?? translate('Team {0}', team + 1);
+  return translate('Team {0}', team + 1);
 }
 
 export function Boule({ team, size, empty = false }: { team: Team; size: number; empty?: boolean }): React.ReactElement {

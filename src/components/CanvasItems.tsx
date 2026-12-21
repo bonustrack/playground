@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { IconImages1 } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconImages1';
 import { IconPencil } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconPencil';
 import { IconTrashCan } from '@central-icons-react-native/round-outlined-radius-1-stroke-2/IconTrashCan';
@@ -75,6 +76,7 @@ interface TextEditorProps {
 }
 
 function TextEditor({ initialText, onChange, onDone }: TextEditorProps): React.ReactElement {
+  useLanguage();
   const editorRef = useRef<HTMLDivElement | null>(null);
   const initialTextRef = useRef(initialText);
 
@@ -95,8 +97,8 @@ function TextEditor({ initialText, onChange, onDone }: TextEditorProps): React.R
       contentEditable="plaintext-only"
       suppressContentEditableWarning
       role="textbox"
-      aria-label="Text"
-      data-placeholder="Type something"
+      aria-label={translate('Text')}
+      data-placeholder={translate('Type something')}
       onInput={(event) => {
         onChange(event.currentTarget.innerText.slice(0, MAX_TEXT_ITEM_LENGTH));
       }}
@@ -143,6 +145,7 @@ const ItemFrame = memo(function ItemFrame({
   onUnqueueVideo,
   onPlayNextVideo,
 }: ItemFrameProps): React.ReactElement {
+  useLanguage();
   const palette = useKitPalette();
   const frameRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; itemX: number; itemY: number; moved: boolean } | null>(null);
@@ -233,7 +236,7 @@ const ItemFrame = memo(function ItemFrame({
     else if (assetUrl === null) {
       content = (
         <div
-          title="This image is no longer available"
+          title={translate('This image is no longer available')}
           style={{ ...imageBox, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: palette.border }}
         >
           <Glyph icon={IconImages1} size={ICON_SIZE} color={palette.sub} />
@@ -292,7 +295,7 @@ const ItemFrame = memo(function ItemFrame({
     const roll = table.rolls[item.id];
     const waitingFor = roll && roll.value === null && !roll.invalid ? roll.waitingFor : null;
     const waitingName =
-      waitingFor === null ? null : waitingFor === table.mySessionId ? 'you' : (table.people[waitingFor]?.name ?? 'someone who left');
+      waitingFor === null ? null : waitingFor === table.mySessionId ? 'you' : (table.people[waitingFor]?.name ?? translate('someone who left'));
     const winner =
       item.kind === 'spinner' && roll && roll.value !== null && roll.sides === item.entries.length ? item.entries[roll.value] : null;
     content = (
@@ -397,9 +400,9 @@ const ItemFrame = memo(function ItemFrame({
                 size="sm"
                 variant="primary"
                 pill
-                label={item.kind === 'coin' ? 'Flip' : item.kind === 'spinner' ? 'Spin' : 'Roll'}
+                label={item.kind === 'coin' ? translate('Flip') : item.kind === 'spinner' ? translate('Spin') : translate('Roll')}
                 accessibility={{
-                  label: item.kind === 'coin' ? 'Flip the coin' : item.kind === 'spinner' ? 'Spin the wheel' : 'Roll the die',
+                  label: item.kind === 'coin' ? translate('Flip the coin') : item.kind === 'spinner' ? translate('Spin the wheel') : translate('Roll the die'),
                 }}
                 onPress={() => {
                   onRollItem(item.id);
@@ -407,14 +410,14 @@ const ItemFrame = memo(function ItemFrame({
               />
             ) : null}
             {item.kind === 'spinner' ? (
-              <HoverTip label="Edit the choices, one per line">
+              <HoverTip label={translate('Edit the choices, one per line')}>
                 <Button
                   size="sm"
                   variant="ghost"
                   color="secondary"
                   uniform
                   pill
-                  accessibility={{ label: 'Edit the choices' }}
+                  accessibility={{ label: translate('Edit the choices') }}
                   onPress={() => {
                     onEditItem(item.id);
                   }}
@@ -425,14 +428,14 @@ const ItemFrame = memo(function ItemFrame({
             ) : null}
             {item.kind === 'text' ? (
               <>
-                <HoverTip label="Edit text">
+                <HoverTip label={translate('Edit text')}>
                   <Button
                     size="sm"
                     variant="ghost"
                     color="secondary"
                     uniform
                     pill
-                    accessibility={{ label: 'Edit text' }}
+                    accessibility={{ label: translate('Edit text') }}
                     onPress={() => {
                       onEditItem(item.id);
                     }}
@@ -440,27 +443,27 @@ const ItemFrame = memo(function ItemFrame({
                     <Glyph icon={IconPencil} size={ICON_SIZE} color={palette.link} />
                   </Button>
                 </HoverTip>
-                <HoverTip label="Smaller text">
+                <HoverTip label={translate('Smaller text')}>
                   <Button
                     size="sm"
                     variant="ghost"
                     color="secondary"
                     pill
                     label="A-"
-                    accessibility={{ label: 'Smaller text' }}
+                    accessibility={{ label: translate('Smaller text') }}
                     onPress={() => {
                       onUpdateItem(item.id, scaledItemSize(item, 1 / TEXT_SIZE_STEP));
                     }}
                   />
                 </HoverTip>
-                <HoverTip label="Bigger text">
+                <HoverTip label={translate('Bigger text')}>
                   <Button
                     size="sm"
                     variant="ghost"
                     color="secondary"
                     pill
                     label="A+"
-                    accessibility={{ label: 'Bigger text' }}
+                    accessibility={{ label: translate('Bigger text') }}
                     onPress={() => {
                       onUpdateItem(item.id, scaledItemSize(item, TEXT_SIZE_STEP));
                     }}
@@ -470,7 +473,7 @@ const ItemFrame = memo(function ItemFrame({
                   <button
                     key={swatch}
                     type="button"
-                    aria-label={`Text color ${swatch}`}
+                    aria-label={translate('Text color {0}', swatch)}
                     aria-pressed={swatch === item.color}
                     onClick={() => {
                       onUpdateItem(item.id, { color: swatch });
@@ -489,14 +492,14 @@ const ItemFrame = memo(function ItemFrame({
                 ))}
               </>
             ) : null}
-            <HoverTip label="Delete" shortcut="Del">
+            <HoverTip label={translate('Delete')} shortcut="Del">
               <Button
                 size="sm"
                 variant="ghost"
                 color="danger"
                 uniform
                 pill
-                accessibility={{ label: 'Remove from playground' }}
+                accessibility={{ label: translate('Remove from playground') }}
                 onPress={() => {
                   onRemoveItem(item.id);
                 }}
@@ -510,7 +513,7 @@ const ItemFrame = memo(function ItemFrame({
 
       {selected && !editing && item.kind !== 'timer' ? (
         <div
-          title="Drag to resize"
+          title={translate('Drag to resize')}
           onPointerDown={handleResizeStart}
           onPointerMove={handleResizeMove}
           onPointerUp={handleResizeEnd}

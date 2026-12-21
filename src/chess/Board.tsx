@@ -1,3 +1,4 @@
+import { translate, useLanguage } from '../language';
 import { fontName } from '@stage-labs/kit/tokens';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FILES, legalMovesFrom, placementOf, type PieceSymbol, type Placement, type Side, type Square } from './rules';
@@ -290,6 +291,7 @@ function sameArrow(left: BoardArrow, right: BoardArrow): boolean {
 }
 
 export function Board(props: BoardProps): React.ReactElement {
+  useLanguage();
   const { fen, orientation, size, theme, pieces, coords, showLegal, lastMove, check, movable, premovable, premoves, autoQueen } = props;
   const square = size / 8;
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -600,7 +602,7 @@ export function Board(props: BoardProps): React.ReactElement {
   const cursorPiece = keyboard && cursor ? pieceAt(cursor) : undefined;
   const cursorText =
     keyboard && cursor
-      ? `${cursor}, ${cursorPiece ? `${cursorPiece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[cursorPiece.type]}` : 'empty'}${selected === cursor ? ', selected' : legalTargets.has(cursor) ? ', you can move here' : ''}`
+      ? `${cursor}, ${cursorPiece ? `${cursorPiece.color === 'w' ? 'white' : 'black'} ${PIECE_NAMES[cursorPiece.type]}` : 'empty'}${selected === cursor ? translate(', selected') : legalTargets.has(cursor) ? translate(', you can move here') : ''}`
       : '';
   const allArrows = [...props.arrows, ...userArrows, ...(annotating && annotating.from !== annotating.to ? [annotating] : [])];
 
@@ -659,7 +661,7 @@ export function Board(props: BoardProps): React.ReactElement {
     return (
       <div
         role="dialog"
-        aria-label="Choose a piece to promote to"
+        aria-label={translate('Choose a piece to promote to')}
         style={{ position: 'absolute', inset: 0, zIndex: 60, backgroundColor: 'rgba(0, 0, 0, 0.3)' }}
         onPointerDown={(event) => {
           event.stopPropagation();
@@ -687,7 +689,7 @@ export function Board(props: BoardProps): React.ReactElement {
               key={type}
               type="button"
               className="pg-chess-promo"
-              aria-label={`Promote to ${{ q: 'queen', n: 'knight', r: 'rook', b: 'bishop', k: 'king', p: 'pawn' }[type]}`}
+              aria-label={translate('Promote to {0}', { q: 'queen', n: 'knight', r: 'rook', b: 'bishop', k: 'king', p: 'pawn' }[type])}
               onClick={() => {
                 const choice = promotion;
                 setPromotion(null);
@@ -711,7 +713,7 @@ export function Board(props: BoardProps): React.ReactElement {
           ))}
           <button
             type="button"
-            aria-label="Cancel the promotion"
+            aria-label={translate('Cancel the promotion')}
             onClick={() => {
               setPromotion(null);
             }}
@@ -736,8 +738,8 @@ export function Board(props: BoardProps): React.ReactElement {
     <div
       ref={boardRef}
       role="group"
-      aria-label="Chess board"
-      aria-roledescription="chess board"
+      aria-label={translate('Chess board')}
+      aria-roledescription={translate('chess board')}
       tabIndex={0}
       data-board-orientation={orientation}
       className="pg-chess-board"
