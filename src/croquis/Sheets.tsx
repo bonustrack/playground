@@ -21,8 +21,9 @@ export function RulesSheet({ onClose }: { onClose: () => void }): React.ReactEle
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Heading>Free for all</Heading>
         <Paragraph>
-          Pick one of four words and draw it. Everyone sees the difficulty: Easy ×1, Medium ×1.25, Hard ×1.5 or Very hard ×2. Guess faster
-          for more points. The drawer scores for each correct guess.
+          A correct guess starts at 300 points and drops toward 50 as the clock runs down. The drawer earns 60 points per solver. Both
+          scores use the word multiplier: Easy ×1, Medium ×1.25, Hard ×1.5 or Very hard ×2. Scores round to the nearest 5. Halfway through a
+          Hard word, a correct guess earns 265 points and the drawer earns 90.
         </Paragraph>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -43,10 +44,10 @@ export function RulesSheet({ onClose }: { onClose: () => void }): React.ReactEle
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <Heading>Guessing</Heading>
         <Paragraph>
-          Capitals, accents, plurals and words like “the” or “le” don’t matter, and a word or two around the answer is fine, like “castle
-          please”. If you’re one or two letters off, or your guess holds the answer among too many other words, only you see “close!”.
-          Correct guesses stay hidden from the others, and once you found it you can chat with the other players who did, without spoiling
-          it.
+          Accents are optional: “ecrire” counts for “écrire” and “coeur” for “cœur”. Capitals, plurals and words like “the” or “le” don’t
+          matter, and a word or two around the answer is fine, like “castle please”. If you’re one or two letters off, or your guess holds
+          the answer among too many other words, only you see “close!”. Correct guesses stay hidden from the others, and once you found it
+          you can chat with the other players who did, without spoiling it.
         </Paragraph>
       </div>
       <div

@@ -14,7 +14,21 @@ import { FLAT_MENU } from '../components/Select';
 import { ACTIVITY_CLOSE_SPACE, ICON_SIZE } from '../ui';
 import { Paper, Toolbar, railWidth, type Pen } from './Board';
 import type { WireOp } from './ink';
-import { LEVEL_MULT, MAX_GUESS_LENGTH, PICK_MS, SPIN_MS, TEAM_PICK_MS, teamOf, type Player, type Square, type Team } from './rules';
+import { Recap } from './Recap';
+import {
+  LEVEL_MULT,
+  MAX_GUESS_LENGTH,
+  PICK_MS,
+  SPIN_MS,
+  TEAM_PICK_MS,
+  teamOf,
+  drawerPoints,
+  guessPoints,
+  teamReward,
+  type Player,
+  type Square,
+  type Team,
+} from './rules';
 import {
   FaceBubble,
   LEVEL_NAMES,
@@ -41,6 +55,57 @@ function remaining(at: number, ms: number, now: number): number {
   return Math.max(0, Math.min(ms, at + ms - now));
 }
 
+function LiveScore({ model }: { model: CroquisModel }): React.ReactElement | null {
+  const look = useLook();
+  const { game, turn, me, amDrawer, myDrawer, sheets, found } = model;
+  const now = useClock(150, game?.mode === 'ffa' && !found && !amDrawer);
+  if (!game || !turn) return null;
+  const sheet = sheets.get(amDrawer ? me.id : (myDrawer ?? turn.d[0] ?? ''));
+  if (!sheet) return null;
+  const elapsed = now - turn.at;
+  const earned = sheet.ok[me.id];
+  const time = sheet.times[me.id];
+  const count = Object.keys(sheet.ok).length;
+  const perSolve = drawerPoints(1, sheet.l);
+  const reward = teamReward(turn);
+  const potential = guessPoints(elapsed, turn.ms, sheet.l);
+  let label: string;
+  let detail: string;
+  if (game.mode === 'teams') {
+    label =
+      time !== undefined ? `Solved in ${(time / 1000).toFixed(1)} s` : turn.team === -1 ? 'First team to solve' : TEAM_NAMES[turn.team];
+    detail = `+${reward} team ${reward === 1 ? 'point' : 'points'}`;
+  } else if (amDrawer) {
+    label = `${count} solved × ${perSolve} pts`;
+    detail = `+${count * perSolve} pts`;
+  } else if (found) {
+    label = time === undefined ? 'Solved' : `Solved in ${(time / 1000).toFixed(1)} s`;
+    detail = earned === undefined ? 'Scoring…' : `+${earned} pts`;
+  } else {
+    label = model.canGuessNow ? 'Guess now' : 'Correct guess';
+    detail = elapsed >= turn.ms ? 'Time’s up' : `+${potential} pts`;
+  }
+  const color = found || amDrawer ? look.good : look.accent;
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 6,
+        padding: '7px 10px',
+        borderRadius: 12,
+        backgroundColor: withAlpha(color, 0.1),
+        fontSize: 14,
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
+      <span>{label}</span>
+      <strong style={{ color, whiteSpace: 'nowrap' }}>{detail}</strong>
+    </div>
+  );
+}
+
 function Timer({ at, ms, label }: { at: number; ms: number; label: string }): React.ReactElement {
   const look = useLook();
   const now = useClock(200);
@@ -62,7 +127,7 @@ function Timer({ at, ms, label }: { at: number; ms: number; label: string }): Re
     };
   }, [at, ms, length]);
   const seconds = Math.ceil(remaining(at, ms, now) / 1000);
-  const urgent = seconds <= 10;
+  const urgent = ms > 10000 && seconds <= 10;
   const color = urgent ? look.danger : look.accent;
   return (
     <div
@@ -384,6 +449,7 @@ function PickOverlay({ model, width, dense }: { model: CroquisModel; width: numb
                   {LEVEL_NAMES[choice.l]} ×{LEVEL_MULT[choice.l]}
                 </span>
               </span>
+              <span style={{ fontSize: 13, color: look.sub }}>+{drawerPoints(1, choice.l)} pts per solver</span>
             </button>
           ))}
         </div>
@@ -528,7 +594,7 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
       : why === 'found'
         ? turn.win === -1
           ? 'Found it!'
-          : `${TEAM_NAMES[turn.win]} scores!`
+          : `${TEAM_NAMES[turn.win]} +${teamReward(turn)}!`
         : why === 'left'
           ? `${nameOf(model, primary)} left`
           : why === 'idle'
@@ -583,6 +649,7 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
           {gains.map(([id, value]) => {
             const player = playerOf(model, id);
+            const time = turn.d.map((drawer) => model.sheets.get(drawer)?.times[id]).find((value) => value !== undefined);
             return (
               <span
                 key={id}
@@ -599,6 +666,9 @@ function ShowOverlay({ model, width, dense }: { model: CroquisModel; width: numb
               >
                 <Avatar address={player?.a ?? ''} name={player?.n ?? ''} color={player?.c ?? '#888888'} size={24} />
                 <span style={{ fontFamily: fontName.sans, fontSize: 14, color: look.text }}>{nameOf(model, id)}</span>
+                <span style={{ fontSize: 13, color: look.sub }}>
+                  {time !== undefined ? `${(time / 1000).toFixed(1)} s` : turn.d.includes(id) ? 'Drew' : ''}
+                </span>
                 <span style={{ fontFamily: fontName.head, fontSize: 14, color: look.good }}>
                   {game.mode === 'ffa' ? `+${value}` : solvers.includes(id) ? 'found' : 'drew'}
                 </span>
@@ -890,7 +960,7 @@ function ChatInput({ model, narrow }: { model: CroquisModel; narrow: boolean }):
   let disabled = false;
   let mode: 'guess' | 'found' | 'drawer' | 'say' = 'say';
   if (guessing) {
-    placeholder = 'Type your guess';
+    placeholder = game?.lang === 'fr' ? 'Guess · accents optional' : 'Type your guess';
     mode = 'guess';
   } else if (drawing && model.found) {
     placeholder = 'Chat with the players who found it';
@@ -1183,6 +1253,7 @@ export function Play({
   const look = useLook();
   const [penState, setPenState] = useState<{ key: string; pen: Pen }>({ key: '', pen: { tool: 'pen', color: 0, size: 1 } });
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [stageRef, stage] = useSize();
   const { turn, game } = model;
   const turnKey = turn ? `${turn.g}:${turn.n}` : '';
@@ -1223,6 +1294,7 @@ export function Play({
     : { width: stageWidth, height: stageHeight };
   const menuItems = [
     { label: 'How to play', onPress: onRules },
+    ...(model.recaps.length ? [{ label: 'Turn history', onPress: () => setHistoryOpen(true) }] : []),
     ...(model.myMember ? [{ label: 'Next turn settings', onPress: onSettings }] : []),
     ...(model.isPlayer ? [{ label: 'End the game for everyone', danger: true, onPress: () => setConfirmEnd(true) }] : []),
   ];
@@ -1304,6 +1376,7 @@ export function Play({
         <ChatLog model={model} />
       )}
       <JoinBar model={model} />
+      {timed ? <LiveScore model={model} /> : null}
       {turn.phase === 'show' ? (
         model.myMember ? (
           <Button size="sm" variant="soft" label="Next turn settings" onPress={onSettings} />
@@ -1331,13 +1404,15 @@ export function Play({
         }}
       >
         {short ? (
-          <WordBar model={model} narrow inline width={topWidth - (timed ? 170 : 56)} />
+          <WordBar model={model} narrow inline width={topWidth - (showPaper ? 170 : 56)} />
         ) : (
           <div style={{ flex: 1, minWidth: 0, display: 'flex' }}>
             {topWidth > 300 ? <StatusText model={model} narrow={narrow} /> : null}
           </div>
         )}
-        {timed ? <Timer key={turnKey} at={turn.at} ms={turn.ms} label="Drawing time" /> : null}
+        {showPaper ? (
+          <Timer key={`${turnKey}:${turn.phase}`} at={turn.at} ms={turn.ms} label={timed ? 'Drawing time' : 'Reveal time'} />
+        ) : null}
         <MoreMenu items={menuItems} />
       </div>
       <div
@@ -1403,6 +1478,11 @@ export function Play({
           {chatPanel}
         </aside>
       )}
+      {historyOpen ? (
+        <Sheet title="Game stats" onClose={() => setHistoryOpen(false)}>
+          <Recap model={model} />
+        </Sheet>
+      ) : null}
       {confirmEnd ? (
         <Sheet
           title="End the game?"

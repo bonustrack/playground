@@ -111,6 +111,7 @@ export interface Sheet {
   go: boolean;
   k: Record<string, string>;
   ok: Record<string, number>;
+  times: Record<string, number>;
   dp: number;
   x: number;
   rv: { w: string; s: string } | null;
@@ -263,6 +264,7 @@ export function readSheet(value: unknown, turn: Turn | null): Sheet | null {
     go: value.go === true,
     k: hints,
     ok: readNumbers(value.ok),
+    times: readNumbers(value.times),
     dp,
     x,
     rv,
@@ -280,6 +282,7 @@ export function sheetValue(sheet: Sheet): JsonValue {
     go: sheet.go,
     k: sheet.k,
     ok: sheet.ok,
+    times: sheet.times,
     dp: sheet.dp,
     x: sheet.x,
     rv: sheet.rv,
@@ -469,6 +472,10 @@ export function hintsDue(elapsed: number, ms: number, total: number): number {
   return marks.filter((mark) => elapsed >= mark * ms).length;
 }
 
+export function teamReward(turn: Turn): number {
+  return turn.team === -1 ? ALL_PLAY_POINTS : 1;
+}
+
 export function guessPoints(elapsed: number, ms: number, level: Level): number {
   const left = Math.max(0, Math.min(1, 1 - elapsed / Math.max(1, ms)));
   return Math.round(((50 + 250 * left) * LEVEL_MULT[level]) / 5) * 5;
@@ -653,7 +660,7 @@ function endTurn(input: RefereeInput, turn: Turn, why: EndReason): RefereeWrite 
     const best = finds[0];
     if (best && best.team !== -1) {
       win = best.team;
-      next.t[best.team] += turn.team === -1 ? ALL_PLAY_POINTS : 1;
+      next.t[best.team] += teamReward(turn);
       next.w[best.drawer] = (next.w[best.drawer] ?? 0) + 1;
       pts[best.drawer] = 1;
       for (const [id] of best.solvers) {

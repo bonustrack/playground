@@ -2,6 +2,7 @@ import { withAlpha } from '@stage-labs/kit/badge';
 import { Button } from '@stage-labs/kit/react-native/button';
 import { fontName } from '@stage-labs/kit/tokens';
 import { Downloads } from './Downloads';
+import { Recap } from './Recap';
 import { Avatar } from '../components/Avatar';
 import { ranking, type Player, type Team } from './rules';
 import { FaceBubble, TEAM_NAMES, useLook } from './parts';
@@ -306,6 +307,7 @@ export function Results({ model, width, onLobby }: { model: CroquisModel; width:
           )}
           <Gallery model={model} />
           <Downloads model={model} game={game.id} />
+          <Recap model={model} />
         </div>
       </div>
       <footer

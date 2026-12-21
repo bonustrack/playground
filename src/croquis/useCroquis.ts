@@ -51,6 +51,9 @@ import {
   vocabulary,
   wordOptions,
   type Member,
+  type Game,
+  type Turn,
+  type Score,
   type Settings,
   type Sheet,
   type Team,
@@ -483,6 +486,16 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
 
   const [revealedWords, setRevealedWords] = useState<ReadonlyMap<string, string>>(new Map());
   const [galleryAll, setGallery] = useState<GalleryItem[]>([]);
+  const [recaps, setRecaps] = useState<{ turn: Turn; sheets: ReadonlyMap<string, Sheet>; game: Game; score: Score }[]>([]);
+  const latestRecap = recaps.at(-1);
+  if (
+    turn?.phase === 'show' &&
+    game &&
+    score.n === turn.n &&
+    (latestRecap?.turn.g !== turn.g || latestRecap.turn.n !== turn.n || latestRecap.sheets !== sheets)
+  ) {
+    setRecaps([...recaps.filter((item) => item.turn.g === turn.g && item.turn.n !== turn.n), { turn, sheets, game, score }]);
+  }
   const [archiveError, setArchiveError] = useState(false);
   const gameId = game?.id ?? '';
   const gallery = useMemo(
@@ -566,6 +579,7 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
         go,
         k: {},
         ok: {},
+        times: {},
         dp: 0,
         x: 0,
         rv: null,
@@ -1124,11 +1138,13 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
           const text = raw.x.slice(0, MAX_GUESS_LENGTH);
           const verdict = judge(text, value.w, vocabOf(currentGame.lang));
           if (verdict === 'ok') {
-            const elapsed = Math.round(now - start.at);
+            const elapsed = Math.max(0, Math.round(now - start.at));
+            if (elapsed >= current.ms) return;
             const ffa = currentGame.mode === 'ffa';
             publishSheet({
               ...sheet,
               ok: { ...sheet.ok, [from]: ffa ? guessPoints(elapsed, current.ms, value.l) : elapsed },
+              times: { ...sheet.times, [from]: elapsed },
               dp: ffa ? drawerPoints(1, value.l) : 0,
             });
             send({ t: 'verdict', g: current.g, n: current.n, k: raw.k, v: 'ok', w: value.w, s: value.s }, from);
@@ -1404,6 +1420,8 @@ export function useCroquis({ roomId, me, people, state, setState, send, subscrib
     choices: choices?.key === turnKey && turn?.phase === 'pick' && game?.mode === 'ffa' && !mySecret ? choices.list : null,
     chat,
     gallery,
+    recaps: recaps.filter((item) => item.turn.g === gameId),
+    revealedWords,
     starting,
     isGm,
     present: isHere,
